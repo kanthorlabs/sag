@@ -541,7 +541,7 @@ A dev build (`make build`) pulls `docker.io/kanthorlabs/sag:main` and prints `wa
 
 ## License
 
-A LICENSE file has not been published yet.
+SAG is released under the [MIT License](LICENSE).
 
 ---
 
