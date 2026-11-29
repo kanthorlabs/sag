@@ -95,16 +95,6 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 		}
 	})
 
-	if err := dp29CreatePodmanSecret(ctx, r, "sag-res-dp29-db.conn", []byte(pgDSN)); err != nil {
-		t.Fatalf("DPAC29: create conn secret: %v", err)
-	}
-	t.Cleanup(func() {
-		ctx2 := context.WithoutCancel(ctx)
-		if _, err := r.Output(ctx2, "podman", "secret", "rm", "sag-res-dp29-db.conn"); err != nil {
-			t.Logf("DPAC29: cleanup conn secret: %v", err)
-		}
-	})
-
 	sagYAML := filepath.Join(cfgDir, "sag.yaml")
 	origYAML, err := os.ReadFile(sagYAML)
 	if err != nil {
@@ -141,6 +131,28 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	caPath := filepath.Join(cfgDir, "ca.pem")
 	if err := healthzOK(ctx, caPath); err != nil {
 		t.Fatalf("DPAC29: healthz after service start: %v", err)
+	}
+
+	vpcDSN := dp29VpcOnlyDSN(pgDSN)
+	code, credOut := runSAGWithInput(t, ctx, []byte(vpcDSN),
+		"credential", "create", "dp29-db",
+		"--kind", "postgres",
+		"--agent", "claude-code-dev",
+		"--via", "dp29-bastion",
+		"--tls", "disable",
+		"--stdin",
+	)
+	if code != 0 {
+		t.Fatalf("DPAC29: credential create dp29-db: exit %d; output: %s", code, credOut)
+	}
+	t.Cleanup(func() {
+		ctx2 := context.WithoutCancel(ctx)
+		if _, err := r.Output(ctx2, "podman", "secret", "rm", "sag-res-dp29-db.conn"); err != nil {
+			t.Logf("DPAC29: cleanup conn secret: %v", err)
+		}
+	})
+	if err := healthzOK(ctx, caPath); err != nil {
+		t.Fatalf("DPAC29: healthz after credential create: %v", err)
 	}
 
 	groupDir := t.TempDir()
@@ -440,7 +452,6 @@ func dp29PatchYAML(sagYAML string) error {
 	}
 
 	dp29AddOrMergeMapping(root, "dependencies", dp29DepNode())
-	dp29AddOrMergeMapping(root, "resources", dp29ResNode())
 
 	out, err := yaml.Marshal(&doc)
 	if err != nil {
@@ -491,38 +502,16 @@ func dp29DepNode() *yaml.Node {
 	}
 }
 
-func dp29ResNode() *yaml.Node {
-	return &yaml.Node{
-		Kind: yaml.MappingNode,
-		Tag:  "!!map",
-		Content: []*yaml.Node{
-			{Kind: yaml.ScalarNode, Tag: "!!str", Value: "dp29-db"},
-			{
-				Kind: yaml.MappingNode,
-				Tag:  "!!map",
-				Content: []*yaml.Node{
-					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "kind"},
-					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "postgres"},
-					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "connection"},
-					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "secret:sag-res-dp29-db.conn"},
-					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "via"},
-					{
-						Kind: yaml.SequenceNode,
-						Tag:  "!!seq",
-						Content: []*yaml.Node{
-							{Kind: yaml.ScalarNode, Tag: "!!str", Value: "dp29-bastion"},
-						},
-					},
-					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "agents"},
-					{
-						Kind: yaml.SequenceNode,
-						Tag:  "!!seq",
-						Content: []*yaml.Node{
-							{Kind: yaml.ScalarNode, Tag: "!!str", Value: "claude-code-dev"},
-						},
-					},
-				},
-			},
-		},
+func dp29VpcOnlyDSN(pgDSN string) string {
+	u, err := url.Parse(pgDSN)
+	if err != nil {
+		return pgDSN
 	}
+	_, port, _ := net.SplitHostPort(u.Host)
+	if port != "" {
+		u.Host = net.JoinHostPort("dp29-db.vpc-only.invalid", port)
+	} else {
+		u.Host = "dp29-db.vpc-only.invalid"
+	}
+	return u.String()
 }
