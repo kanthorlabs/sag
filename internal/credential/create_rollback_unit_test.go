@@ -74,14 +74,16 @@ func TestRollbackOnServiceStartFail(t *testing.T) {
 	store := newFakeStorage()
 
 	opts := CreateOptions{
-		Name:         "mydb",
-		Kind:         "fakedb",
-		Agents:       []string{"agent-a"},
-		TLS:          core.TLSDisable,
-		CfgDir:       dir,
-		Storage:      store,
-		KindLookup:   func(k string) (core.CredentialKind, bool) { return fakeKind{}, k == "fakedb" },
-		CheckCred:    func(_ context.Context, _ string, _ core.TLSMode, _ secret.Credential, _ []byte) error { return nil },
+		Name:       "mydb",
+		Kind:       "fakedb",
+		Agents:     []string{"agent-a"},
+		TLS:        core.TLSDisable,
+		CfgDir:     dir,
+		Storage:    store,
+		KindLookup: func(k string) (core.CredentialKind, bool) { return fakeKind{}, k == "fakedb" },
+		CheckCred: func(_ context.Context, _ string, _ core.TLSMode, _ secret.Credential, _ []byte, _ string) error {
+			return nil
+		},
 		ContainerRun: fakeContainerRunning,
 		OpenTTY:      func() (*os.File, error) { return nil, errors.New("no tty") },
 		StdinReader:  strings.NewReader("test-value-rollback\n"),
@@ -140,15 +142,17 @@ func TestRollbackOnCAPutFail(t *testing.T) {
 	store := &failSecondPutStorage{fakeStorage: inner}
 
 	opts := CreateOptions{
-		Name:         "mydb",
-		Kind:         "fakedb",
-		Agents:       []string{"agent-a"},
-		TLS:          core.TLSDisable,
-		TLSCAPem:     unitSelfSignedPEM(t),
-		CfgDir:       dir,
-		Storage:      store,
-		KindLookup:   func(k string) (core.CredentialKind, bool) { return fakeKind{}, k == "fakedb" },
-		CheckCred:    func(_ context.Context, _ string, _ core.TLSMode, _ secret.Credential, _ []byte) error { return nil },
+		Name:       "mydb",
+		Kind:       "fakedb",
+		Agents:     []string{"agent-a"},
+		TLS:        core.TLSDisable,
+		TLSCAPem:   unitSelfSignedPEM(t),
+		CfgDir:     dir,
+		Storage:    store,
+		KindLookup: func(k string) (core.CredentialKind, bool) { return fakeKind{}, k == "fakedb" },
+		CheckCred: func(_ context.Context, _ string, _ core.TLSMode, _ secret.Credential, _ []byte, _ string) error {
+			return nil
+		},
 		ContainerRun: fakeContainerRunning,
 		ServiceStart: noopServiceStart,
 		OpenTTY:      func() (*os.File, error) { return nil, errors.New("no tty") },
