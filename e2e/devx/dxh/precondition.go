@@ -148,6 +148,13 @@ func checkSecrets(ctx context.Context, r Runner) error {
 		if strings.TrimSpace(string(labelOut)) != "" {
 			return fmt.Errorf("precondition: secrets with sag.resource label exist")
 		}
+		groupOut, err := r.Output(ctx, "podman", "secret", "inspect", sname, "--format", `{{index .Spec.Labels "sag.group"}}`)
+		if err != nil {
+			return fmt.Errorf("precondition: secret inspect %s: %w", sname, err)
+		}
+		if strings.TrimSpace(string(groupOut)) != "" {
+			return fmt.Errorf("precondition: secrets with sag.group label exist")
+		}
 	}
 	return nil
 }

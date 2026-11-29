@@ -116,6 +116,7 @@ var (
 	namePattern          = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 	secretNamePattern    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,252}$`)
 	awsNamePattern       = regexp.MustCompile(`^[A-Za-z0-9/_+=.@-]{1,512}$`)
+	groupKeyPattern      = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
 	yamlLinePattern      = regexp.MustCompile(`^(?:yaml: )?line (\d+): `)
 	originLabelPattern   = regexp.MustCompile(`^[a-z0-9-]+$`)
 	tlsModes             = []core.TLSMode{core.TLSVerifyFull, core.TLSInsecureSkipVerify, core.TLSDisable}
@@ -316,23 +317,86 @@ func build(raw rawConfig, p *problems) *Config {
 		}
 	} else {
 		for resName, r := range cfg.Resources {
-			if hasAWSSMRef(r.Connection) || hasAWSSMRef(r.TLSCA) {
+			if hasAWSSMRef(r.Connection) && !isGroupedRef(r.Connection) {
+				p.add("storage.aws", "region and credentials are required when an aws-sm: reference is present (resource "+resName+")")
+				break
+			}
+			if hasAWSSMRef(r.TLSCA) && !isGroupedRef(r.TLSCA) {
 				p.add("storage.aws", "region and credentials are required when an aws-sm: reference is present (resource "+resName+")")
 				break
 			}
 		}
 	}
 
+	checkGroupedRefs(cfg, p)
+
 	return cfg
 }
 
 func buildStorage(raw rawStorage, p *problems) Storage {
-	s := Storage{}
-	if raw.AWS.Region == "" && raw.AWS.Credentials == "" {
-		return s
+	s := Storage{
+		Groups: map[string]Group{},
 	}
-	s.AWS.Region = raw.AWS.Region
-	s.AWS.Credentials = secretRef(p, "storage.aws.credentials", raw.AWS.Credentials, false)
+	if raw.AWS.Region != "" || raw.AWS.Credentials != "" {
+		s.AWS.Region = raw.AWS.Region
+		s.AWS.Credentials = secretRef(p, "storage.aws.credentials", raw.AWS.Credentials, false)
+	}
+
+	type itemKey struct {
+		backend string
+		item    string
+	}
+	seen := map[itemKey]string{}
+	for _, gname := range slices.Sorted(maps.Keys(raw.Groups)) {
+		g := raw.Groups[gname]
+		gpath := "storage.groups." + gname
+		if !namePattern.MatchString(gname) {
+			p.add(gpath, "group name must match "+namePattern.String())
+		}
+		if g.Backend == "" {
+			p.add(gpath+".backend", "is required")
+		} else if g.Backend != "podman" && g.Backend != "aws-sm" {
+			p.add(gpath+".backend", "must be podman or aws-sm")
+		}
+		if g.Item == "" {
+			p.add(gpath+".item", "is required")
+		} else {
+			var pat *regexp.Regexp
+			if g.Backend == "aws-sm" {
+				pat = awsNamePattern
+			} else {
+				pat = secretNamePattern
+			}
+			if !pat.MatchString(g.Item) {
+				p.add(gpath+".item", "must match "+pat.String())
+			} else {
+				ik := itemKey{backend: g.Backend, item: g.Item}
+				if prev, ok := seen[ik]; ok {
+					names := []string{gname, prev}
+					slices.Sort(names)
+					p.add("storage.groups."+names[1]+".item", "duplicates the item of group "+names[0])
+				} else {
+					seen[ik] = gname
+				}
+			}
+		}
+		if g.Backend == "aws-sm" && s.AWS.Region == "" && s.AWS.Credentials == "" {
+			p.add("storage.aws", "region and credentials are required when an aws-sm group is declared (group "+gname+")")
+		}
+		writable := true
+		if g.Writable != nil {
+			writable = *g.Writable
+		}
+		s.Groups[gname] = Group{Backend: g.Backend, Item: g.Item, Writable: writable}
+	}
+
+	if raw.DefaultGroup != "" {
+		if _, ok := s.Groups[raw.DefaultGroup]; !ok {
+			p.add("storage.default_group", "names no group in storage.groups")
+		}
+		s.DefaultGroup = raw.DefaultGroup
+	}
+
 	return s
 }
 
@@ -470,13 +534,19 @@ func buildResource(name string, raw rawResource, defaults rawLimits, redact []st
 		path = "resources.<invalid name>"
 		p.add(path, "name must match "+namePattern.String())
 	}
+	connRef := secretOrAWSRef(p, path+".connection", raw.Connection, true)
+	tlscaRef := secretOrAWSRef(p, path+".tls_ca", raw.TLSCA, false)
+	if isGroupedRef(tlscaRef) {
+		p.add(path+".tls_ca", "a group reference is allowed only in connection")
+		tlscaRef = ""
+	}
 	r := Resource{
 		Name:          name,
 		Kind:          raw.Kind,
 		Description:   raw.Description,
-		Connection:    secretOrAWSRef(p, path+".connection", raw.Connection, true),
+		Connection:    connRef,
 		TLS:           core.TLSMode(raw.TLS),
-		TLSCA:         secretOrAWSRef(p, path+".tls_ca", raw.TLSCA, false),
+		TLSCA:         tlscaRef,
 		Via:           raw.Via,
 		Agents:        raw.Agents,
 		Limits:        resolveLimits(mergeLimits(defaults, raw.Limits)),
@@ -540,6 +610,17 @@ func secretOrAWSRef(p *problems, path, value string, required bool) SecretRef {
 		return ""
 	}
 	if name, ok := strings.CutPrefix(value, secretRefPrefix); ok {
+		if item, key, isGrouped := strings.Cut(name, "#"); isGrouped {
+			if !secretNamePattern.MatchString(item) {
+				p.add(path, "must be a secret reference secret:<name>; inline values are rejected")
+				return ""
+			}
+			if !groupKeyPattern.MatchString(key) {
+				p.add(path, "group key must match "+groupKeyPattern.String())
+				return ""
+			}
+			return SecretRef(item + "#" + key)
+		}
 		if !secretNamePattern.MatchString(name) {
 			p.add(path, "must be a secret reference secret:<name>; inline values are rejected")
 			return ""
@@ -547,6 +628,17 @@ func secretOrAWSRef(p *problems, path, value string, required bool) SecretRef {
 		return SecretRef(name)
 	}
 	if name, ok := strings.CutPrefix(value, awsSMRefPrefix); ok {
+		if item, key, isGrouped := strings.Cut(name, "#"); isGrouped {
+			if !awsNamePattern.MatchString(item) {
+				p.add(path, "must be a valid aws-sm reference aws-sm:<name> matching "+awsNamePattern.String())
+				return ""
+			}
+			if !groupKeyPattern.MatchString(key) {
+				p.add(path, "group key must match "+groupKeyPattern.String())
+				return ""
+			}
+			return SecretRef(awsSMRefPrefix + item + "#" + key)
+		}
 		if !awsNamePattern.MatchString(name) {
 			p.add(path, "must be a valid aws-sm reference aws-sm:<name> matching "+awsNamePattern.String())
 			return ""
@@ -557,12 +649,71 @@ func secretOrAWSRef(p *problems, path, value string, required bool) SecretRef {
 	return ""
 }
 
+func isGroupedRef(ref SecretRef) bool {
+	s := string(ref)
+	if strings.HasPrefix(s, awsSMRefPrefix) {
+		s = strings.TrimPrefix(s, awsSMRefPrefix)
+	}
+	return strings.Contains(s, "#")
+}
+
+func groupItemFromRef(ref SecretRef) string {
+	s := string(ref)
+	if strings.HasPrefix(s, awsSMRefPrefix) {
+		s = strings.TrimPrefix(s, awsSMRefPrefix)
+	}
+	item, _, _ := strings.Cut(s, "#")
+	return item
+}
+
 func checkGlobs(p *problems, key string, patterns []string) {
 	for i, pattern := range patterns {
 		if _, err := postexec.CompileGlob(pattern); err != nil {
 			p.add(fmt.Sprintf("%s[%d]", key, i), "is not a valid glob")
 		}
 	}
+}
+
+func checkGroupedRefs(cfg *Config, p *problems) {
+	for resName, r := range cfg.Resources {
+		if !isGroupedRef(r.Connection) {
+			continue
+		}
+		path := "resources." + resName + ".connection"
+		item := groupItemFromRef(r.Connection)
+		backend := "podman"
+		if hasAWSSMRef(r.Connection) {
+			backend = "aws-sm"
+		}
+		_, _, key, _ := splitGroupedRef(r.Connection)
+		var matchedGroup string
+		for gname, g := range cfg.Storage.Groups {
+			if g.Item == item && g.Backend == backend {
+				matchedGroup = gname
+				break
+			}
+		}
+		if matchedGroup == "" {
+			p.add(path, "item "+item+" is not the item of a declared "+backend+" group")
+			continue
+		}
+		g := cfg.Storage.Groups[matchedGroup]
+		if g.Writable && key != resName+".conn" {
+			p.add(path, "key must be "+resName+".conn in writable group "+matchedGroup)
+		}
+	}
+}
+
+func splitGroupedRef(ref SecretRef) (backend, item, key string, ok bool) {
+	s := string(ref)
+	if strings.HasPrefix(s, awsSMRefPrefix) {
+		s = strings.TrimPrefix(s, awsSMRefPrefix)
+		backend = "aws-sm"
+	} else {
+		backend = "podman"
+	}
+	item, key, ok = strings.Cut(s, "#")
+	return
 }
 
 func (c *Config) SecretNames() []string {
@@ -577,7 +728,11 @@ func (c *Config) SecretNames() []string {
 	}
 	for _, r := range c.Resources {
 		if r.Connection != "" && !hasAWSSMRef(r.Connection) {
-			names = append(names, string(r.Connection))
+			if isGroupedRef(r.Connection) {
+				names = append(names, groupItemFromRef(r.Connection))
+			} else {
+				names = append(names, string(r.Connection))
+			}
 		}
 		if r.TLSCA != "" && !hasAWSSMRef(r.TLSCA) {
 			names = append(names, string(r.TLSCA))

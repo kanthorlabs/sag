@@ -341,4 +341,28 @@ var ACTable = []ACRow{
 		RunBy: "agent",
 		Tests: []ACTest{{Name: "DPAC29_ContainerSSME2E", Layer: 10}},
 	},
+	{
+		ID:    "SG-AC8",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "SGAC08_CreateGroupedCredential", Layer: 4}},
+	},
+	{
+		ID:    "SG-AC9",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "SGAC09_GroupedResources", Layer: 4}},
+	},
+	{
+		ID:    "SG-AC10",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "SGAC10_DeleteGroupedCredential", Layer: 5}},
+	},
+	{
+		ID:    "SG-AC17",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "SGAC17_TeardownGroupSecrets", Layer: 2}},
+	},
 }

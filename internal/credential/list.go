@@ -85,7 +85,7 @@ func List(ctx context.Context, opts ListOptions) ([]Entry, error) {
 	entries := make([]Entry, 0, len(names))
 	for _, name := range names {
 		r := cfg.Resources[name]
-		e, err := buildEntry(ctx, name, r, opts.Backend, opts.AWSBackend, mountedSecrets, opts.Stderr)
+		e, err := buildEntry(ctx, name, r, cfg.Storage.Groups, opts.Backend, opts.AWSBackend, mountedSecrets, opts.Stderr)
 		if err != nil {
 			return nil, err
 		}
@@ -109,7 +109,7 @@ func Inspect(ctx context.Context, name string, opts InspectOptions) (Entry, erro
 
 	mountedSecrets, _ := getMountedSecrets(ctx, opts.Podman)
 
-	e, err := buildEntry(ctx, name, r, opts.Backend, opts.AWSBackend, mountedSecrets, opts.Stderr)
+	e, err := buildEntry(ctx, name, r, cfg.Storage.Groups, opts.Backend, opts.AWSBackend, mountedSecrets, opts.Stderr)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -183,6 +183,7 @@ func buildEntry(
 	ctx context.Context,
 	name string,
 	r config.Resource,
+	groups map[string]config.Group,
 	backend secret.SecureStorage,
 	awsBackend secret.SecureStorage,
 	mountedSecrets map[string]bool,
@@ -213,7 +214,7 @@ func buildEntry(
 
 	unreachableWarned := false
 	for _, sp := range specs {
-		se, warnedBackend, err := buildSecretEntry(ctx, sp.name, sp.role, name, backend, awsBackend, mountedSecrets)
+		se, warnedBackend, err := buildSecretEntry(ctx, sp.name, sp.role, name, groups, backend, awsBackend, mountedSecrets)
 		if err != nil {
 			return Entry{}, err
 		}
@@ -232,21 +233,41 @@ func buildEntry(
 func buildSecretEntry(
 	ctx context.Context,
 	ref, role, resourceName string,
+	groups map[string]config.Group,
 	backend secret.SecureStorage,
 	awsBackend secret.SecureStorage,
 	mountedSecrets map[string]bool,
 ) (SecretEntry, string, error) {
-	var secretName, b string
+	var secretName, b, metaName string
 	var chosenBackend secret.SecureStorage
 	isPodman := true
+	isGrouped := false
+	groupOwned := false
 
 	if strings.HasPrefix(ref, secret.BackendAWSSM+":") {
-		secretName = strings.TrimPrefix(ref, secret.BackendAWSSM+":")
+		inner := strings.TrimPrefix(ref, secret.BackendAWSSM+":")
+		if item, _, ok := strings.Cut(inner, "#"); ok {
+			isGrouped = true
+			metaName = item
+			secretName = inner
+			groupOwned = groupIsWritable(groups, item, "aws-sm")
+		} else {
+			metaName = inner
+			secretName = inner
+		}
 		b = secret.BackendAWSSM
 		chosenBackend = awsBackend
 		isPodman = false
 	} else {
-		secretName = ref
+		if item, _, ok := strings.Cut(ref, "#"); ok {
+			isGrouped = true
+			metaName = item
+			secretName = ref
+			groupOwned = groupIsWritable(groups, item, "podman")
+		} else {
+			metaName = ref
+			secretName = ref
+		}
 		b = backendPodman
 		chosenBackend = backend
 	}
@@ -259,7 +280,7 @@ func buildSecretEntry(
 
 	warnedBackend := ""
 	if chosenBackend != nil {
-		meta, err := chosenBackend.Metadata(ctx, secretName)
+		meta, err := chosenBackend.Metadata(ctx, metaName)
 		if err != nil {
 			if errors.Is(err, secret.ErrNotFound) {
 				exists := false
@@ -273,14 +294,27 @@ func buildSecretEntry(
 			exists := true
 			se.Exists = &exists
 			se.CreatedAt = &meta.CreatedAt
-			se.Owned = meta.Labels["sag.resource"] == resourceName
+			if isGrouped {
+				se.Owned = groupOwned
+			} else {
+				se.Owned = meta.Labels["sag.resource"] == resourceName
+			}
 		}
 	}
 
 	if isPodman {
-		mounted := mountedSecrets[secretName]
+		mounted := mountedSecrets[metaName]
 		se.Mounted = &mounted
 	}
 
 	return se, warnedBackend, nil
+}
+
+func groupIsWritable(groups map[string]config.Group, item, backend string) bool {
+	for _, g := range groups {
+		if g.Item == item && g.Backend == backend {
+			return g.Writable
+		}
+	}
+	return false
 }

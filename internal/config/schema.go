@@ -23,12 +23,20 @@ type rawDependency struct {
 }
 
 type rawStorage struct {
-	AWS rawStorageAWS `yaml:"aws"`
+	AWS          rawStorageAWS              `yaml:"aws"`
+	DefaultGroup string                     `yaml:"default_group"`
+	Groups       map[string]rawStorageGroup `yaml:"groups"`
 }
 
 type rawStorageAWS struct {
 	Region      string `yaml:"region"`
 	Credentials string `yaml:"credentials"`
+}
+
+type rawStorageGroup struct {
+	Backend  string `yaml:"backend"`
+	Item     string `yaml:"item"`
+	Writable *bool  `yaml:"writable"`
 }
 
 type rawServer struct {
