@@ -29,7 +29,7 @@ const (
 
 var phaseGroups = []string{"parallel", "sequential"}
 
-type buildInfo struct {
+type reportVersion struct {
 	GeneratedAt   string
 	Commit        string
 	Dirty         bool
@@ -80,11 +80,11 @@ type report struct {
 	Gate         gate          `json:"gate"`
 }
 
-func buildReport(layer int, runs []majorRun, table []e2e.ACRow, skip []string, info buildInfo) report {
+func buildReport(layer int, runs []majorRun, table []e2e.ACRow, skip []string, info reportVersion) report {
 	return buildRunReport(layer, runs, table, skip, nil, info)
 }
 
-func buildRunReport(layer int, runs []majorRun, table []e2e.ACRow, skip []string, runFilter *regexp.Regexp, info buildInfo) report {
+func buildRunReport(layer int, runs []majorRun, table []e2e.ACRow, skip []string, runFilter *regexp.Regexp, info reportVersion) report {
 	runs = slices.SortedFunc(slices.Values(runs), func(a, b majorRun) int { return a.Major - b.Major })
 	r := report{
 		Schema:       reportSchema,

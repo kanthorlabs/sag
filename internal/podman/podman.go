@@ -93,7 +93,7 @@ func (r runner) SecretInspect(ctx context.Context, name string) (SecretInfo, err
 	if err != nil {
 		return SecretInfo{}, err
 	}
-	var infos []rawSecretInfo
+	var infos []rawSecret
 	if err := json.Unmarshal(out, &infos); err != nil {
 		return SecretInfo{}, err
 	}
@@ -132,7 +132,7 @@ func (r runner) ContainerInspect(ctx context.Context, name string) (ContainerInf
 	if err != nil {
 		return ContainerInfo{}, err
 	}
-	var infos []rawContainerInfo
+	var infos []rawContainer
 	if err := json.Unmarshal(out, &infos); err != nil {
 		return ContainerInfo{}, err
 	}
@@ -142,7 +142,7 @@ func (r runner) ContainerInspect(ctx context.Context, name string) (ContainerInf
 	return infos[0].toContainerInfo(), nil
 }
 
-type rawSecretInfo struct {
+type rawSecret struct {
 	ID   string `json:"ID"`
 	Spec struct {
 		Name   string            `json:"Name"`
@@ -152,7 +152,7 @@ type rawSecretInfo struct {
 	UpdatedAt time.Time `json:"UpdatedAt"`
 }
 
-func (r rawSecretInfo) toSecretInfo() SecretInfo {
+func (r rawSecret) toSecretInfo() SecretInfo {
 	labels := r.Spec.Labels
 	if labels == nil {
 		labels = map[string]string{}
@@ -165,7 +165,7 @@ func (r rawSecretInfo) toSecretInfo() SecretInfo {
 	}
 }
 
-type rawContainerInfo struct {
+type rawContainer struct {
 	Id      string            `json:"Id"`
 	Name    string            `json:"Name"`
 	Secrets []rawContainerSec `json:"Secrets"`
@@ -181,7 +181,7 @@ type rawContainerSec struct {
 	Mode uint32 `json:"Mode"`
 }
 
-func (r rawContainerInfo) toContainerInfo() ContainerInfo {
+func (r rawContainer) toContainerInfo() ContainerInfo {
 	all := r.Secrets
 	if len(all) == 0 {
 		all = r.Config.Secrets

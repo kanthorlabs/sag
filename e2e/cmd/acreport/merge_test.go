@@ -249,7 +249,7 @@ func TestRunMergeExitCodes(t *testing.T) {
 		paths = append(paths, writeReportFile(t, dir, r))
 	}
 	out := filepath.Join(dir, "ac35")
-	probe := func() buildInfo { return buildInfo{} }
+	probe := func() reportVersion { return reportVersion{} }
 	var stderr bytes.Buffer
 	if code := run(mergeArgs(paths, macOSSuccess, out), &stderr, probe); code != 0 {
 		t.Fatalf("exit = %d, want 0; stderr: %s", code, stderr.String())

@@ -116,7 +116,7 @@ func realHealthzCheck(ctx context.Context, caPath string) error {
 	return nil
 }
 
-type machineInfo struct {
+type podmanMachine struct {
 	Name    string `json:"Name"`
 	Running bool   `json:"Running"`
 }
@@ -202,7 +202,7 @@ func ensureMachineRunning(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return fmt.Errorf("machine list: %w", err)
 	}
-	var machines []machineInfo
+	var machines []podmanMachine
 	if err := json.Unmarshal(data, &machines); err != nil {
 		return fmt.Errorf("machine list parse: %w", err)
 	}
