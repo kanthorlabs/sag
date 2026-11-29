@@ -542,9 +542,7 @@ func TestDPAC_B3B4_NoStartStopOverlap(t *testing.T) {
 		t.Fatal("timed out waiting for Start to be entered")
 	}
 
-	cancel()
-	sup.Wait()
-	sup.Stop("bastion")
+	sup.Shutdown(cancel)
 
 	dep.mu.Lock()
 	concurrent := dep.concurrent

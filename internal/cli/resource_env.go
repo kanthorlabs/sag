@@ -129,9 +129,7 @@ func resourceFromPaths(name string) (resourceTarget, error) {
 			return resourceTarget{}, fmt.Errorf("dependency %s: failed to start in time", depName)
 		}
 		closer = func() {
-			depCancel()
-			sup.Wait()
-			sup.Stop(depName)
+			sup.Shutdown(depCancel)
 		}
 	}
 

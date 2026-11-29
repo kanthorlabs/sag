@@ -124,14 +124,8 @@ func Run(ctx context.Context, opts Options) error {
 	})
 
 	sup := NewDepSupervisor(log)
-	defer func() {
-		for _, name := range reverseNames(sup.Names()) {
-			sup.Stop(name)
-		}
-	}()
 	ctx, cancel := context.WithCancel(ctx)
-	defer sup.Wait()
-	defer cancel()
+	defer sup.Shutdown(cancel)
 
 	for _, depName := range sup.startDeps(ctx, cfg, creds, log) {
 		_ = depName

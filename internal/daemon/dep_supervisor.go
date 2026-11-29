@@ -266,6 +266,14 @@ func (s *DepSupervisor) Stop(name string) {
 	e.setState(depStateStopped)
 }
 
+func (s *DepSupervisor) Shutdown(cancel context.CancelFunc) {
+	cancel()
+	s.Wait()
+	for _, name := range reverseNames(s.Names()) {
+		s.Stop(name)
+	}
+}
+
 func (s *DepSupervisor) DialContext(name string, ctx context.Context, network, addr string) (net.Conn, error) {
 	s.mu.Lock()
 	e, ok := s.entries[name]
