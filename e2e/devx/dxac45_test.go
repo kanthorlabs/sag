@@ -9,7 +9,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -291,42 +290,6 @@ func DXAC45_AgentIssue(t *testing.T, ctx context.Context) {
 	})
 }
 
-func waitForResource(t *testing.T, ctx context.Context, sagCfgDir, jwt, credName string) ([]string, bool) {
-	t.Helper()
-	deadline := time.Now().Add(60 * time.Second)
-	var names []string
-	for time.Now().Before(deadline) {
-		var err error
-		names, err = listMCPResources(t, ctx, sagCfgDir, jwt)
-		if err == nil {
-			for _, n := range names {
-				if n == credName {
-					return names, true
-				}
-			}
-		}
-		time.Sleep(1 * time.Second)
-	}
-	logCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	logCmd := exec.CommandContext(logCtx, "podman", "logs", "sag")
-	out, _ := logCmd.CombinedOutput()
-	sc := bufio.NewScanner(bytes.NewReader(out))
-	matched := 0
-	for sc.Scan() {
-		line := sc.Text()
-		lower := strings.ToLower(line)
-		if strings.Contains(lower, "resource") || strings.Contains(lower, strings.ToLower(credName)) {
-			t.Logf("sag log: %s", line)
-			matched++
-		}
-	}
-	if matched == 0 {
-		t.Logf("sag log: no lines matched (total bytes: %d)", len(out))
-	}
-	return names, false
-}
-
 var jwtRe45 = regexp.MustCompile(`eyJ[A-Za-z0-9+/=_-]+\.[A-Za-z0-9+/=_-]+\.[A-Za-z0-9+/=_-]+`)
 
 func jwtSub(t *testing.T, raw string) string {
@@ -394,24 +357,4 @@ func bumpAuthVersion(t *testing.T, sagCfgDir string) error {
 	}
 	newData := strings.Join(newLines, "\n")
 	return os.WriteFile(yamlPath, []byte(newData), 0o644)
-}
-
-func canaryHostDSN(t *testing.T, ctx context.Context) string {
-	t.Helper()
-	parts := dxh.ActiveCanaryParts
-	pgPortOut, err := dxh.NewRunner().Output(ctx, "podman", "port", "sag-canary-pg", "5432/tcp")
-	if err != nil {
-		t.Fatalf("get canary PG host port: %v", err)
-	}
-	pgHostPort := strings.TrimSpace(string(pgPortOut))
-	if i := strings.LastIndex(pgHostPort, ":"); i >= 0 {
-		pgHostPort = pgHostPort[i+1:]
-	}
-	canaryURL := &url.URL{
-		Scheme: "postgres",
-		User:   url.UserPassword(parts.User, parts.Password),
-		Host:   "host.containers.internal:" + pgHostPort,
-		Path:   "/" + parts.Database,
-	}
-	return canaryURL.String()
 }

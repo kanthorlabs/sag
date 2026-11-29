@@ -13,7 +13,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -243,10 +242,6 @@ func runBinaryBootstrap(t *testing.T, ctx context.Context, bin, registry string)
 }
 
 const devBuildWarnLine = "warn image dev build; pulls the main tag"
-
-func hasLine(out, line string) bool {
-	return slices.Contains(strings.Split(out, "\n"), line)
-}
 
 func assertAbsent(t *testing.T, ctx context.Context, r dxh.Runner, refs ...string) {
 	t.Helper()

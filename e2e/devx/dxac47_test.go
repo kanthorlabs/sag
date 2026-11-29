@@ -163,10 +163,6 @@ func DXAC47_RealClaudeCode(t *testing.T, ctx context.Context) {
 	})
 }
 
-func realUserEnv(home string, extra ...string) []string {
-	return append(dxh.UserChildEnv(os.Environ(), userRealBinDir), extra...)
-}
-
 func userJWT(t *testing.T, home string) string {
 	t.Helper()
 	data, err := os.ReadFile(agentsetup.ClaudeCodePaths("", home).MCPFile)

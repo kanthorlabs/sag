@@ -115,15 +115,6 @@ func DXAC17_ListInspect(t *testing.T, ctx context.Context) {
 	}
 }
 
-func findEntryByName(entries []map[string]any, name string) map[string]any {
-	for _, e := range entries {
-		if n, ok := e["name"].(string); ok && n == name {
-			return e
-		}
-	}
-	return nil
-}
-
 func assertNoCanaryPart(t *testing.T, label, text string, canary dxh.CanaryParts) {
 	t.Helper()
 	parts := map[string]string{

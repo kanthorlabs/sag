@@ -5,7 +5,6 @@ package devx_test
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
@@ -390,25 +389,6 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 			[]string{"localhost"},
 			[]net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1"), net.ParseIP(fakeTailscaleIPAlt)})
 	})
-}
-
-func serverCert(t *testing.T, cfgDir string) *x509.Certificate {
-	t.Helper()
-	caPEM, err := os.ReadFile(filepath.Join(cfgDir, "ca.pem"))
-	if err != nil {
-		t.Fatalf("DXAC50: read ca.pem: %v", err)
-	}
-	pool := x509.NewCertPool()
-	pool.AppendCertsFromPEM(caPEM)
-	conn, err := tls.Dial("tcp", "127.0.0.1:8443", &tls.Config{
-		RootCAs:    pool,
-		ServerName: "localhost",
-	})
-	if err != nil {
-		t.Fatalf("DXAC50: tls dial 127.0.0.1:8443: %v", err)
-	}
-	defer conn.Close()
-	return conn.ConnectionState().PeerCertificates[0]
 }
 
 func certFingerprint(cert *x509.Certificate) string {

@@ -12,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 	"time"
 
@@ -217,40 +216,6 @@ func canaryNeedles(c dxh.CanaryParts) []string {
 		out = append(out, c.Database)
 	}
 	return out
-}
-
-func collectSecretNames(ctx context.Context, r dxh.Runner) []string {
-	out, err := r.Output(ctx, "podman", "secret", "ls", "--format", "{{.Name}}")
-	if err != nil {
-		return nil
-	}
-	var names []string
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		name := strings.TrimSpace(line)
-		if name != "" {
-			names = append(names, name)
-		}
-	}
-	return names
-}
-
-func readNamedDirFiles(dir string) (map[string]string, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, err
-	}
-	result := make(map[string]string)
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
-		if err != nil {
-			continue
-		}
-		result[e.Name()] = string(data)
-	}
-	return result, nil
 }
 
 func readDirFiles(dir string) ([]string, error) {

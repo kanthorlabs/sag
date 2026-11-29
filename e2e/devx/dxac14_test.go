@@ -3,14 +3,11 @@
 package devx_test
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"net/url"
 	"os"
-	"os/exec"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
@@ -117,38 +114,4 @@ func DXAC14_CreateStdin(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC14: piped without --stdin (setsid): exit %d; want 3", code)
 		}
 	})
-}
-
-func runSAGSetsid(t *testing.T, ctx context.Context, stdin []byte, args ...string) (int, string) {
-	t.Helper()
-	bin, err := dxh.TestBinary()
-	if err != nil {
-		t.Fatalf("TestBinary: %v", err)
-	}
-	groupDir := t.TempDir()
-	binDir := t.TempDir()
-	env, err := dxh.ChildEnv(os.Environ(), groupDir)
-	if err != nil {
-		t.Fatalf("ChildEnv: %v", err)
-	}
-	env = append(env, "PATH="+dxh.TestPATH(binDir))
-
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Env = env
-	cmd.Stdin = bytes.NewReader(stdin)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-
-	runErr := cmd.Run()
-	code := 0
-	if runErr != nil {
-		if exitErr, ok := runErr.(*exec.ExitError); ok {
-			code = exitErr.ExitCode()
-		} else {
-			t.Fatalf("runSAGSetsid(%v): %v", args, runErr)
-		}
-	}
-	return code, out.String()
 }
