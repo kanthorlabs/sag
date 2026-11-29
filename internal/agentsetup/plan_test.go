@@ -59,6 +59,24 @@ func TestHasAWSSSMDepFalse(t *testing.T) {
 	}
 }
 
+func TestHasAWSSSMDepReadsYAMLNotText(t *testing.T) {
+	dir := t.TempDir()
+	quoted := filepath.Join(dir, "quoted.yaml")
+	if err := os.WriteFile(quoted, []byte("version: 1\ndependencies:\n  ssm1:\n    kind: \"aws-ssm\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !hasAWSSSMDep(quoted) {
+		t.Error("hasAWSSSMDep: want true for a quoted aws-ssm kind; got false")
+	}
+	commented := filepath.Join(dir, "commented.yaml")
+	if err := os.WriteFile(commented, []byte("version: 1\n# kind: aws-ssm\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if hasAWSSSMDep(commented) {
+		t.Error("hasAWSSSMDep: want false when aws-ssm appears only in a comment; got true")
+	}
+}
+
 func TestHasAWSSSMDepMissingFile(t *testing.T) {
 	if hasAWSSSMDep("/nonexistent/sag.yaml") {
 		t.Error("hasAWSSSMDep: want false for missing file; got true")

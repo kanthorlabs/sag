@@ -1,7 +1,6 @@
 package agentsetup
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +14,7 @@ import (
 	"github.com/kanthorlabs/sag/internal/prompt"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/stepline"
+	"go.yaml.in/yaml/v3"
 )
 
 var checkContainerRunning = func(ctx context.Context, podmanPath string) bool {
@@ -649,5 +649,18 @@ func hasAWSSSMDep(path string) bool {
 	if err != nil {
 		return false
 	}
-	return bytes.Contains(data, []byte("kind: aws-ssm"))
+	var doc struct {
+		Dependencies map[string]struct {
+			Kind string `yaml:"kind"`
+		} `yaml:"dependencies"`
+	}
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return false
+	}
+	for _, d := range doc.Dependencies {
+		if d.Kind == "aws-ssm" {
+			return true
+		}
+	}
+	return false
 }
