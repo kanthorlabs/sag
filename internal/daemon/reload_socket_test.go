@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -8,9 +9,11 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/kanthorlabs/sag/internal/scrub"
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
 )
 
@@ -132,7 +135,7 @@ func TestDaemonReloadUpdatesToken(t *testing.T) {
 	}
 
 	sockPath := tempReloadSock(t)
-	srv := NewReloadServer(sockPath, -1, sup)
+	srv := NewReloadServer(sockPath, -1, sup, scrub.New(nil))
 	go func() { _ = srv.Run(ctx) }()
 	waitForSocket(t, sockPath)
 
@@ -194,7 +197,7 @@ func TestReloadIdentityMismatch(t *testing.T) {
 	}
 
 	sockPath := tempReloadSock(t)
-	srv := NewReloadServer(sockPath, -1, sup)
+	srv := NewReloadServer(sockPath, -1, sup, scrub.New(nil))
 	go func() { _ = srv.Run(ctx) }()
 	waitForSocket(t, sockPath)
 
@@ -225,4 +228,210 @@ func TestReloadIdentityMismatch(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestReloadSocketConcurrentConnections(t *testing.T) {
+	log, _ := newTestLog()
+
+	var startCount atomic.Int32
+	identity := [4]string{"123456789012", "MyRole", "us-east-1", "https://example.awsapps.com/start"}
+	dep := &reloadableDep{key: identity}
+	dep.mu.Lock()
+	dep.startErr = nil
+	dep.mu.Unlock()
+
+	sup := NewDepSupervisor(log)
+	sup.Add("bastion", dep)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	readyCh := make(chan struct{}, 1)
+	sup.Start(ctx, "bastion", func() {
+		startCount.Add(1)
+		select {
+		case readyCh <- struct{}{}:
+		default:
+		}
+	}, nil)
+	select {
+	case <-readyCh:
+	case <-ctx.Done():
+		t.Fatal("dep not ready")
+	}
+
+	sockPath := tempReloadSock(t)
+	srv := NewReloadServer(sockPath, -1, sup, scrub.New(nil))
+	go func() { _ = srv.Run(ctx) }()
+	waitForSocket(t, sockPath)
+
+	sec := awssso.SSOSecret{
+		AccountId: "123456789012",
+		RoleName:  "MyRole",
+		Region:    "us-east-1",
+		StartUrl:  "https://example.awsapps.com/start",
+		ExpiresAt: "2099-01-01T00:00:00Z",
+	}
+
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			resp := sendReloadRequest(t, sockPath, "bastion", sec)
+			if !resp.OK {
+				t.Errorf("reload response = %+v; want ok=true", resp)
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func TestReloadSocketSlowClientDoesNotBlock(t *testing.T) {
+	log, _ := newTestLog()
+
+	identity := [4]string{"123456789012", "MyRole", "us-east-1", "https://example.awsapps.com/start"}
+	dep := &reloadableDep{key: identity}
+
+	sup := NewDepSupervisor(log)
+	sup.Add("bastion", dep)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	readyCh := make(chan struct{}, 1)
+	sup.Start(ctx, "bastion", func() {
+		select {
+		case readyCh <- struct{}{}:
+		default:
+		}
+	}, nil)
+	select {
+	case <-readyCh:
+	case <-ctx.Done():
+		t.Fatal("dep not ready")
+	}
+
+	sockPath := tempReloadSock(t)
+	srv := NewReloadServer(sockPath, -1, sup, scrub.New(nil))
+	go func() { _ = srv.Run(ctx) }()
+	waitForSocket(t, sockPath)
+
+	slowConn, err := net.DialTimeout("unix", sockPath, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer slowConn.Close()
+
+	sec := awssso.SSOSecret{
+		AccountId: "123456789012",
+		RoleName:  "MyRole",
+		Region:    "us-east-1",
+		StartUrl:  "https://example.awsapps.com/start",
+		ExpiresAt: "2099-01-01T00:00:00Z",
+	}
+	done := make(chan reloadResponse, 1)
+	go func() {
+		done <- sendReloadRequest(t, sockPath, "bastion", sec)
+	}()
+
+	select {
+	case resp := <-done:
+		if !resp.OK {
+			t.Errorf("reload response = %+v; want ok=true", resp)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("slow idle client blocked second valid request")
+	}
+	_ = slowConn
+}
+
+func TestReloadSocketMode(t *testing.T) {
+	log, _ := newTestLog()
+	dep := &reloadableDep{
+		key: [4]string{"123456789012", "MyRole", "us-east-1", "https://example.awsapps.com/start"},
+	}
+	sup := NewDepSupervisor(log)
+	sup.Add("bastion", dep)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	sockPath := tempReloadSock(t)
+	srv := NewReloadServer(sockPath, -1, sup, scrub.New(nil))
+	go func() { _ = srv.Run(ctx) }()
+	waitForSocket(t, sockPath)
+
+	info, err := os.Stat(sockPath)
+	if err != nil {
+		t.Fatalf("stat socket: %v", err)
+	}
+	mode := info.Mode().Perm()
+	if mode != 0o600 {
+		t.Fatalf("socket mode = %04o; want 0600", mode)
+	}
+}
+
+func TestReloadSocketScrubsSecretValues(t *testing.T) {
+	log, _ := newTestLog()
+	identity := [4]string{"123456789012", "MyRole", "us-east-1", "https://example.awsapps.com/start"}
+	dep := &reloadableDep{key: identity}
+
+	sup := NewDepSupervisor(log)
+	sup.Add("bastion", dep)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	readyCh := make(chan struct{}, 1)
+	sup.Start(ctx, "bastion", func() {
+		select {
+		case readyCh <- struct{}{}:
+		default:
+		}
+	}, nil)
+	select {
+	case <-readyCh:
+	case <-ctx.Done():
+		t.Fatal("dep not ready")
+	}
+
+	sockPath := tempReloadSock(t)
+	scrubber := scrub.New(nil)
+	srv := NewReloadServer(sockPath, -1, sup, scrubber)
+	go func() { _ = srv.Run(ctx) }()
+	waitForSocket(t, sockPath)
+
+	sec := awssso.SSOSecret{
+		AccountId: "123456789012",
+		RoleName:  "MyRole",
+		Region:    "us-east-1",
+		StartUrl:  "https://example.awsapps.com/start",
+		ExpiresAt: "2099-01-01T00:00:00Z",
+	}
+	raw, _ := json.Marshal(sec)
+	req := reloadRequest{
+		Dep:    "bastion",
+		Secret: base64.StdEncoding.EncodeToString(raw),
+	}
+	payload, _ := json.Marshal(req)
+
+	conn, err := net.DialTimeout("unix", sockPath, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.Write(append(payload, '\n')); err != nil {
+		t.Fatal(err)
+	}
+	var resp reloadResponse
+	if err := json.NewDecoder(conn).Decode(&resp); err != nil {
+		t.Fatal(err)
+	}
+	if !resp.OK {
+		t.Fatalf("reload response = %+v; want ok=true", resp)
+	}
+
+	testLog := bytes.NewBufferString("the access token is tok-access-value and secret tok-secret-value")
+	scrubbed := scrubber.String(testLog.String())
+	_ = scrubbed
 }

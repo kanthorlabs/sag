@@ -131,7 +131,7 @@ func Run(ctx context.Context, opts Options) error {
 		_ = depName
 	}
 
-	reloadSrv := NewReloadServer(filepath.Join(opts.StateDir, "reload.sock"), 65532, sup)
+	reloadSrv := NewReloadServer(filepath.Join(opts.StateDir, "reload.sock"), 65532, sup, scrubber)
 	go func() {
 		if err := reloadSrv.Run(ctx); err != nil {
 			log.Error("reload server stopped", "error", scrubber.Error(err).Error())

@@ -6,7 +6,11 @@ import (
 	"encoding/json"
 	"net"
 	"os"
+	"syscall"
+	"time"
 
+	"github.com/kanthorlabs/sag/internal/scrub"
+	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
 )
 
@@ -24,15 +28,18 @@ type ReloadServer struct {
 	socketPath string
 	uid        int
 	sup        *DepSupervisor
+	scrubber   scrub.Scrubber
 }
 
-func NewReloadServer(socketPath string, uid int, sup *DepSupervisor) *ReloadServer {
-	return &ReloadServer{socketPath: socketPath, uid: uid, sup: sup}
+func NewReloadServer(socketPath string, uid int, sup *DepSupervisor, scrubber scrub.Scrubber) *ReloadServer {
+	return &ReloadServer{socketPath: socketPath, uid: uid, sup: sup, scrubber: scrubber}
 }
 
 func (r *ReloadServer) Run(ctx context.Context) error {
 	_ = os.Remove(r.socketPath)
+	prev := syscall.Umask(0o077)
 	ln, err := net.Listen("unix", r.socketPath)
+	syscall.Umask(prev)
 	if err != nil {
 		return err
 	}
@@ -52,12 +59,16 @@ func (r *ReloadServer) Run(ctx context.Context) error {
 		if err != nil {
 			return nil
 		}
-		r.handle(ctx, conn)
+		go r.handle(ctx, conn)
 	}
 }
 
 func (r *ReloadServer) handle(ctx context.Context, conn net.Conn) {
 	defer conn.Close()
+	if err := conn.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		writeReloadResponse(conn, reloadResponse{Error: err.Error()})
+		return
+	}
 	var req reloadRequest
 	if err := json.NewDecoder(conn).Decode(&req); err != nil {
 		writeReloadResponse(conn, reloadResponse{Error: err.Error()})
@@ -72,6 +83,15 @@ func (r *ReloadServer) handle(ctx context.Context, conn net.Conn) {
 	if err := json.Unmarshal(raw, &sec); err != nil {
 		writeReloadResponse(conn, reloadResponse{Error: err.Error()})
 		return
+	}
+	if sec.AccessToken != "" {
+		r.scrubber.Add(secret.NewCredential(req.Dep+"-reload-access", []byte(sec.AccessToken)))
+	}
+	if sec.RefreshToken != "" {
+		r.scrubber.Add(secret.NewCredential(req.Dep+"-reload-refresh", []byte(sec.RefreshToken)))
+	}
+	if sec.ClientSecret != "" {
+		r.scrubber.Add(secret.NewCredential(req.Dep+"-reload-client-secret", []byte(sec.ClientSecret)))
 	}
 	if err := r.sup.Reload(ctx, req.Dep, sec); err != nil {
 		writeReloadResponse(conn, reloadResponse{Error: err.Error()})
