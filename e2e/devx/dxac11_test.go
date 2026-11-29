@@ -43,7 +43,7 @@ func DXAC11_CreateRejectsForm(t *testing.T, ctx context.Context) {
 		Path:   "/" + canary.Database,
 	}
 
-	testCase := func(t *testing.T, name, dsn, wantMsg string) {
+	assertDSNRejected := func(t *testing.T, name, dsn, wantMsg string) {
 		t.Helper()
 		secretsBefore := podmanSecretNames(ctx, t, r)
 		code, combined := runSAG(t, ctx, []byte(dsn),
@@ -82,20 +82,20 @@ func DXAC11_CreateRejectsForm(t *testing.T, ctx context.Context) {
 	t.Run("sslmode_query", func(t *testing.T) {
 		u := *baseURL
 		u.RawQuery = "sslmode=disable"
-		testCase(t, "dxac11a", u.String(), "query parameters")
+		assertDSNRejected(t, "dxac11a", u.String(), "query parameters")
 	})
 
 	t.Run("two_hosts", func(t *testing.T) {
 		u := *baseURL
 		twoHostDSN := u.Scheme + "://" + url.UserPassword(canary.User, canary.Password).String() +
 			"@host.containers.internal:" + port + ",127.0.0.1:" + port + "/" + canary.Database
-		testCase(t, "dxac11b", twoHostDSN, "more than one host")
+		assertDSNRejected(t, "dxac11b", twoHostDSN, "more than one host")
 	})
 
 	t.Run("no_database", func(t *testing.T) {
 		u := *baseURL
 		u.Path = "/"
-		testCase(t, "dxac11c", u.String(), "postgres URL")
+		assertDSNRejected(t, "dxac11c", u.String(), "postgres URL")
 	})
 
 	t.Run("invalid_name", func(t *testing.T) {
@@ -115,7 +115,7 @@ func DXAC11_CreateRejectsForm(t *testing.T, ctx context.Context) {
 	})
 
 	t.Run("name_in_use", func(t *testing.T) {
-		testCase(t, "canary", baseURL.String(), "resource canary exists; delete it first")
+		assertDSNRejected(t, "canary", baseURL.String(), "resource canary exists; delete it first")
 	})
 }
 
