@@ -26,76 +26,21 @@ type SSOSecret struct {
 	RoleName              string `json:"roleName"`
 }
 
-func ParseAWSConfig(configPath, profile string) (map[string]string, error) {
-	f, err := os.Open(configPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, fmt.Errorf("aws profile not found: %s", profile)
-		}
-		return nil, fmt.Errorf("open aws config: %w", err)
-	}
-	defer f.Close()
-
-	want := "[profile " + profile + "]"
-	if profile == "default" {
-		want = "[default]"
-	}
-
-	result := map[string]string{}
-	inSection := false
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
-			continue
-		}
-		if strings.HasPrefix(line, "[") {
-			if inSection {
-				break
-			}
-			if line == want {
-				inSection = true
-			}
-			continue
-		}
-		if inSection {
-			parts := strings.SplitN(line, "=", 2)
-			if len(parts) == 2 {
-				k := strings.TrimSpace(parts[0])
-				v := strings.TrimSpace(parts[1])
-				result[k] = v
-			}
-		}
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("read aws config: %w", err)
-	}
-	if !inSection {
-		return nil, fmt.Errorf("aws profile not found: %s", profile)
-	}
-	return result, nil
+type iniSection struct {
+	kind string
+	name string
+	kv   map[string]string
 }
 
-func ListSSOProfiles(configPath string) ([]string, error) {
+func scanINISections(configPath string) ([]iniSection, error) {
 	f, err := os.Open(configPath)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("open aws config: %w", err)
+		return nil, err
 	}
 	defer f.Close()
 
-	type sectionInfo struct {
-		profile    string
-		hasSSOURL  bool
-		ssoSession string
-	}
-
-	var sections []sectionInfo
-	var current *sectionInfo
-	ssoSessions := map[string]bool{}
-
+	var sections []iniSection
+	var cur *iniSection
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -104,48 +49,78 @@ func ListSSOProfiles(configPath string) ([]string, error) {
 		}
 		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
 			inner := line[1 : len(line)-1]
-			if strings.HasPrefix(inner, "profile ") {
-				name := strings.TrimSpace(inner[len("profile "):])
-				sections = append(sections, sectionInfo{profile: name})
-				current = &sections[len(sections)-1]
-			} else if strings.HasPrefix(inner, "sso-session ") {
-				name := strings.TrimSpace(inner[len("sso-session "):])
-				ssoSessions[name] = true
-				current = nil
-			} else if inner == "default" {
-				sections = append(sections, sectionInfo{profile: "default"})
-				current = &sections[len(sections)-1]
-			} else {
-				current = nil
+			var kind, name string
+			switch {
+			case strings.HasPrefix(inner, "profile "):
+				kind = "profile"
+				name = strings.TrimSpace(inner[len("profile "):])
+			case strings.HasPrefix(inner, "sso-session "):
+				kind = "sso-session"
+				name = strings.TrimSpace(inner[len("sso-session "):])
+			case inner == "default":
+				kind = "profile"
+				name = "default"
+			default:
+				kind = inner
+				name = ""
 			}
+			sections = append(sections, iniSection{kind: kind, name: name, kv: map[string]string{}})
+			cur = &sections[len(sections)-1]
 			continue
 		}
-		if current == nil {
+		if cur == nil {
 			continue
 		}
 		parts := strings.SplitN(line, "=", 2)
-		if len(parts) != 2 {
-			continue
-		}
-		k := strings.TrimSpace(parts[0])
-		v := strings.TrimSpace(parts[1])
-		switch k {
-		case "sso_start_url":
-			if v != "" {
-				current.hasSSOURL = true
-			}
-		case "sso_session":
-			current.ssoSession = v
+		if len(parts) == 2 {
+			cur.kv[strings.TrimSpace(parts[0])] = strings.TrimSpace(parts[1])
 		}
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("read aws config: %w", err)
 	}
+	return sections, nil
+}
+
+func ParseAWSConfig(configPath, profile string) (map[string]string, error) {
+	sections, err := scanINISections(configPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("aws profile not found: %s", profile)
+		}
+		return nil, fmt.Errorf("open aws config: %w", err)
+	}
+	for _, s := range sections {
+		if s.kind == "profile" && s.name == profile {
+			return s.kv, nil
+		}
+	}
+	return nil, fmt.Errorf("aws profile not found: %s", profile)
+}
+
+func ListSSOProfiles(configPath string) ([]string, error) {
+	sections, err := scanINISections(configPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("open aws config: %w", err)
+	}
+
+	ssoSessions := map[string]bool{}
+	for _, s := range sections {
+		if s.kind == "sso-session" {
+			ssoSessions[s.name] = true
+		}
+	}
 
 	var profiles []string
 	for _, s := range sections {
-		if s.hasSSOURL || (s.ssoSession != "" && ssoSessions[s.ssoSession]) {
-			profiles = append(profiles, s.profile)
+		if s.kind != "profile" {
+			continue
+		}
+		if s.kv["sso_start_url"] != "" || (s.kv["sso_session"] != "" && ssoSessions[s.kv["sso_session"]]) {
+			profiles = append(profiles, s.name)
 		}
 	}
 	return profiles, nil
