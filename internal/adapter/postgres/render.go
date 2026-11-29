@@ -20,11 +20,11 @@ const (
 
 var positionFields = []protoreflect.Name{"location", "stmt_location", "stmt_len"}
 
-func deparseAndRevalidate(t *pgTree) (string, error) {
+func renderValidated(t *pgTree) (string, error) {
 	if t == nil || t.Result == nil || !t.Validated {
 		return "", core.NewError(core.CodeQueryRejected, msgTreeNotValidated)
 	}
-	rendered, again, err := renderAndReparse(t.Result)
+	rendered, again, err := renderVerified(t.Result)
 	if err != nil {
 		return "", err
 	}
@@ -34,7 +34,7 @@ func deparseAndRevalidate(t *pgTree) (string, error) {
 	return rendered, nil
 }
 
-func renderAndReparse(original *pg_query.ParseResult) (string, *pgTree, error) {
+func renderVerified(original *pg_query.ParseResult) (string, *pgTree, error) {
 	rendered, err := render(original)
 	if err != nil {
 		return "", nil, err

@@ -65,7 +65,7 @@ func (d *dialect) Render(t sql.Tree) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	text, err := deparseAndRevalidate(tree)
+	text, err := renderValidated(tree)
 	if err != nil {
 		return "", queryRejected(err)
 	}

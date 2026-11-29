@@ -116,9 +116,9 @@ func TestRenderedTextLexerSettings(t *testing.T) {
 	}
 	for _, hc := range hostileLexerCases() {
 		tree := markedTree(t, hc.text)
-		rendered, again, err := renderAndReparse(tree.Result)
+		rendered, again, err := renderVerified(tree.Result)
 		if err != nil {
-			t.Fatalf("renderAndReparse(%q): %v", hc.text, err)
+			t.Fatalf("renderVerified(%q): %v", hc.text, err)
 		}
 		want := stringConstants(t, again.Result)
 		if len(want) == 0 || len(again.Result.Stmts[0].Stmt.GetSelectStmt().GetFromClause()) > 0 {

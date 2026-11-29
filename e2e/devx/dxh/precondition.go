@@ -31,7 +31,10 @@ func CheckPreconditions(ctx context.Context, r Runner, cfg PreconditionConfig) e
 	if cfg.PortHeld != nil && cfg.PortHeld() {
 		return fmt.Errorf("precondition: port 8443 is held")
 	}
-	if err := checkVolumeAndImage(ctx, r); err != nil {
+	if err := checkVolumeAbsent(ctx, r); err != nil {
+		return err
+	}
+	if err := checkImageAbsent(ctx, r); err != nil {
 		return err
 	}
 	if err := checkSecrets(ctx, r); err != nil {
@@ -111,11 +114,15 @@ func checkContainers(ctx context.Context, r Runner) error {
 	return nil
 }
 
-func checkVolumeAndImage(ctx context.Context, r Runner) error {
+func checkVolumeAbsent(ctx context.Context, r Runner) error {
 	_, err := r.Output(ctx, "podman", "volume", "inspect", "sag-state")
 	if err == nil {
 		return fmt.Errorf("precondition: volume sag-state exists")
 	}
+	return nil
+}
+
+func checkImageAbsent(ctx context.Context, r Runner) error {
 	out, err := r.Output(ctx, "podman", "image", "ls", "--filter", "reference=docker.io/kanthorlabs/sag", "--format", "{{.Repository}}:{{.Tag}}")
 	if err != nil {
 		return fmt.Errorf("precondition: image ls: %w", err)
@@ -176,7 +183,10 @@ func CheckLinuxPreconditions(ctx context.Context, r Runner, cfg PreconditionConf
 	if cfg.PortHeld != nil && cfg.PortHeld() {
 		return fmt.Errorf("precondition: port 8443 is held")
 	}
-	if err := checkVolumeAndImage(ctx, r); err != nil {
+	if err := checkVolumeAbsent(ctx, r); err != nil {
+		return err
+	}
+	if err := checkImageAbsent(ctx, r); err != nil {
 		return err
 	}
 	if err := checkSecrets(ctx, r); err != nil {
