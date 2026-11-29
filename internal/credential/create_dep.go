@@ -86,13 +86,13 @@ func CreateDep(ctx context.Context, opts CreateDepOptions) error {
 	}
 
 	refreshOpts := RefreshDepOptions{
-		CfgDir:         opts.CfgDir,
-		HomeDir:        opts.HomeDir,
-		Backend:        opts.Backend,
-		RunSSOLogin:    opts.RunSSOLogin,
+		CfgDir:      opts.CfgDir,
+		HomeDir:     opts.HomeDir,
+		Backend:     opts.Backend,
+		RunSSOLogin: opts.RunSSOLogin,
 		DepReloadFn: opts.DepReloadFn,
-		Out:            opts.Out,
-		Err:            opts.Err,
+		Out:         opts.Out,
+		Err:         opts.Err,
 	}
 	return RefreshDependency(ctx, opts.Name, tty, refreshOpts)
 }
