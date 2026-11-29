@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -32,14 +33,6 @@ func SGAC08_CreateGroupedCredential(t *testing.T, ctx context.Context) {
 	sagYAMLPath := filepath.Join(cfgDir, "sag.yaml")
 	const item = "sag-test-sg-personal"
 	const group = "personal"
-
-	t.Cleanup(func() {
-		cleanCtx := context.Background()
-		r.Output(cleanCtx, "podman", "secret", "rm", item)
-		for _, name := range []string{"sgac08-orders", "sgac08-users"} {
-			deleteViaStartTTY(t, cleanCtx, name)
-		}
-	})
 
 	addGroupToSAGYAML(t, sagYAMLPath, group, item)
 
@@ -90,10 +83,10 @@ func SGAC08_CreateGroupedCredential(t *testing.T, ctx context.Context) {
 
 	groupContent := readGroupItem(ctx, t, r, item)
 	if _, ok := groupContent["sgac08-orders.conn"]; !ok {
-		t.Errorf("SGAC08: sgac08-orders.conn missing from group item; content: %v", groupContent)
+		t.Errorf("SGAC08: sgac08-orders.conn missing from group item; keys: %v", sortedKeys(groupContent))
 	}
 	if _, ok := groupContent["sgac08-users.conn"]; !ok {
-		t.Errorf("SGAC08: sgac08-users.conn missing from group item; content: %v", groupContent)
+		t.Errorf("SGAC08: sgac08-users.conn missing from group item; keys: %v", sortedKeys(groupContent))
 	}
 
 	yamlData, err := os.ReadFile(sagYAMLPath)
@@ -145,6 +138,31 @@ func addGroupToSAGYAML(t *testing.T, sagYAMLPath, group, item string) {
 	}
 }
 
+func removeGroupFromSAGYAML(t *testing.T, sagYAMLPath, group string) {
+	t.Helper()
+	data, err := os.ReadFile(sagYAMLPath)
+	if err != nil {
+		return
+	}
+	lines := strings.Split(string(data), "\n")
+	var out []string
+	skip := false
+	for _, line := range lines {
+		if strings.TrimSpace(line) == group+":" && skip == false {
+			skip = true
+			continue
+		}
+		if skip && (strings.HasPrefix(line, "    ") || strings.TrimSpace(line) == "") {
+			if strings.HasPrefix(line, "    ") {
+				continue
+			}
+		}
+		skip = false
+		out = append(out, line)
+	}
+	_ = os.WriteFile(sagYAMLPath, []byte(strings.Join(out, "\n")), 0o600)
+}
+
 func readGroupItem(ctx context.Context, t *testing.T, r dxh.Runner, item string) map[string]string {
 	t.Helper()
 	out, err := r.Output(ctx, "podman", "secret", "inspect", "--showsecret", item, "--format", "{{.SecretData}}")
@@ -153,7 +171,16 @@ func readGroupItem(ctx context.Context, t *testing.T, r dxh.Runner, item string)
 	}
 	var m map[string]string
 	if err := json.Unmarshal([]byte(strings.TrimSpace(string(out))), &m); err != nil {
-		t.Fatalf("readGroupItem %s: JSON: %v; raw: %s", item, err, out)
+		t.Fatalf("readGroupItem %s: JSON parse failed; %d bytes received", item, len(out))
 	}
 	return m
+}
+
+func sortedKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }

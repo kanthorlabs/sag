@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -27,9 +28,10 @@ func SGAC17_TeardownGroupSecrets(t *testing.T, ctx context.Context) {
 
 	r.Output(ctx, "podman", "secret", "rm", item)
 
-	_, err := r.Output(ctx, "podman", "secret", "create", "--label", "sag.group="+group, item, "-")
-	if err != nil {
-		t.Fatalf("SGAC17: create %s: %v", item, err)
+	cmd := exec.CommandContext(ctx, "podman", "secret", "create", "--label", "sag.group="+group, item, "-")
+	cmd.Stdin = strings.NewReader("{}")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("SGAC17: create %s: %v; output: %s", item, err, out)
 	}
 
 	home := os.Getenv("HOME")

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -25,8 +26,21 @@ func SGAC10_DeleteGroupedCredential(t *testing.T, ctx context.Context) {
 
 	r := dxh.NewRunner()
 	uid := fmt.Sprintf("%d", os.Getuid())
+	home := os.Getenv("HOME")
+	cfgDir := dxh.CfgDir(home)
+	sagYAMLPath := filepath.Join(cfgDir, "sag.yaml")
 
 	const item = "sag-test-sg-personal"
+	const group = "personal"
+
+	t.Cleanup(func() {
+		cleanCtx := context.Background()
+		for _, name := range []string{"sgac08-orders", "sgac08-users"} {
+			deleteViaStartTTY(t, cleanCtx, name)
+		}
+		r.Output(cleanCtx, "podman", "secret", "rm", item)
+		removeGroupFromSAGYAML(t, sagYAMLPath, group)
+	})
 
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("SGAC10: wait idle: %v", err)
@@ -67,7 +81,7 @@ func SGAC10_DeleteGroupedCredential(t *testing.T, ctx context.Context) {
 		t.Fatalf("SGAC10: parse item JSON: %v", err)
 	}
 	if len(m) != 0 {
-		t.Errorf("SGAC10: item not empty after delete users; got: %v", m)
+		t.Errorf("SGAC10: item not empty after delete users; key count: %d", len(m))
 	}
 
 	code2, tty2 := deleteViaStartTTY(t, ctx, "sgac08-users")
