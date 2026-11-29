@@ -50,7 +50,11 @@ Do not run these targets — they require Podman and build container images:
 - A reader must know what the thing does from its name alone.
 - If no short name fits, split the component. Split also when the name uses "And", "Or", two joined verbs, or a vague word: Manager, Util, Helper, Handler, Data, Info, Misc.
 - Do not name a thing after a ticket, a layer, a phase, an acceptance criterion, or a test number. Bad: `dp29StartProxy`, `l4Helper`. Good: `startFakeSSMAgentProxy`.
-- Exception: a test entry point that `e2e/cmd/acreport` matches by ID keeps the ID as a prefix. For the main e2e suite, register the subtest name in the `ACTable` in `e2e/acs.go`. For the devx suite, register the Go function in the `ACTable` in `e2e/devx/acs.go`. Example: `DXAC29_CertRenewal` is registered in `e2e/devx/acs.go` under `DX-AC29`. Helpers that such a test calls follow the main rule.
+- Exception: only a name that `e2e/cmd/acreport` or the Makefile matches keeps the AC ID.
+  - Register devx entry functions in `e2e/devx/acs.go`. Example: `DXAC01_Bootstrap` is registered under `DX-AC01`.
+  - Register main e2e subtest names in `e2e/acs.go`. Example: `AC01_ConfigCheckRejects` is registered under `AC01`.
+  - Wrapper functions, helpers, and test files follow the main rule.
+  - Name a test file after its job. Example: `e2e/ac01_test.go` becomes `config_check_rejects_test.go`.
 
 ## Testing
 
