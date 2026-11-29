@@ -489,3 +489,48 @@ server:
 		t.Fatalf("want 0 resources, got %d", len(cfg.Resources))
 	}
 }
+
+func TestLoginValid(t *testing.T) {
+	cfg, err := Load(filepath.Join("testdata", "logins-valid.yaml"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	entry, ok := cfg.Logins["aws/myprofile"]
+	if !ok {
+		t.Fatal("expected Logins[aws/myprofile]")
+	}
+	want := []string{"aws", "sso", "login", "--profile", "myprofile"}
+	if len(entry.Command) != len(want) {
+		t.Fatalf("Command = %v, want %v", entry.Command, want)
+	}
+	for i, v := range want {
+		if entry.Command[i] != v {
+			t.Fatalf("Command[%d] = %q, want %q", i, entry.Command[i], v)
+		}
+	}
+}
+
+func TestLoginRejectsEachRule(t *testing.T) {
+	cases := []struct {
+		fixture string
+		want    string
+	}{
+		{"logins-no-slash.yaml", "key must be <provider>/<profile>"},
+		{"logins-unknown-provider.yaml", "unknown provider gcp"},
+		{"logins-no-command.yaml", "command is required"},
+		{"logins-not-list.yaml", "command must be a list"},
+		{"logins-empty-argv0.yaml", "command[0] must not be empty"},
+		{"logins-unknown-field.yaml", "unknown field timeout"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.fixture, func(t *testing.T) {
+			_, err := Load(filepath.Join("testdata", tc.fixture))
+			if err == nil {
+				t.Fatalf("Load(%s) accepted; want error containing %q", tc.fixture, tc.want)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Load(%s) error = %q; want it to contain %q", tc.fixture, err.Error(), tc.want)
+			}
+		})
+	}
+}

@@ -1,0 +1,12 @@
+version: 1
+server:
+  tls_cert: secret:sag-tls-cert
+  tls_key: secret:sag-tls-key
+logins:
+  gcp/myprofile:
+    command: [gcloud, auth, login]
+resources:
+  main:
+    kind: postgres
+    connection: secret:sag-main
+    agents: [agent-a]

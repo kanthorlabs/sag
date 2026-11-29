@@ -103,11 +103,8 @@ func TestRefreshDepHappyPath(t *testing.T) {
 		CfgDir:  cfgDir,
 		HomeDir: homeDir,
 		Backend: store,
-		ServiceRestart: func(_ context.Context, _ io.Writer) error {
-			return nil
-		},
-		Out: &outBuf,
-		Err: io.Discard,
+		Out:     &outBuf,
+		Err:     io.Discard,
 	}
 
 	if err := RefreshDependency(context.Background(), "bastion", nil, opts); err != nil {
@@ -117,9 +114,6 @@ func TestRefreshDepHappyPath(t *testing.T) {
 	out := outBuf.String()
 	if !strings.Contains(out, "ok dependency bastion secret sag-dep-bastion.sso") {
 		t.Errorf("output missing dependency line; got: %q", out)
-	}
-	if !strings.Contains(out, "ok sag restart") {
-		t.Errorf("output missing restart line; got: %q", out)
 	}
 	if strings.Contains(out, "tok-abc") {
 		t.Errorf("stdout must not contain the access token value; got: %q", out)
@@ -148,11 +142,8 @@ func TestRefreshDepPutSecretContents(t *testing.T) {
 		CfgDir:  cfgDir,
 		HomeDir: homeDir,
 		Backend: store,
-		ServiceRestart: func(_ context.Context, _ io.Writer) error {
-			return nil
-		},
-		Out: io.Discard,
-		Err: io.Discard,
+		Out:     io.Discard,
+		Err:     io.Discard,
 	}
 
 	if err := RefreshDependency(context.Background(), "bastion", nil, opts); err != nil {
@@ -201,8 +192,11 @@ func TestRefreshDepNoTerminal(t *testing.T) {
 		CfgDir:  cfgDir,
 		HomeDir: homeDir,
 		Backend: store,
-		Out:     io.Discard,
-		Err:     io.Discard,
+		RunSSOLogin: func(_ context.Context, _ string, _ *os.File) error {
+			return fmt.Errorf("exit status 1")
+		},
+		Out: io.Discard,
+		Err: io.Discard,
 	}
 
 	err := RefreshDependency(context.Background(), "bastion", nil, opts)
@@ -260,11 +254,8 @@ sso_region = us-east-1
 		CfgDir:  cfgDir,
 		HomeDir: homeDir,
 		Backend: store,
-		ServiceRestart: func(_ context.Context, _ io.Writer) error {
-			return nil
-		},
-		Out: io.Discard,
-		Err: io.Discard,
+		Out:     io.Discard,
+		Err:     io.Discard,
 	}
 
 	if err := RefreshDependency(context.Background(), "bastion", nil, opts); err != nil {

@@ -78,6 +78,7 @@ var commands = []command{
 	{path: []string{"service", "start"}, run: serviceStart, kind: kindHostOnly},
 	{path: []string{"service", "stop"}, run: serviceStop, kind: kindHostOnly},
 	{path: []string{"credential", "create"}, run: credentialCreate, kind: kindHostOnly},
+	{path: []string{"credential", "login"}, run: credentialLogin, kind: kindHostOnly},
 	{path: []string{"credential", "refresh"}, run: credentialRefresh, kind: kindHostOnly},
 	{path: []string{"credential", "list"}, run: credentialList, kind: kindHostOnly},
 	{path: []string{"credential", "inspect"}, run: credentialInspect, kind: kindHostOnly},
