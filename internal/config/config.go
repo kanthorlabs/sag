@@ -23,18 +23,30 @@ import (
 	"github.com/kanthorlabs/sag/internal/postexec"
 )
 
+const defaultSSMDocument = "AWS-StartPortForwardingSessionToRemoteHost"
+
 const DefaultPath = "/etc/sag/sag.yaml"
 
 type SecretRef string
 
 type Config struct {
-	Version   int
-	Server    Server
-	Auth      Auth
-	Preflight Preflight
-	Defaults  Defaults
-	Storage   Storage
-	Resources map[string]Resource
+	Version      int
+	Server       Server
+	Auth         Auth
+	Preflight    Preflight
+	Defaults     Defaults
+	Storage      Storage
+	Dependencies map[string]Dependency
+	Resources    map[string]Resource
+}
+
+type Dependency struct {
+	Name     string
+	Kind     string
+	Target   string
+	Region   string
+	Profile  string
+	Document string
 }
 
 type Server struct {
@@ -77,6 +89,7 @@ type Resource struct {
 	Connection    SecretRef
 	TLS           core.TLSMode
 	TLSCA         SecretRef
+	Via           []string
 	Agents        []string
 	Limits        Limits
 	RedactColumns []string
@@ -191,12 +204,13 @@ func yamlProblem(msg, class string) string {
 
 func build(raw rawConfig, p *problems) *Config {
 	cfg := &Config{
-		Version:   valueOr(raw.Version, 0),
-		Server:    buildServer(raw.Server, p),
-		Auth:      buildAuth(raw.Auth, p),
-		Preflight: buildPreflight(raw.Preflight, p),
-		Storage:   buildStorage(raw.Storage, p),
-		Resources: map[string]Resource{},
+		Version:      valueOr(raw.Version, 0),
+		Server:       buildServer(raw.Server, p),
+		Auth:         buildAuth(raw.Auth, p),
+		Preflight:    buildPreflight(raw.Preflight, p),
+		Storage:      buildStorage(raw.Storage, p),
+		Dependencies: map[string]Dependency{},
+		Resources:    map[string]Resource{},
 	}
 	if cfg.Version != schemaVersion {
 		p.add("version", "is required and must be 1")
@@ -212,8 +226,12 @@ func build(raw rawConfig, p *problems) *Config {
 		cfg.Defaults.RedactColumns = raw.Defaults.Redact.Columns
 	}
 
+	for _, name := range slices.Sorted(maps.Keys(raw.Dependencies)) {
+		cfg.Dependencies[name] = buildDependency(name, raw.Dependencies[name], p)
+	}
+
 	for _, name := range slices.Sorted(maps.Keys(raw.Resources)) {
-		cfg.Resources[name] = buildResource(name, raw.Resources[name], raw.Defaults.Limits, cfg.Defaults.RedactColumns, p)
+		cfg.Resources[name] = buildResource(name, raw.Resources[name], raw.Defaults.Limits, cfg.Defaults.RedactColumns, cfg.Dependencies, p)
 	}
 
 	if cfg.Storage.AWS.Region != "" || cfg.Storage.AWS.Credentials != "" {
@@ -342,7 +360,43 @@ func buildPreflight(raw rawPreflight, p *problems) Preflight {
 	return Preflight{RecheckInterval: interval}
 }
 
-func buildResource(name string, raw rawResource, defaults rawLimits, redact []string, p *problems) Resource {
+func buildDependency(name string, raw rawDependency, p *problems) Dependency {
+	path := "dependency " + name
+	if !namePattern.MatchString(name) {
+		p.add(path, "name must match "+namePattern.String())
+	}
+	if raw.Via != "" {
+		p.add(path, "via on a dependency is not supported in this version")
+	}
+	if raw.Kind == "" {
+		p.add(path, "kind is required")
+	} else if _, ok := core.LookupDep(raw.Kind); !ok {
+		p.add(path, "unknown kind "+raw.Kind)
+	}
+	if raw.Target == "" {
+		p.add(path, "target is required")
+	}
+	if raw.Region == "" {
+		p.add(path, "region is required")
+	}
+	if raw.Profile == "" {
+		p.add(path, "profile is required")
+	}
+	doc := raw.Document
+	if doc == "" {
+		doc = defaultSSMDocument
+	}
+	return Dependency{
+		Name:     name,
+		Kind:     raw.Kind,
+		Target:   raw.Target,
+		Region:   raw.Region,
+		Profile:  raw.Profile,
+		Document: doc,
+	}
+}
+
+func buildResource(name string, raw rawResource, defaults rawLimits, redact []string, deps map[string]Dependency, p *problems) Resource {
 	path := "resources." + name
 	if !namePattern.MatchString(name) {
 		path = "resources.<invalid name>"
@@ -355,9 +409,18 @@ func buildResource(name string, raw rawResource, defaults rawLimits, redact []st
 		Connection:    secretOrAWSRef(p, path+".connection", raw.Connection, true),
 		TLS:           core.TLSMode(raw.TLS),
 		TLSCA:         secretOrAWSRef(p, path+".tls_ca", raw.TLSCA, false),
+		Via:           raw.Via,
 		Agents:        raw.Agents,
 		Limits:        resolveLimits(mergeLimits(defaults, raw.Limits)),
 		RedactColumns: slices.Concat(redact, raw.Redact.Columns),
+	}
+	if len(raw.Via) > 1 {
+		p.add(path, "via accepts at most one dependency in this version")
+	}
+	for _, depName := range raw.Via {
+		if _, ok := deps[depName]; !ok {
+			p.add(path, "via references unknown dependency "+depName)
+		}
 	}
 	if r.Kind == "" {
 		p.add(path+".kind", "is required")
