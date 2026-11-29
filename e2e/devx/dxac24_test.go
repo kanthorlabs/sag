@@ -65,7 +65,7 @@ func DXAC24_HostJWTGenerate(t *testing.T, ctx context.Context) {
 	}
 
 	t.Run("no_terminal_exit3", func(t *testing.T) {
-		code, combined := dxac24RunSetsid(t, ctx, sagBin, "jwt", "generate", "claude-code-dev")
+		code, combined := runSetsidSAG(t, ctx, sagBin, "jwt", "generate", "claude-code-dev")
 		if strings.Contains(combined, "eyJ") {
 			t.Fatalf("DXAC24-A: output contains a token; want none")
 		}
@@ -148,7 +148,7 @@ func DXAC24_HostJWTGenerate(t *testing.T, ctx context.Context) {
 	})
 
 	t.Run("json_flag_exit2", func(t *testing.T) {
-		code, combined := dxac24RunSetsid(t, ctx, sagBin, "jwt", "generate", "--json", "claude-code-dev")
+		code, combined := runSetsidSAG(t, ctx, sagBin, "jwt", "generate", "--json", "claude-code-dev")
 		if strings.Contains(combined, "eyJ") {
 			t.Fatalf("DXAC24-C: output contains a token; want none")
 		}
@@ -222,7 +222,7 @@ func DXAC24_HostJWTGenerate(t *testing.T, ctx context.Context) {
 	})
 }
 
-func dxac24RunSetsid(t *testing.T, ctx context.Context, sagBin string, args ...string) (int, string) {
+func runSetsidSAG(t *testing.T, ctx context.Context, sagBin string, args ...string) (int, string) {
 	t.Helper()
 	groupDir := t.TempDir()
 	binDir := t.TempDir()
@@ -243,7 +243,7 @@ func dxac24RunSetsid(t *testing.T, ctx context.Context, sagBin string, args ...s
 		if exitErr, ok := runErr.(*exec.ExitError); ok {
 			code = exitErr.ExitCode()
 		} else {
-			t.Fatalf("dxac24RunSetsid(%v): %v", args, runErr)
+			t.Fatalf("runSetsidSAG(%v): %v", args, runErr)
 		}
 	}
 	return code, buf.String()

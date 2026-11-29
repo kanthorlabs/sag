@@ -49,7 +49,7 @@ func DXAC47_RealClaudeCode(t *testing.T, ctx context.Context) {
 	cfgDir := dxh.CfgDir(home)
 	caPEM := filepath.Join(cfgDir, "ca.pem")
 
-	setupEnv := dxac47Env(home, "NODE_EXTRA_CA_CERTS="+caPEM)
+	setupEnv := realUserEnv(home, "NODE_EXTRA_CA_CERTS="+caPEM)
 
 	setupCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -64,7 +64,7 @@ func DXAC47_RealClaudeCode(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC47: agent setup: %v\n%s", err, dxh.FilterNoJWT(setupOut.String()))
 	}
 
-	claudeEnv := dxac47Env(home)
+	claudeEnv := realUserEnv(home)
 
 	t.Run("mcp_list_sag_connected", func(t *testing.T) {
 		mcpCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
@@ -112,7 +112,7 @@ func DXAC47_RealClaudeCode(t *testing.T, ctx context.Context) {
 		if err := dxh.WaitLaunchAgentIdle(ctx, r, fmt.Sprint(os.Getuid())); err != nil {
 			t.Fatalf("DXAC47-B: wait idle after credential create: %v", err)
 		}
-		if names, found := dxac45WaitForResource(t, ctx, cfgDir, dxac47UserJWT(t, home), tempName); !found {
+		if names, found := waitForResource(t, ctx, cfgDir, userJWT(t, home), tempName); !found {
 			t.Fatalf("DXAC47-B: list_resources over /mcp does not contain %q after 60 s; got %v", tempName, names)
 		}
 
@@ -163,11 +163,11 @@ func DXAC47_RealClaudeCode(t *testing.T, ctx context.Context) {
 	})
 }
 
-func dxac47Env(home string, extra ...string) []string {
+func realUserEnv(home string, extra ...string) []string {
 	return append(dxh.UserChildEnv(os.Environ(), userRealBinDir), extra...)
 }
 
-func dxac47UserJWT(t *testing.T, home string) string {
+func userJWT(t *testing.T, home string) string {
 	t.Helper()
 	data, err := os.ReadFile(agentsetup.ClaudeCodePaths("", home).MCPFile)
 	if err != nil {

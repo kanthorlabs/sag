@@ -119,7 +119,7 @@ func DXAC37_CreateTLSCA(t *testing.T, ctx context.Context) {
 	if err != nil {
 		t.Fatalf("DXAC37: get port: %v", err)
 	}
-	portStr := dxac37ParsePort(strings.TrimSpace(string(portOut)))
+	portStr := parseTLSPort(strings.TrimSpace(string(portOut)))
 	portNum, err := strconv.Atoi(portStr)
 	if err != nil {
 		t.Fatalf("DXAC37: parse port %q: %v", portStr, err)
@@ -195,7 +195,7 @@ func DXAC37_CreateTLSCA(t *testing.T, ctx context.Context) {
 	})
 }
 
-func dxac37ParsePort(line string) string {
+func parseTLSPort(line string) string {
 	if i := strings.LastIndex(line, ":"); i >= 0 {
 		return line[i+1:]
 	}

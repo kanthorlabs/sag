@@ -40,13 +40,13 @@ func DXAC39_ClaudeCodeSetup(t *testing.T, ctx context.Context) {
 
 	groupDir := t.TempDir()
 	binDir := t.TempDir()
-	harnessDir := dxac39BuildFakeHarness(t, binDir)
+	harnessDir := setupFakeAgentHarness(t, binDir)
 
 	env, err := dxh.ChildEnv(os.Environ(), groupDir)
 	if err != nil {
 		t.Fatalf("DXAC39: child env: %v", err)
 	}
-	claudeDir := dxac39FindVal(env, "CLAUDE_CONFIG_DIR")
+	claudeDir := findEnvVal(env, "CLAUDE_CONFIG_DIR")
 	if claudeDir == "" {
 		t.Fatal("DXAC39: CLAUDE_CONFIG_DIR not set in child env")
 	}
@@ -185,9 +185,9 @@ func DXAC39_ClaudeCodeSetup(t *testing.T, ctx context.Context) {
 				t.Errorf("DXAC39-D: other-server = %s; want %s", gotCompact.String(), wantCompact.String())
 			}
 		}
-		dxac39CheckRaw(t, "DXAC39-D topInt", mcpTop["topInt"], `9007199254740993`)
-		dxac39CheckRaw(t, "DXAC39-D topUnicode", mcpTop["topUnicode"], `"\u0041nother"`)
-		dxac39CheckRaw(t, "DXAC39-D topSpecial", mcpTop["topSpecial"], `"a<b>&c"`)
+		checkRawJSON(t, "DXAC39-D topInt", mcpTop["topInt"], `9007199254740993`)
+		checkRawJSON(t, "DXAC39-D topUnicode", mcpTop["topUnicode"], `"\u0041nother"`)
+		checkRawJSON(t, "DXAC39-D topSpecial", mcpTop["topSpecial"], `"a<b>&c"`)
 	})
 
 	t.Run("settings_symlink_and_ca_trust", func(t *testing.T) {
@@ -290,7 +290,7 @@ func DXAC39_ClaudeCodeSetup(t *testing.T, ctx context.Context) {
 	})
 
 	t.Run("claude_stub_received_mcp_list_in_empty_dir_no_necc", func(t *testing.T) {
-		recs := dxac39ReadRecords(t, harnessDir)
+		recs := readHarnessRecords(t, harnessDir)
 		var found bool
 		for _, rec := range recs {
 			if len(rec.Argv) == 2 && rec.Argv[0] == "mcp" && rec.Argv[1] == "list" {
@@ -313,27 +313,27 @@ func DXAC39_ClaudeCodeSetup(t *testing.T, ctx context.Context) {
 	})
 }
 
-type dxac39Record struct {
+type harnessRecord struct {
 	Argv       []string          `json:"argv"`
 	Env        map[string]string `json:"env"`
 	Dir        string            `json:"dir"`
 	DirEntries []string          `json:"dir_entries"`
 }
 
-func dxac39ReadRecords(t *testing.T, harnessDir string) []dxac39Record {
+func readHarnessRecords(t *testing.T, harnessDir string) []harnessRecord {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(harnessDir, "stub_records.json"))
 	if err != nil {
 		t.Fatalf("DXAC39: read stub_records.json: %v", err)
 	}
-	var recs []dxac39Record
+	var recs []harnessRecord
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	for sc.Scan() {
 		line := sc.Bytes()
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
-		var rec dxac39Record
+		var rec harnessRecord
 		if err := json.Unmarshal(line, &rec); err != nil {
 			t.Logf("DXAC39: skip malformed record: %v", err)
 			continue
@@ -343,7 +343,7 @@ func dxac39ReadRecords(t *testing.T, harnessDir string) []dxac39Record {
 	return recs
 }
 
-func dxac39FindVal(env []string, key string) string {
+func findEnvVal(env []string, key string) string {
 	prefix := key + "="
 	for _, e := range env {
 		if strings.HasPrefix(e, prefix) {
@@ -353,7 +353,7 @@ func dxac39FindVal(env []string, key string) string {
 	return ""
 }
 
-func dxac39CheckRaw(t *testing.T, label string, got json.RawMessage, want string) {
+func checkRawJSON(t *testing.T, label string, got json.RawMessage, want string) {
 	t.Helper()
 	var gotBuf, wantBuf bytes.Buffer
 	json.Compact(&gotBuf, got)
@@ -363,7 +363,7 @@ func dxac39CheckRaw(t *testing.T, label string, got json.RawMessage, want string
 	}
 }
 
-func dxac39BuildFakeHarness(t *testing.T, binDir string) (harnessDir string) {
+func setupFakeAgentHarness(t *testing.T, binDir string) (harnessDir string) {
 	t.Helper()
 	root, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
 	if err != nil {
@@ -385,7 +385,7 @@ func dxac39BuildFakeHarness(t *testing.T, binDir string) (harnessDir string) {
 	return harnessDir
 }
 
-func dxac39MCPClient(t *testing.T, ctx context.Context, sagCfgDir, jwtStr string) ([]string, error) {
+func listMCPResources(t *testing.T, ctx context.Context, sagCfgDir, jwtStr string) ([]string, error) {
 	t.Helper()
 	caPEM, err := os.ReadFile(filepath.Join(sagCfgDir, "ca.pem"))
 	if err != nil {

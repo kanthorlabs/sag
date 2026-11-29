@@ -38,7 +38,7 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC50: test binary: %v", err)
 	}
 
-	fakeBin, err := dxac50BuildFakeTailscale(t, ctx)
+	fakeBin, err := buildFakeTailscale(t, ctx)
 	if err != nil {
 		t.Fatalf("DXAC50: build fake tailscale: %v", err)
 	}
@@ -109,7 +109,7 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 
 	runBS := func(t *testing.T) (stdout, stderr string, code int) {
 		t.Helper()
-		return dxac50RunBootstrap(t, ctx, groupDir, binDir, sagBin)
+		return runBootstrapWith(t, ctx, groupDir, binDir, sagBin)
 	}
 
 	home := os.Getenv("HOME")
@@ -139,15 +139,15 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC50 success: funnel found in ts_args\n%s", args)
 		}
 
-		cert := dxac50ServerCert(t, cfgDir)
-		dxac50CheckSANs(t, "success", cert,
+		cert := serverCert(t, cfgDir)
+		assertCertSANs(t, "success", cert,
 			[]string{"localhost"},
 			[]net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1"), net.ParseIP(fakeTailscaleIP)})
 
-		dxac50CheckPortBinding(t, r, ctx)
+		assertPortBinding(t, r, ctx)
 
 		if runtime.GOOS == "linux" {
-			dxac50CheckQuadletPort(t, home)
+			assertQuadletPort(t, home)
 		}
 	})
 
@@ -161,8 +161,8 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC50 idempotent setup: exit %d; want 0\nstdout=%s\nstderr=%s", code1, stdout1, stderr1)
 		}
 
-		cert1 := dxac50ServerCert(t, cfgDir)
-		fp1 := dxac50Fingerprint(cert1)
+		cert1 := serverCert(t, cfgDir)
+		fp1 := certFingerprint(cert1)
 
 		stdout2, stderr2, code2 := runBS(t)
 		if code2 != 0 {
@@ -179,12 +179,12 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC50 idempotent: funnel found in ts_args\n%s", args)
 		}
 
-		cert2 := dxac50ServerCert(t, cfgDir)
-		fp2 := dxac50Fingerprint(cert2)
+		cert2 := serverCert(t, cfgDir)
+		fp2 := certFingerprint(cert2)
 		if fp1 != fp2 {
 			t.Fatalf("DXAC50 idempotent: cert fingerprint changed")
 		}
-		dxac50CheckSANs(t, "idempotent", cert2,
+		assertCertSANs(t, "idempotent", cert2,
 			[]string{"localhost"},
 			[]net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1"), net.ParseIP(fakeTailscaleIP)})
 	})
@@ -194,8 +194,8 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 		installFake(t)
 		writeState(t, "ts_ip4", "exit:1")
 
-		certBefore := dxac50ServerCert(t, cfgDir)
-		fpBefore := dxac50Fingerprint(certBefore)
+		certBefore := serverCert(t, cfgDir)
+		fpBefore := certFingerprint(certBefore)
 
 		stdout, stderr, code := runBS(t)
 		if code != 0 {
@@ -209,8 +209,8 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC50 skip-down: serve --bg in ts_args; want none\n%s", args)
 		}
 
-		certAfter := dxac50ServerCert(t, cfgDir)
-		fpAfter := dxac50Fingerprint(certAfter)
+		certAfter := serverCert(t, cfgDir)
+		fpAfter := certFingerprint(certAfter)
 		if fpBefore != fpAfter {
 			t.Fatal("DXAC50 skip-down: cert changed; want kept")
 		}
@@ -221,8 +221,8 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 		installFake(t)
 		writeState(t, "ts_ip4", "0.0.0.0")
 
-		certBefore := dxac50ServerCert(t, cfgDir)
-		fpBefore := dxac50Fingerprint(certBefore)
+		certBefore := serverCert(t, cfgDir)
+		fpBefore := certFingerprint(certBefore)
 
 		stdout, stderr, code := runBS(t)
 		if code != 0 {
@@ -232,8 +232,8 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC50 skip-address-invalid-loopback: skip line appears %d times; want 1\nstdout=%q", n, stdout)
 		}
 
-		certAfter := dxac50ServerCert(t, cfgDir)
-		fpAfter := dxac50Fingerprint(certAfter)
+		certAfter := serverCert(t, cfgDir)
+		fpAfter := certFingerprint(certAfter)
 		if fpBefore != fpAfter {
 			t.Fatal("DXAC50 skip-address-invalid-loopback: cert changed; want kept")
 		}
@@ -249,8 +249,8 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 		installFake(t)
 		writeState(t, "ts_ip4", "192.168.1.10")
 
-		certBefore := dxac50ServerCert(t, cfgDir)
-		fpBefore := dxac50Fingerprint(certBefore)
+		certBefore := serverCert(t, cfgDir)
+		fpBefore := certFingerprint(certBefore)
 
 		stdout, stderr, code := runBS(t)
 		if code != 0 {
@@ -260,8 +260,8 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC50 skip-address-invalid-private: skip line appears %d times; want 1\nstdout=%q", n, stdout)
 		}
 
-		certAfter := dxac50ServerCert(t, cfgDir)
-		fpAfter := dxac50Fingerprint(certAfter)
+		certAfter := serverCert(t, cfgDir)
+		fpAfter := certFingerprint(certAfter)
 		if fpBefore != fpAfter {
 			t.Fatal("DXAC50 skip-address-invalid-private: cert changed; want kept")
 		}
@@ -312,8 +312,8 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 		writeState(t, "ts_ip4", fakeTailscaleIP)
 		writeState(t, "ts_serve_status", `{"TCP":{"8443":{"TCPForward":"other:9090"}}}`)
 
-		cfgSnap := dxac50SnapshotCfg(t, cfgDir)
-		secSnap := dxac50SnapshotSecrets(t, r, ctx)
+		cfgSnap := snapshotCfgDir(t, cfgDir)
+		secSnap := snapshotSecrets(t, r, ctx)
 
 		stdout, stderr, code := runBS(t)
 		if code != 1 {
@@ -333,8 +333,8 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC50 conflict-other-target: funnel in ts_args\n%s", args)
 		}
 
-		dxac50AssertCfgUnchanged(t, "conflict-other-target", cfgDir, cfgSnap)
-		dxac50AssertSecretsUnchanged(t, "conflict-other-target", r, ctx, secSnap)
+		assertCfgUnchanged(t, "conflict-other-target", cfgDir, cfgSnap)
+		assertSecretsUnchanged(t, "conflict-other-target", r, ctx, secSnap)
 	})
 
 	t.Run("conflict-funnel", func(t *testing.T) {
@@ -343,8 +343,8 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 		writeState(t, "ts_ip4", fakeTailscaleIP)
 		writeState(t, "ts_serve_status", `{"AllowFunnel":{"ts-node:8443":true}}`)
 
-		cfgSnap := dxac50SnapshotCfg(t, cfgDir)
-		secSnap := dxac50SnapshotSecrets(t, r, ctx)
+		cfgSnap := snapshotCfgDir(t, cfgDir)
+		secSnap := snapshotSecrets(t, r, ctx)
 
 		stdout, stderr, code := runBS(t)
 		if code != 1 {
@@ -361,8 +361,8 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC50 conflict-funnel: funnel in ts_args\n%s", args)
 		}
 
-		dxac50AssertCfgUnchanged(t, "conflict-funnel", cfgDir, cfgSnap)
-		dxac50AssertSecretsUnchanged(t, "conflict-funnel", r, ctx, secSnap)
+		assertCfgUnchanged(t, "conflict-funnel", cfgDir, cfgSnap)
+		assertSecretsUnchanged(t, "conflict-funnel", r, ctx, secSnap)
 	})
 
 	t.Run("address-change", func(t *testing.T) {
@@ -385,14 +385,14 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC50 address-change: cert not renewed when Tailscale IP changed\nstdout=%q", stdout2)
 		}
 
-		cert := dxac50ServerCert(t, cfgDir)
-		dxac50CheckSANs(t, "address-change", cert,
+		cert := serverCert(t, cfgDir)
+		assertCertSANs(t, "address-change", cert,
 			[]string{"localhost"},
 			[]net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1"), net.ParseIP(fakeTailscaleIPAlt)})
 	})
 }
 
-func dxac50ServerCert(t *testing.T, cfgDir string) *x509.Certificate {
+func serverCert(t *testing.T, cfgDir string) *x509.Certificate {
 	t.Helper()
 	caPEM, err := os.ReadFile(filepath.Join(cfgDir, "ca.pem"))
 	if err != nil {
@@ -411,12 +411,12 @@ func dxac50ServerCert(t *testing.T, cfgDir string) *x509.Certificate {
 	return conn.ConnectionState().PeerCertificates[0]
 }
 
-func dxac50Fingerprint(cert *x509.Certificate) string {
+func certFingerprint(cert *x509.Certificate) string {
 	h := sha256.Sum256(cert.Raw)
 	return hex.EncodeToString(h[:])
 }
 
-func dxac50CheckSANs(t *testing.T, name string, cert *x509.Certificate, wantDNS []string, wantIPs []net.IP) {
+func assertCertSANs(t *testing.T, name string, cert *x509.Certificate, wantDNS []string, wantIPs []net.IP) {
 	t.Helper()
 	if len(cert.DNSNames) != len(wantDNS) {
 		t.Fatalf("DXAC50 %s: cert DNS SANs = %v; want %v", name, cert.DNSNames, wantDNS)
@@ -446,7 +446,7 @@ type portBinding struct {
 	HostPort string `json:"HostPort"`
 }
 
-func dxac50CheckPortBinding(t *testing.T, r dxh.Runner, ctx context.Context) {
+func assertPortBinding(t *testing.T, r dxh.Runner, ctx context.Context) {
 	t.Helper()
 	out, err := r.Output(ctx, "podman", "container", "inspect", "sag", "--format", "{{json .HostConfig.PortBindings}}")
 	if err != nil {
@@ -468,7 +468,7 @@ func dxac50CheckPortBinding(t *testing.T, r dxh.Runner, ctx context.Context) {
 	}
 }
 
-func dxac50SnapshotCfg(t *testing.T, cfgDir string) map[string]string {
+func snapshotCfgDir(t *testing.T, cfgDir string) map[string]string {
 	t.Helper()
 	hashes := map[string]string{}
 	_ = filepath.WalkDir(cfgDir, func(path string, d fs.DirEntry, err error) error {
@@ -487,7 +487,7 @@ func dxac50SnapshotCfg(t *testing.T, cfgDir string) map[string]string {
 	return hashes
 }
 
-func dxac50SnapshotSecrets(t *testing.T, r dxh.Runner, ctx context.Context) []string {
+func snapshotSecrets(t *testing.T, r dxh.Runner, ctx context.Context) []string {
 	t.Helper()
 	out, err := r.Output(ctx, "podman", "secret", "ls", "--format", "{{.Name}}")
 	if err != nil {
@@ -503,9 +503,9 @@ func dxac50SnapshotSecrets(t *testing.T, r dxh.Runner, ctx context.Context) []st
 	return names
 }
 
-func dxac50AssertCfgUnchanged(t *testing.T, name, cfgDir string, before map[string]string) {
+func assertCfgUnchanged(t *testing.T, name, cfgDir string, before map[string]string) {
 	t.Helper()
-	after := dxac50SnapshotCfg(t, cfgDir)
+	after := snapshotCfgDir(t, cfgDir)
 	for k, v := range before {
 		if after[k] != v {
 			t.Fatalf("DXAC50 %s: cfg file %q changed after conflict", name, k)
@@ -518,15 +518,15 @@ func dxac50AssertCfgUnchanged(t *testing.T, name, cfgDir string, before map[stri
 	}
 }
 
-func dxac50AssertSecretsUnchanged(t *testing.T, name string, r dxh.Runner, ctx context.Context, before []string) {
+func assertSecretsUnchanged(t *testing.T, name string, r dxh.Runner, ctx context.Context, before []string) {
 	t.Helper()
-	after := dxac50SnapshotSecrets(t, r, ctx)
+	after := snapshotSecrets(t, r, ctx)
 	if strings.Join(before, ",") != strings.Join(after, ",") {
 		t.Fatalf("DXAC50 %s: secrets changed after conflict; before=%v after=%v", name, before, after)
 	}
 }
 
-func dxac50BuildFakeTailscale(t *testing.T, ctx context.Context) (string, error) {
+func buildFakeTailscale(t *testing.T, ctx context.Context) (string, error) {
 	t.Helper()
 	out, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
 	if err != nil {
@@ -544,7 +544,7 @@ func dxac50BuildFakeTailscale(t *testing.T, ctx context.Context) (string, error)
 	return binPath, nil
 }
 
-func dxac50CheckQuadletPort(t *testing.T, home string) {
+func assertQuadletPort(t *testing.T, home string) {
 	t.Helper()
 	quadletPath := filepath.Join(home, ".config", "containers", "systemd", "sag.container")
 	data, err := os.ReadFile(quadletPath)
@@ -567,7 +567,7 @@ func dxac50CheckQuadletPort(t *testing.T, home string) {
 	}
 }
 
-func dxac50RunBootstrap(t *testing.T, ctx context.Context, groupDir, binDir, sagBin string) (string, string, int) {
+func runBootstrapWith(t *testing.T, ctx context.Context, groupDir, binDir, sagBin string) (string, string, int) {
 	t.Helper()
 	env, err := dxh.ChildEnv(os.Environ(), groupDir)
 	if err != nil {

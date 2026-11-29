@@ -57,7 +57,7 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 	if code != 0 {
 		t.Fatalf("DXAC31: credential create: exit %d\n%s", code, combined)
 	}
-	if want := "resource " + resName + " created; SAG restarted; run sag resource test " + resName; !dxac30HasLine(combined, want) {
+	if want := "resource " + resName + " created; SAG restarted; run sag resource test " + resName; !hasLine(combined, want) {
 		t.Fatalf("DXAC31: create output lacks %q:\n%s", want, combined)
 	}
 
@@ -109,8 +109,8 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 	}
 
 	t.Log("check aws secret tags")
-	dxac31AssertTags(t, ctx, resName, "conn", "connection")
-	dxac31AssertTags(t, ctx, resName, "ca", "tls_ca")
+	assertSecretTags(t, ctx, resName, "conn", "connection")
+	assertSecretTags(t, ctx, resName, "ca", "tls_ca")
 
 	t.Log("resource test passes with aws-sm backend")
 	const realResName = "dxac31-realdb"
@@ -135,7 +135,7 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("DXAC31: wait idle after real create: %v", err)
 	}
-	dxac31AssertTags(t, ctx, realResName, "conn", "connection")
+	assertSecretTags(t, ctx, realResName, "conn", "connection")
 	rtStdout, rtStderr, rtErr := runSAGSeparate(t, ctx, "resource", "test", realResName)
 	if rtErr != nil {
 		t.Fatalf("DXAC31: resource test %s: %v\nstdout: %s\nstderr: %s", realResName, rtErr, rtStdout, rtStderr)
@@ -144,7 +144,7 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 	if realDelCode != 0 {
 		t.Fatalf("DXAC31: delete real: exit %d; output: %s", realDelCode, realDelTTY.RawOutput())
 	}
-	dxac31AssertNoSkip(t, realDelTTY.RawOutput())
+	assertNoSkipLine(t, realDelTTY.RawOutput())
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("DXAC31: wait idle after real delete: %v", err)
 	}
@@ -154,7 +154,7 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 	if code != 0 {
 		t.Fatalf("DXAC31: delete %s: exit %d; output: %s", resName, code, tty.RawOutput())
 	}
-	dxac31AssertNoSkip(t, tty.RawOutput())
+	assertNoSkipLine(t, tty.RawOutput())
 
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("DXAC31: wait launch agent idle after delete: %v", err)
@@ -187,7 +187,7 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 	}
 }
 
-func dxac31AssertTags(t *testing.T, ctx context.Context, resName, suffix, role string) {
+func assertSecretTags(t *testing.T, ctx context.Context, resName, suffix, role string) {
 	t.Helper()
 	name := "sag/" + resName + "/" + suffix
 	got, err := dxh.LocalStackTags(ctx, name)
@@ -204,7 +204,7 @@ func dxac31AssertTags(t *testing.T, ctx context.Context, resName, suffix, role s
 	}
 }
 
-func dxac31AssertNoSkip(t *testing.T, out string) {
+func assertNoSkipLine(t *testing.T, out string) {
 	t.Helper()
 	for _, line := range strings.Split(out, "\n") {
 		if strings.HasPrefix(strings.TrimSpace(line), "skip ") {

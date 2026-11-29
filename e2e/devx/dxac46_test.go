@@ -32,7 +32,7 @@ func DXAC46_BootstrapAgentSetup(t *testing.T, ctx context.Context) {
 	}
 
 	binDir := t.TempDir()
-	if err := dxac46BuildFakeHarness(binDir); err != nil {
+	if err := buildFakeHarness(binDir); err != nil {
 		t.Fatalf("DXAC46: build fakeharness: %v", err)
 	}
 
@@ -43,7 +43,7 @@ func DXAC46_BootstrapAgentSetup(t *testing.T, ctx context.Context) {
 	tcfg := dxh.TeardownConfig{Home: home, UID: uid, CfgDir: cfgDir}
 
 	t.Run("happy", func(t *testing.T) {
-		dxac46AssertPrecondition(t, ctx, r, cfgDir)
+		assertSetupPrecondition(t, ctx, r, cfgDir)
 
 		groupDir := t.TempDir()
 		env, err := dxh.ChildEnv(os.Environ(), groupDir)
@@ -53,7 +53,7 @@ func DXAC46_BootstrapAgentSetup(t *testing.T, ctx context.Context) {
 		env = append(env, "PATH="+dxh.TestPATH(binDir))
 		claudeDir := filepath.Join(groupDir, "claude")
 		piDir := filepath.Join(groupDir, "pi")
-		piSnap := dxac46Snapshot(piDir)
+		piSnap := snapshotDir(piDir)
 
 		testCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 		defer cancel()
@@ -87,8 +87,8 @@ func DXAC46_BootstrapAgentSetup(t *testing.T, ctx context.Context) {
 		if strings.Contains(combined, "--agent pi") {
 			t.Errorf("output has --agent pi; want absent; got:\n%s", combined)
 		}
-		dxac46AssertClaudeMCP(t, claudeDir)
-		dxac46AssertPiUnchanged(t, piDir, piSnap)
+		assertClaudeMCPEntry(t, claudeDir)
+		assertPiDirUnchanged(t, piDir, piSnap)
 	})
 
 	if err := dxh.Teardown(ctx, r, tcfg); err != nil {
@@ -131,7 +131,7 @@ func DXAC46_BootstrapAgentSetup(t *testing.T, ctx context.Context) {
 	})
 
 	t.Run("catrust", func(t *testing.T) {
-		dxac46AssertPrecondition(t, ctx, r, cfgDir)
+		assertSetupPrecondition(t, ctx, r, cfgDir)
 
 		caFile := filepath.Join(t.TempDir(), "other-ca.pem")
 		if err := os.WriteFile(caFile, []byte("not-a-cert"), 0o600); err != nil {
@@ -147,8 +147,8 @@ func DXAC46_BootstrapAgentSetup(t *testing.T, ctx context.Context) {
 		env = append(env, "NODE_EXTRA_CA_CERTS="+caFile)
 		claudeDir := filepath.Join(groupDir, "claude")
 		piDir := filepath.Join(groupDir, "pi")
-		claudeSnap := dxac46Snapshot(claudeDir)
-		piSnap := dxac46Snapshot(piDir)
+		claudeSnap := snapshotDir(claudeDir)
+		piSnap := snapshotDir(piDir)
 
 		testCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 		defer cancel()
@@ -182,12 +182,12 @@ func DXAC46_BootstrapAgentSetup(t *testing.T, ctx context.Context) {
 		if err := healthzOK(ctx, filepath.Join(cfgDir, "ca.pem")); err != nil {
 			t.Errorf("/healthz after ca-trust exit: %v", err)
 		}
-		dxac46AssertSnapshotUnchanged(t, "claude", claudeDir, claudeSnap)
-		dxac46AssertSnapshotUnchanged(t, "pi", piDir, piSnap)
+		assertDirUnchanged(t, "claude", claudeDir, claudeSnap)
+		assertDirUnchanged(t, "pi", piDir, piSnap)
 	})
 }
 
-func dxac46AssertPrecondition(t *testing.T, ctx context.Context, r dxh.Runner, cfgDir string) {
+func assertSetupPrecondition(t *testing.T, ctx context.Context, r dxh.Runner, cfgDir string) {
 	t.Helper()
 	if _, err := os.Stat(cfgDir); err == nil {
 		t.Fatalf("precondition: cfg dir %s exists", cfgDir)
@@ -198,13 +198,13 @@ func dxac46AssertPrecondition(t *testing.T, ctx context.Context, r dxh.Runner, c
 	}
 }
 
-type dxac46FileSnap struct {
+type fileSnapshot struct {
 	mode os.FileMode
 	data []byte
 }
 
-func dxac46Snapshot(dir string) map[string]dxac46FileSnap {
-	snap := make(map[string]dxac46FileSnap)
+func snapshotDir(dir string) map[string]fileSnapshot {
+	snap := make(map[string]fileSnapshot)
 	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil
@@ -218,15 +218,15 @@ func dxac46Snapshot(dir string) map[string]dxac46FileSnap {
 			return nil
 		}
 		rel, _ := filepath.Rel(dir, path)
-		snap[rel] = dxac46FileSnap{mode: info.Mode(), data: data}
+		snap[rel] = fileSnapshot{mode: info.Mode(), data: data}
 		return nil
 	})
 	return snap
 }
 
-func dxac46AssertSnapshotUnchanged(t *testing.T, name, dir string, before map[string]dxac46FileSnap) {
+func assertDirUnchanged(t *testing.T, name, dir string, before map[string]fileSnapshot) {
 	t.Helper()
-	after := dxac46Snapshot(dir)
+	after := snapshotDir(dir)
 	for rel, snap := range before {
 		cur, ok := after[rel]
 		if !ok {
@@ -247,7 +247,7 @@ func dxac46AssertSnapshotUnchanged(t *testing.T, name, dir string, before map[st
 	}
 }
 
-func dxac46AssertClaudeMCP(t *testing.T, claudeDir string) {
+func assertClaudeMCPEntry(t *testing.T, claudeDir string) {
 	t.Helper()
 	mcpFile := filepath.Join(claudeDir, ".claude.json")
 	data, err := os.ReadFile(mcpFile)
@@ -271,9 +271,9 @@ func dxac46AssertClaudeMCP(t *testing.T, claudeDir string) {
 	}
 }
 
-func dxac46AssertPiUnchanged(t *testing.T, piDir string, before map[string]dxac46FileSnap) {
+func assertPiDirUnchanged(t *testing.T, piDir string, before map[string]fileSnapshot) {
 	t.Helper()
-	after := dxac46Snapshot(piDir)
+	after := snapshotDir(piDir)
 	for rel := range after {
 		if _, ok := before[rel]; !ok {
 			t.Errorf("pi: unexpected file %s added; want no pi agent setup", rel)
@@ -291,7 +291,7 @@ func dxac46AssertPiUnchanged(t *testing.T, piDir string, before map[string]dxac4
 	}
 }
 
-func dxac46BuildFakeHarness(binDir string) error {
+func buildFakeHarness(binDir string) error {
 	out, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
 	if err != nil {
 		return fmt.Errorf("git rev-parse: %w", err)

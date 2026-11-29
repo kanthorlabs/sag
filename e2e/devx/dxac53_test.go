@@ -79,7 +79,7 @@ func DXAC53_PortHolder(t *testing.T, ctx context.Context) {
 		t.Fatalf("service stop before service start tests: %v\n%s", err, out)
 	}
 
-	ctrID := dxac53SagState(t, ctx, r)
+	ctrID := sagServiceState(t, ctx, r)
 
 	t.Run("ServiceStartProcess", func(t *testing.T) {
 		ln := listenRetry(t, "127.0.0.1:8443")
@@ -94,7 +94,7 @@ func DXAC53_PortHolder(t *testing.T, ctx context.Context) {
 			t.Fatalf("service start with process holder: fail line missing; output:\n%s", out)
 		}
 
-		if got := dxac53SagState(t, ctx, r); got != ctrID {
+		if got := sagServiceState(t, ctx, r); got != ctrID {
 			t.Fatalf("sag state changed after service start with process holder: before=%q after=%q", ctrID, got)
 		}
 	})
@@ -124,7 +124,7 @@ func DXAC53_PortHolder(t *testing.T, ctx context.Context) {
 			t.Fatalf("service start with container holder: fail line missing; output:\n%s", out)
 		}
 
-		if got := dxac53SagState(t, ctx, r); got != ctrID {
+		if got := sagServiceState(t, ctx, r); got != ctrID {
 			t.Fatalf("sag state changed after service start with container holder: before=%q after=%q", ctrID, got)
 		}
 	})
@@ -201,7 +201,7 @@ func buildHolderImage(t *testing.T, ctx context.Context) string {
 	return img
 }
 
-func dxac53SagState(t *testing.T, ctx context.Context, r dxh.Runner) string {
+func sagServiceState(t *testing.T, ctx context.Context, r dxh.Runner) string {
 	t.Helper()
 	if runtime.GOOS != "linux" {
 		out, err := r.Output(ctx, "podman", "container", "inspect", "sag", "--format", "{{.Id}}")

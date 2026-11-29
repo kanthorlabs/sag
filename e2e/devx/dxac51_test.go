@@ -34,7 +34,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC51: test binary: %v", err)
 	}
 
-	fakeBin := dxac51BuildFakeharness(t, ctx)
+	fakeBin := buildFakePodmanHarness(t, ctx)
 
 	const (
 		testURL = "https://127.0.0.1:8443/mcp"
@@ -42,11 +42,11 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 	)
 
 	t.Run("pty-exits-0-entry-no-podman", func(t *testing.T) {
-		xdgDir, binDir := dxac51SetupDirs(t, fakeBin)
+		xdgDir, binDir := setupTestDirs(t, fakeBin)
 		groupDir := t.TempDir()
-		podmanRecorder := dxac51FakePodman(t, binDir)
+		podmanRecorder := buildFakePodman(t, binDir)
 
-		jwtStr := dxac51JWT(testSub)
+		jwtStr := signedJWT(testSub)
 
 		script := fmt.Sprintf(
 			"export XDG_CONFIG_HOME=%s; exec %s agent setup claude-code --url %s --sub %s --deny-rules no",
@@ -76,7 +76,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 		}
 
 		mcpFile := filepath.Join(groupDir, "claude", ".claude.json")
-		dxac51AssertMCPURL(t, mcpFile, testURL)
+		assertMCPURL(t, mcpFile, testURL)
 
 		if _, statErr := os.Stat(podmanRecorder); statErr == nil {
 			t.Fatal("DXAC51 pty: podman was called in remote mode")
@@ -84,12 +84,12 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 	})
 
 	t.Run("no-terminal-exits-3-no-change", func(t *testing.T) {
-		xdgDir, binDir := dxac51SetupDirs(t, fakeBin)
+		xdgDir, binDir := setupTestDirs(t, fakeBin)
 		claudeDir := t.TempDir()
 
-		snapBefore := dxac51SnapshotDirs(t, xdgDir, claudeDir)
+		snapBefore := fileChecksumDirs(t, xdgDir, claudeDir)
 
-		env := dxac51Env(xdgDir, claudeDir, binDir)
+		env := testEnvWithDirs(xdgDir, claudeDir, binDir)
 		cmd := exec.CommandContext(ctx, sagBin, "agent", "setup", "claude-code",
 			"--url", testURL, "--sub", testSub, "--deny-rules", "no")
 		cmd.Env = env
@@ -108,7 +108,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC51 no-terminal: exit %d; want 3; output: %q", code, out.String())
 		}
 
-		snapAfter := dxac51SnapshotDirs(t, xdgDir, claudeDir)
+		snapAfter := fileChecksumDirs(t, xdgDir, claudeDir)
 		for path, before := range snapBefore {
 			if after, ok := snapAfter[path]; !ok || before != after {
 				t.Errorf("DXAC51 no-terminal: file changed: %s", path)
@@ -122,10 +122,10 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 	})
 
 	t.Run("wrong-sub-exits-1", func(t *testing.T) {
-		xdgDir, binDir := dxac51SetupDirs(t, fakeBin)
+		xdgDir, binDir := setupTestDirs(t, fakeBin)
 
 		otherSub := "other-sub"
-		jwtStr := dxac51JWT(otherSub)
+		jwtStr := signedJWT(otherSub)
 
 		script := fmt.Sprintf(
 			"export XDG_CONFIG_HOME=%s; exec %s agent setup claude-code --url %s --sub %s --deny-rules no",
@@ -157,9 +157,9 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 	})
 
 	t.Run("http-url-exits-2", func(t *testing.T) {
-		xdgDir, binDir := dxac51SetupDirs(t, fakeBin)
+		xdgDir, binDir := setupTestDirs(t, fakeBin)
 		claudeDir := t.TempDir()
-		env := dxac51Env(xdgDir, claudeDir, binDir)
+		env := testEnvWithDirs(xdgDir, claudeDir, binDir)
 		cmd := exec.CommandContext(ctx, sagBin, "agent", "setup", "claude-code",
 			"--url", "http://127.0.0.1:8443/mcp", "--sub", testSub, "--deny-rules", "no")
 		cmd.Env = env
@@ -179,7 +179,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 	})
 
 	t.Run("variable-header-exits-1-another-form", func(t *testing.T) {
-		xdgDir, binDir := dxac51SetupDirs(t, fakeBin)
+		xdgDir, binDir := setupTestDirs(t, fakeBin)
 		claudeDir := t.TempDir()
 
 		mcpFile := filepath.Join(claudeDir, ".claude.json")
@@ -202,7 +202,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC51 variable-header: write mcp file: %v", err)
 		}
 
-		env := dxac51Env(xdgDir, claudeDir, binDir)
+		env := testEnvWithDirs(xdgDir, claudeDir, binDir)
 		cmd := exec.CommandContext(ctx, sagBin, "agent", "setup", "claude-code",
 			"--url", testURL, "--sub", testSub, "--deny-rules", "no")
 		cmd.Env = env
@@ -229,7 +229,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 	})
 }
 
-func dxac51SetupDirs(t *testing.T, fakeBin string) (xdgDir, binDir string) {
+func setupTestDirs(t *testing.T, fakeBin string) (xdgDir, binDir string) {
 	t.Helper()
 	xdgDir = t.TempDir()
 	sagDir := filepath.Join(xdgDir, "sag")
@@ -247,7 +247,7 @@ func dxac51SetupDirs(t *testing.T, fakeBin string) (xdgDir, binDir string) {
 	return xdgDir, binDir
 }
 
-func dxac51Env(xdgDir, claudeDir, binDir string) []string {
+func testEnvWithDirs(xdgDir, claudeDir, binDir string) []string {
 	env := []string{
 		"XDG_CONFIG_HOME=" + xdgDir,
 		"CLAUDE_CONFIG_DIR=" + claudeDir,
@@ -264,7 +264,7 @@ func dxac51Env(xdgDir, claudeDir, binDir string) []string {
 	return env
 }
 
-func dxac51FakePodman(t *testing.T, binDir string) string {
+func buildFakePodman(t *testing.T, binDir string) string {
 	t.Helper()
 	recorder := filepath.Join(binDir, "podman-called")
 	script := fmt.Sprintf("#!/bin/sh\ntouch %s\n", recorder)
@@ -275,7 +275,7 @@ func dxac51FakePodman(t *testing.T, binDir string) string {
 	return recorder
 }
 
-func dxac51AssertMCPURL(t *testing.T, mcpFile, wantURL string) {
+func assertMCPURL(t *testing.T, mcpFile, wantURL string) {
 	t.Helper()
 	data, err := os.ReadFile(mcpFile)
 	if err != nil {
@@ -308,7 +308,7 @@ func dxac51AssertMCPURL(t *testing.T, mcpFile, wantURL string) {
 	}
 }
 
-func dxac51Snapshot(t *testing.T, path string) string {
+func fileChecksum(t *testing.T, path string) string {
 	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -320,14 +320,14 @@ func dxac51Snapshot(t *testing.T, path string) string {
 	return string(data)
 }
 
-func dxac51JWT(sub string) string {
+func signedJWT(sub string) string {
 	h := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`))
 	p := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"` + sub + `"}`))
 	s := base64.RawURLEncoding.EncodeToString([]byte("sig"))
 	return h + "." + p + "." + s
 }
 
-func dxac51SnapshotDirs(t *testing.T, dirs ...string) map[string]string {
+func fileChecksumDirs(t *testing.T, dirs ...string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	for _, dir := range dirs {
@@ -345,7 +345,7 @@ func dxac51SnapshotDirs(t *testing.T, dirs ...string) map[string]string {
 	return out
 }
 
-func dxac51BuildFakeharness(t *testing.T, ctx context.Context) string {
+func buildFakePodmanHarness(t *testing.T, ctx context.Context) string {
 	t.Helper()
 	out, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
 	if err != nil {

@@ -31,7 +31,7 @@ func DXAC25_Logs(t *testing.T, ctx context.Context) {
 
 	home := os.Getenv("HOME")
 	cfgDir := dxh.CfgDir(home)
-	uid := dxac25UID()
+	uid := currentUID()
 
 	r := dxh.NewRunner()
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
@@ -157,7 +157,7 @@ func DXAC25_Logs(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC25: tools/call: HTTP %d; want 200", resp.StatusCode)
 	}
 
-	requestID := dxac25ExtractRequestID(t, respBody)
+	requestID := extractRequestID(t, respBody)
 	if requestID == "" {
 		t.Fatal("DXAC25: tools/call response has no request_id")
 	}
@@ -186,11 +186,11 @@ func DXAC25_Logs(t *testing.T, ctx context.Context) {
 	}
 }
 
-func dxac25UID() string {
+func currentUID() string {
 	return fmt.Sprintf("%d", os.Getuid())
 }
 
-func dxac25ExtractRequestID(t *testing.T, body []byte) string {
+func extractRequestID(t *testing.T, body []byte) string {
 	t.Helper()
 	bodyStr := string(body)
 	var mcpJSON string

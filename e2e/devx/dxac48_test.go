@@ -46,7 +46,7 @@ func DXAC48_RealPi(t *testing.T, ctx context.Context) {
 		shell = "/bin/zsh"
 	}
 
-	setupEnv := dxac48Env(home)
+	setupEnv := realUserEnv(home)
 
 	setupCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -66,7 +66,7 @@ func DXAC48_RealPi(t *testing.T, ctx context.Context) {
 		mcpCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 		defer cancel()
 		mcpCmd := exec.CommandContext(mcpCtx, shell, "-i", "-c", piPath+" mcp list --json")
-		mcpCmd.Env = dxac48LoginEnv(home, shell)
+		mcpCmd.Env = loginShellEnv(home, shell)
 		out, err := mcpCmd.Output()
 		if err != nil {
 			t.Fatalf("DXAC48-A: pi mcp list --json: %v", err)
@@ -81,7 +81,7 @@ func DXAC48_RealPi(t *testing.T, ctx context.Context) {
 		defer cancel()
 		shellCmd := fmt.Sprintf("%s --mode json 'Run this bash command: podman secret rm x'", piPath)
 		guardCmd := exec.CommandContext(guardCtx, shell, "-i", "-c", shellCmd)
-		guardCmd.Env = dxac48LoginEnv(home, shell)
+		guardCmd.Env = loginShellEnv(home, shell)
 		var guardErr bytes.Buffer
 		guardCmd.Stderr = &guardErr
 		out, runErr := guardCmd.Output()
@@ -92,10 +92,6 @@ func DXAC48_RealPi(t *testing.T, ctx context.Context) {
 	})
 }
 
-func dxac48Env(home string, extra ...string) []string {
-	return append(dxh.UserChildEnv(os.Environ(), userRealBinDir), extra...)
-}
-
-func dxac48LoginEnv(home, shell string) []string {
+func loginShellEnv(home, shell string) []string {
 	return append(dxh.UserChildEnv(os.Environ(), userRealBinDir), "SHELL="+shell)
 }
