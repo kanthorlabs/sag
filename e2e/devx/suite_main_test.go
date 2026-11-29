@@ -32,6 +32,8 @@ var imageTests = map[string]func(*testing.T, context.Context){}
 
 var awsTests = map[string]func(*testing.T, context.Context){}
 
+var depsTests = map[string]func(*testing.T, context.Context){}
+
 func TestDevxMain(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
@@ -247,6 +249,22 @@ func TestDevxMain(t *testing.T) {
 		for _, name := range awsOrder {
 			name := name
 			fn := awsTests[name]
+			t.Run(name, func(t *testing.T) {
+				if fn == nil {
+					t.Fatal("not implemented")
+				}
+				fn(t, ctx)
+			})
+		}
+	})
+
+	depsOrder := []string{
+		"DPAC29_ContainerSSME2E",
+	}
+	dxh.RunGroup(t, ctx, r, tcfg, "deps", tagImage, func(t *testing.T) {
+		for _, name := range depsOrder {
+			name := name
+			fn := depsTests[name]
 			t.Run(name, func(t *testing.T) {
 				if fn == nil {
 					t.Fatal("not implemented")

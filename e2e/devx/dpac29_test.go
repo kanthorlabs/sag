@@ -1,0 +1,535 @@
+//go:build devxe2e
+
+package devx_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/kanthorlabs/sag/e2e/devx/dxh"
+	"github.com/kanthorlabs/sag/internal/dep/ssm/ssmfake"
+)
+
+func init() {
+	depsTests["DPAC29_ContainerSSME2E"] = func(t *testing.T, ctx context.Context) {
+		DPAC29_ContainerSSME2E(t, ctx)
+	}
+}
+
+func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
+	t.Helper()
+	dxh.EnsureBootstrapped(t)
+
+	r := dxh.NewRunner()
+	home := os.Getenv("HOME")
+	cfgDir := dxh.CfgDir(home)
+
+	pgName := "sag-dp29-pg"
+	pgDSN, err := dxh.StartAWSTestPostgres(ctx, r, pgName)
+	if err != nil {
+		t.Fatalf("DPAC29: start postgres: %v", err)
+	}
+	t.Cleanup(func() {
+		ctx2 := context.WithoutCancel(ctx)
+		if _, err := r.Output(ctx2, "podman", "rm", "--force", "--ignore", "--volumes", "--time", "0", pgName); err != nil {
+			t.Logf("DPAC29: cleanup postgres: %v", err)
+		}
+	})
+
+	pgPort := dp29ExtractPort(t, pgDSN)
+	pgHostAddr := net.JoinHostPort("127.0.0.1", pgPort)
+
+	oidcLn := dp29Listen(t)
+	ssoLn := dp29Listen(t)
+	ssmAPILn := dp29Listen(t)
+	proxyLn := dp29Listen(t)
+
+	oidcSrv := dp29StartOIDCSrv(t, oidcLn)
+	ssoSrv := dp29StartSSOSrv(t, ssoLn)
+	proxy := dp29StartProxy(t, proxyLn, pgHostAddr)
+	proxyPort := dp29AddrPort(proxy.Listener.Addr())
+	ssmAPISrv := dp29StartSSMAPISrv(t, ssmAPILn, proxyPort)
+
+	t.Cleanup(func() {
+		oidcSrv.Close()
+		ssoSrv.Close()
+		ssmAPISrv.Close()
+		proxy.Close()
+	})
+
+	oidcURL := "http://host.containers.internal:" + dp29AddrPort(oidcSrv.Listener.Addr())
+	ssoURL := "http://host.containers.internal:" + dp29AddrPort(ssoSrv.Listener.Addr())
+	ssmAPIURL := "http://host.containers.internal:" + dp29AddrPort(ssmAPISrv.Listener.Addr())
+
+	t.Setenv("SAG_TEST_AWS_ENDPOINT_SSO_OIDC", oidcURL)
+	t.Setenv("SAG_TEST_AWS_ENDPOINT_SSO", ssoURL)
+	t.Setenv("SAG_TEST_AWS_ENDPOINT_SSM", ssmAPIURL)
+
+	ssoJSON := dp29SSOSecretJSON(t, oidcURL)
+	if err := dp29CreatePodmanSecret(ctx, r, "sag-dep-dp29-bastion.sso", ssoJSON); err != nil {
+		t.Fatalf("DPAC29: create sso secret: %v", err)
+	}
+	t.Cleanup(func() {
+		ctx2 := context.WithoutCancel(ctx)
+		if _, err := r.Output(ctx2, "podman", "secret", "rm", "sag-dep-dp29-bastion.sso"); err != nil {
+			t.Logf("DPAC29: cleanup sso secret: %v", err)
+		}
+	})
+
+	if err := dp29CreatePodmanSecret(ctx, r, "sag-res-dp29-db.conn", []byte(pgDSN)); err != nil {
+		t.Fatalf("DPAC29: create conn secret: %v", err)
+	}
+	t.Cleanup(func() {
+		ctx2 := context.WithoutCancel(ctx)
+		if _, err := r.Output(ctx2, "podman", "secret", "rm", "sag-res-dp29-db.conn"); err != nil {
+			t.Logf("DPAC29: cleanup conn secret: %v", err)
+		}
+	})
+
+	sagYAML := filepath.Join(cfgDir, "sag.yaml")
+	origYAML, err := os.ReadFile(sagYAML)
+	if err != nil {
+		t.Fatalf("DPAC29: read sag.yaml: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := os.WriteFile(sagYAML, origYAML, 0o644); err != nil {
+			t.Logf("DPAC29: restore sag.yaml: %v", err)
+		}
+	})
+
+	if err := dp29PatchYAML(sagYAML); err != nil {
+		t.Fatalf("DPAC29: patch sag.yaml: %v", err)
+	}
+
+	out, err := runSAG(t, ctx, "service", "stop")
+	if err != nil {
+		t.Fatalf("DPAC29: service stop: %v\n%s", err, out)
+	}
+	out, err = runSAG(t, ctx, "service", "start")
+	if err != nil {
+		t.Fatalf("DPAC29: service start: %v\n%s", err, out)
+	}
+	t.Cleanup(func() {
+		ctx2 := context.WithoutCancel(ctx)
+		if _, err := runSAG(t, ctx2, "service", "stop"); err != nil {
+			t.Logf("DPAC29: cleanup service stop: %v", err)
+		}
+		if _, err := runSAG(t, ctx2, "service", "start"); err != nil {
+			t.Logf("DPAC29: cleanup service start: %v", err)
+		}
+	})
+
+	caPath := filepath.Join(cfgDir, "ca.pem")
+	if err := healthzOK(ctx, caPath); err != nil {
+		t.Fatalf("DPAC29: healthz after service start: %v", err)
+	}
+
+	groupDir := t.TempDir()
+	binDir := t.TempDir()
+	sagBin, err := dxh.TestBinary()
+	if err != nil {
+		t.Fatalf("DPAC29: test binary: %v", err)
+	}
+
+	tty, err := dxh.StartTTY(ctx, groupDir, binDir, sagBin, "jwt", "generate", "claude-code-dev")
+	if err != nil {
+		t.Fatalf("DPAC29: start tty for jwt: %v", err)
+	}
+	if err := tty.Expect(ctx, "\n"); err != nil {
+		t.Fatal("DPAC29: jwt generate did not print a line")
+	}
+	raw := tty.RawOutput()
+	jwtRe29 := regexp.MustCompile(`eyJ[A-Za-z0-9+/=_-]+\.[A-Za-z0-9+/=_-]+\.[A-Za-z0-9+/=_-]+`)
+	jwt := jwtRe29.FindString(raw)
+	if jwt != "" {
+		tty.Redact(jwt)
+	}
+	jwtCode, waitErr := tty.Wait(ctx)
+	if waitErr != nil {
+		t.Fatalf("DPAC29: jwt generate wait: %v", waitErr)
+	}
+	if jwtCode != 0 {
+		t.Fatalf("DPAC29: jwt generate exit %d; want 0", jwtCode)
+	}
+	if jwt == "" {
+		t.Fatal("DPAC29: jwt generate: no JWT found in terminal output")
+	}
+
+	caPEM, err := os.ReadFile(caPath)
+	if err != nil {
+		t.Fatalf("DPAC29: read ca.pem: %v", err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(caPEM) {
+		t.Fatal("DPAC29: ca.pem: no certificate found")
+	}
+	mcpClient := &http.Client{
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{RootCAs: pool},
+		},
+		Timeout: 30 * time.Second,
+	}
+
+	mcpBody := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sql_query","arguments":{"resource":"dp29-db","sql":"SELECT 1 AS n"}}}`
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp",
+		strings.NewReader(mcpBody))
+	if err != nil {
+		t.Fatalf("DPAC29: build MCP request: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+jwt)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Mcp-Protocol-Version", "2025-06-18")
+
+	resp, err := mcpClient.Do(req)
+	if err != nil {
+		t.Fatalf("DPAC29: sql_query MCP call: %v", err)
+	}
+	defer resp.Body.Close()
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("DPAC29: read sql_query response: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("DPAC29: sql_query HTTP %d; want 200; body: %s", resp.StatusCode, respBody)
+	}
+
+	bodyStr := string(respBody)
+	mcpJSON := bodyStr
+	for _, line := range strings.Split(bodyStr, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if strings.HasPrefix(line, "data: ") {
+			mcpJSON = strings.TrimPrefix(line, "data: ")
+			break
+		}
+	}
+	var rpcResp struct {
+		Result struct {
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(mcpJSON)), &rpcResp); err != nil {
+		t.Fatalf("DPAC29: parse sql_query response: %v; body: %s", err, respBody)
+	}
+	if len(rpcResp.Result.Content) == 0 {
+		t.Fatalf("DPAC29: sql_query response has no content; body: %s", respBody)
+	}
+	if !strings.Contains(rpcResp.Result.Content[0].Text, "1") {
+		t.Fatalf("DPAC29: sql_query result does not contain '1'; got: %s", rpcResp.Result.Content[0].Text)
+	}
+}
+
+func dp29Listen(t *testing.T) net.Listener {
+	t.Helper()
+	ln, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		t.Fatalf("DPAC29: listen 0.0.0.0:0: %v", err)
+	}
+	return ln
+}
+
+func dp29AddrPort(addr net.Addr) string {
+	_, port, _ := net.SplitHostPort(addr.String())
+	return port
+}
+
+func dp29StartOIDCSrv(t *testing.T, ln net.Listener) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		resp := map[string]any{
+			"accessToken":  "dp29-new-access-token",
+			"expiresIn":    28800,
+			"tokenType":    "Bearer",
+			"refreshToken": "dp29-new-refresh-token",
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(resp)
+	}))
+	srv.Listener = ln
+	srv.Start()
+	return srv
+}
+
+func dp29StartSSOSrv(t *testing.T, ln net.Listener) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		resp := map[string]any{
+			"roleCredentials": map[string]any{
+				"accessKeyId":     "AKIADP29FAKE",
+				"secretAccessKey": "dp29-secret-fake",
+				"sessionToken":    "dp29-session-fake",
+				"expiration":      time.Now().Add(time.Hour).UnixMilli(),
+			},
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(resp)
+	}))
+	srv.Listener = ln
+	srv.Start()
+	return srv
+}
+
+type dp29Proxy struct {
+	agent  *ssmfake.Agent
+	pgAddr string
+
+	mu     sync.Mutex
+	pgConn net.Conn
+	seqOut int64
+}
+
+func dp29StartProxy(t *testing.T, ln net.Listener, pgAddr string) *httptest.Server {
+	t.Helper()
+	p := &dp29Proxy{pgAddr: pgAddr}
+	p.agent = ssmfake.NewAgent(ssmfake.AgentConfig{
+		OnData: func(payload []byte) []byte {
+			p.mu.Lock()
+			if p.pgConn == nil {
+				conn, err := net.DialTimeout("tcp", p.pgAddr, 5*time.Second)
+				if err != nil {
+					p.mu.Unlock()
+					return nil
+				}
+				p.pgConn = conn
+				go p.readLoop()
+			}
+			pgConn := p.pgConn
+			p.mu.Unlock()
+			_, _ = pgConn.Write(payload)
+			return nil
+		},
+	})
+	return p.agent.StartOn(ln)
+}
+
+func (p *dp29Proxy) readLoop() {
+	buf := make([]byte, 32*1024)
+	ctx := context.Background()
+	for {
+		p.mu.Lock()
+		conn := p.pgConn
+		p.mu.Unlock()
+		if conn == nil {
+			return
+		}
+		n, err := conn.Read(buf)
+		if n > 0 {
+			payload := make([]byte, n)
+			copy(payload, buf[:n])
+			p.mu.Lock()
+			seq := p.seqOut
+			p.seqOut++
+			p.mu.Unlock()
+			var id [16]byte
+			id[0] = byte(seq & 0xff)
+			id[1] = byte((seq >> 8) & 0xff)
+			_ = p.agent.SendOutputWithID(ctx, seq, 0, id, payload)
+		}
+		if err != nil {
+			_ = p.agent.SendFlag(ctx, ssmfake.FlagTerminateSession)
+			return
+		}
+	}
+}
+
+func dp29StartSSMAPISrv(t *testing.T, ln net.Listener, proxyPort string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		streamURL := "ws://host.containers.internal:" + proxyPort + "/stream"
+		resp := map[string]any{
+			"SessionId":  "dp29-session",
+			"StreamUrl":  streamURL,
+			"TokenValue": "dp29-token",
+		}
+		w.Header().Set("Content-Type", "application/x-amz-json-1.1")
+		_ = json.NewEncoder(w).Encode(resp)
+	}))
+	srv.Listener = ln
+	srv.Start()
+	return srv
+}
+
+func dp29SSOSecretJSON(t *testing.T, oidcURL string) []byte {
+	t.Helper()
+	past := time.Now().Add(-24 * time.Hour).UTC().Format(time.RFC3339)
+	farFuture := time.Now().Add(365 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	sec := map[string]any{
+		"accessToken":           "dp29-expired-access-token",
+		"expiresAt":             past,
+		"refreshToken":          "dp29-refresh-token",
+		"clientId":              "dp29-client-id",
+		"clientSecret":          "dp29-client-secret",
+		"registrationExpiresAt": farFuture,
+		"region":                "us-east-1",
+		"startUrl":              oidcURL,
+		"accountId":             "123456789012",
+		"roleName":              "dp29-role",
+	}
+	data, err := json.Marshal(sec)
+	if err != nil {
+		t.Fatalf("DPAC29: marshal sso secret: %v", err)
+	}
+	return data
+}
+
+func dp29CreatePodmanSecret(ctx context.Context, r dxh.Runner, name string, data []byte) error {
+	out, err := r.Output(ctx, "podman", "secret", "ls", "--filter", "name=^"+name+"$", "--format", "{{.Name}}")
+	if err != nil {
+		return fmt.Errorf("list secret: %w", err)
+	}
+	if strings.TrimSpace(string(out)) != "" {
+		if _, err := r.Output(ctx, "podman", "secret", "rm", name); err != nil {
+			return fmt.Errorf("rm existing secret %s: %w", name, err)
+		}
+	}
+	cmd := exec.CommandContext(ctx, "podman", "secret", "create", name, "-")
+	cmd.Stdin = bytes.NewReader(data)
+	out2, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("create secret %s: %w\n%s", name, err, out2)
+	}
+	return nil
+}
+
+func dp29ExtractPort(t *testing.T, dsn string) string {
+	t.Helper()
+	u := dsn
+	if idx := strings.Index(u, "@"); idx >= 0 {
+		u = u[idx+1:]
+	}
+	u = strings.TrimPrefix(u, "host.containers.internal:")
+	if idx := strings.Index(u, "/"); idx >= 0 {
+		u = u[:idx]
+	}
+	if idx := strings.LastIndex(u, ":"); idx >= 0 {
+		return u[idx+1:]
+	}
+	t.Fatalf("DPAC29: cannot extract port from DSN: %s", dsn)
+	return ""
+}
+
+func dp29PatchYAML(sagYAML string) error {
+	data, err := os.ReadFile(sagYAML)
+	if err != nil {
+		return err
+	}
+
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return err
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return fmt.Errorf("unexpected YAML structure")
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return fmt.Errorf("root is not a mapping")
+	}
+
+	dp29AddOrMergeMapping(root, "dependencies", dp29DepNode())
+	dp29AddOrMergeMapping(root, "resources", dp29ResNode())
+
+	out, err := yaml.Marshal(&doc)
+	if err != nil {
+		return err
+	}
+	tmp := sagYAML + ".dp29.new"
+	if err := os.WriteFile(tmp, out, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, sagYAML)
+}
+
+func dp29AddOrMergeMapping(root *yaml.Node, key string, newNode *yaml.Node) {
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == key {
+			existing := root.Content[i+1]
+			existing.Content = append(existing.Content, newNode.Content...)
+			return
+		}
+	}
+	root.Content = append(root.Content,
+		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
+		newNode,
+	)
+}
+
+func dp29DepNode() *yaml.Node {
+	return &yaml.Node{
+		Kind: yaml.MappingNode,
+		Tag:  "!!map",
+		Content: []*yaml.Node{
+			{Kind: yaml.ScalarNode, Tag: "!!str", Value: "dp29-bastion"},
+			{
+				Kind: yaml.MappingNode,
+				Tag:  "!!map",
+				Content: []*yaml.Node{
+					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "kind"},
+					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "aws-ssm"},
+					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "target"},
+					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "i-dp29fake000000001"},
+					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "region"},
+					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "us-east-1"},
+					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "profile"},
+					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "dp29-bastion"},
+				},
+			},
+		},
+	}
+}
+
+func dp29ResNode() *yaml.Node {
+	return &yaml.Node{
+		Kind: yaml.MappingNode,
+		Tag:  "!!map",
+		Content: []*yaml.Node{
+			{Kind: yaml.ScalarNode, Tag: "!!str", Value: "dp29-db"},
+			{
+				Kind: yaml.MappingNode,
+				Tag:  "!!map",
+				Content: []*yaml.Node{
+					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "kind"},
+					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "postgres"},
+					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "connection"},
+					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "secret:sag-res-dp29-db.conn"},
+					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "via"},
+					{
+						Kind: yaml.SequenceNode,
+						Tag:  "!!seq",
+						Content: []*yaml.Node{
+							{Kind: yaml.ScalarNode, Tag: "!!str", Value: "dp29-bastion"},
+						},
+					},
+					{Kind: yaml.ScalarNode, Tag: "!!str", Value: "agents"},
+					{
+						Kind: yaml.SequenceNode,
+						Tag:  "!!seq",
+						Content: []*yaml.Node{
+							{Kind: yaml.ScalarNode, Tag: "!!str", Value: "claude-code-dev"},
+						},
+					},
+				},
+			},
+		},
+	}
+}
