@@ -57,7 +57,7 @@ func (r Runner) SecretCreate(ctx context.Context, name string, value io.Reader, 
 	return fromRunner(r).SecretCreate(ctx, name, value, labels)
 }
 
-func (r Runner) SecretInspect(ctx context.Context, name string) (SecretInfo, error) {
+func (r Runner) SecretInspect(ctx context.Context, name string) (Secret, error) {
 	return fromRunner(r).SecretInspect(ctx, name)
 }
 
@@ -69,7 +69,7 @@ func (r Runner) SecretRemove(ctx context.Context, name string) error {
 	return fromRunner(r).SecretRemove(ctx, name)
 }
 
-func (r Runner) ContainerInspect(ctx context.Context, name string) (ContainerInfo, error) {
+func (r Runner) ContainerInspect(ctx context.Context, name string) (Container, error) {
 	return fromRunner(r).ContainerInspect(ctx, name)
 }
 
@@ -88,19 +88,19 @@ func (r runner) SecretCreate(ctx context.Context, name string, value io.Reader, 
 	return err
 }
 
-func (r runner) SecretInspect(ctx context.Context, name string) (SecretInfo, error) {
+func (r runner) SecretInspect(ctx context.Context, name string) (Secret, error) {
 	out, err := r.exec(ctx, nil, "secret", "inspect", name)
 	if err != nil {
-		return SecretInfo{}, err
+		return Secret{}, err
 	}
 	var infos []rawSecret
 	if err := json.Unmarshal(out, &infos); err != nil {
-		return SecretInfo{}, err
+		return Secret{}, err
 	}
 	if len(infos) == 0 {
-		return SecretInfo{}, ErrEmptyInspect
+		return Secret{}, ErrEmptyInspect
 	}
-	return infos[0].toSecretInfo(), nil
+	return infos[0].toSecret(), nil
 }
 
 func (r runner) SecretList(ctx context.Context) ([]string, error) {
@@ -127,19 +127,19 @@ func (r runner) SecretRemove(ctx context.Context, name string) error {
 	return err
 }
 
-func (r runner) ContainerInspect(ctx context.Context, name string) (ContainerInfo, error) {
+func (r runner) ContainerInspect(ctx context.Context, name string) (Container, error) {
 	out, err := r.exec(ctx, nil, "container", "inspect", name)
 	if err != nil {
-		return ContainerInfo{}, err
+		return Container{}, err
 	}
 	var infos []rawContainer
 	if err := json.Unmarshal(out, &infos); err != nil {
-		return ContainerInfo{}, err
+		return Container{}, err
 	}
 	if len(infos) == 0 {
-		return ContainerInfo{}, ErrEmptyInspect
+		return Container{}, ErrEmptyInspect
 	}
-	return infos[0].toContainerInfo(), nil
+	return infos[0].toContainer(), nil
 }
 
 type rawSecret struct {
@@ -152,12 +152,12 @@ type rawSecret struct {
 	UpdatedAt time.Time `json:"UpdatedAt"`
 }
 
-func (r rawSecret) toSecretInfo() SecretInfo {
+func (r rawSecret) toSecret() Secret {
 	labels := r.Spec.Labels
 	if labels == nil {
 		labels = map[string]string{}
 	}
-	return SecretInfo{
+	return Secret{
 		ID:        r.ID,
 		Spec:      SecretSpec{Name: r.Spec.Name, Labels: labels},
 		CreatedAt: r.CreatedAt,
@@ -181,7 +181,7 @@ type rawContainerSec struct {
 	Mode uint32 `json:"Mode"`
 }
 
-func (r rawContainer) toContainerInfo() ContainerInfo {
+func (r rawContainer) toContainer() Container {
 	all := r.Secrets
 	if len(all) == 0 {
 		all = r.Config.Secrets
@@ -192,7 +192,7 @@ func (r rawContainer) toContainerInfo() ContainerInfo {
 	}
 	name := r.Name
 	name = strings.TrimPrefix(name, "/")
-	return ContainerInfo{ID: r.Id, Name: name, Secrets: secrets}
+	return Container{ID: r.Id, Name: name, Secrets: secrets}
 }
 
 func SecretAbsent(err error) bool {

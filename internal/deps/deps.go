@@ -24,7 +24,7 @@ type PlanItem struct {
 	Approve bool
 }
 
-type MachineInfo struct {
+type Machine struct {
 	Name    string
 	Running bool
 }
@@ -86,7 +86,7 @@ type Deps struct {
 	SHA256              func(path string) (string, error)
 	Install             func(ctx context.Context, pkgPath string, noInteractive bool) error
 	FindPodman          func(stored string) (string, error)
-	MachineList         func(ctx context.Context, path string) ([]MachineInfo, error)
+	MachineList         func(ctx context.Context, path string) ([]Machine, error)
 	MachineInit         func(ctx context.Context, path string) error
 	MachineStart        func(ctx context.Context, path string) error
 	HasTerminal         func() bool

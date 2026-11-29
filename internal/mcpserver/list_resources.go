@@ -60,7 +60,7 @@ func emptyArguments(raw json.RawMessage) bool {
 }
 
 func visibleResources(inv visibility, sub string) ListResourcesOutput {
-	out := ListResourcesOutput{Resources: []ResourceInfo{}}
+	out := ListResourcesOutput{Resources: []Resource{}}
 	if sub == "" {
 		return out
 	}
@@ -68,7 +68,7 @@ func visibleResources(inv visibility, sub string) ListResourcesOutput {
 		if e.Status != inventory.StatusServed || !slices.Contains(e.Agents, sub) {
 			continue
 		}
-		out.Resources = append(out.Resources, ResourceInfo{
+		out.Resources = append(out.Resources, Resource{
 			Name:         e.Name,
 			Kind:         e.Kind,
 			Description:  e.Description,

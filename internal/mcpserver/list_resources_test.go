@@ -120,7 +120,7 @@ func TestListsOnlyVisible(t *testing.T) {
 	handler := auth.RequireBearerToken(subAsToken, nil)(Handler(newServer(inv, &recordingCaller{}, "test")))
 
 	got := callListResources(t, connect(t, handler, "ac03"))
-	want := ListResourcesOutput{Resources: []ResourceInfo{
+	want := ListResourcesOutput{Resources: []Resource{
 		{Name: "main", Kind: "postgres", Description: "orders", Capabilities: []string{"sql"}},
 		{Name: "bare", Kind: "postgres", Capabilities: []string{}},
 	}}
