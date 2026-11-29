@@ -42,7 +42,7 @@ func (s *resourceSet) all() []core.Resource {
 	return slices.Clone(s.list)
 }
 
-func openResources(ctx context.Context, log *slog.Logger, cfg *config.Config, creds map[string]secret.Credential, loader AWSLoader, scrubber scrub.Scrubber, inv *inventory.Inventory, approvals core.ApprovalVerifier, wrap func(sql.Dialect) sql.Dialect, sched resourceScheduler) (*resourceSet, error) {
+func openResources(ctx context.Context, log *slog.Logger, cfg *config.Config, creds map[string]secret.Credential, loader AWSLoader, scrubber scrub.Scrubber, inv *inventory.Inventory, approvals core.ApprovalVerifier, wrap func(sql.Dialect) sql.Dialect, sched resourceScheduler, sup *DepSupervisor) (*resourceSet, error) {
 	opened := &resourceSet{}
 	for _, name := range slices.Sorted(maps.Keys(cfg.Resources)) {
 		r := cfg.Resources[name]
@@ -60,7 +60,7 @@ func openResources(ctx context.Context, log *slog.Logger, cfg *config.Config, cr
 			Redact:       r.RedactColumns,
 			Status:       inventory.StatusPending,
 		}
-		rc := ResourceConfig(name, r, creds, approvals)
+		rc := ResourceConfig(name, r, creds, approvals, sup)
 		timeout := r.Limits.ConnectTimeout + preflightSlack
 		if loader != nil && len(AWSRefs(r)) > 0 {
 			entry.Status = inventory.StatusUnavailable

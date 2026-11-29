@@ -122,14 +122,26 @@ func Run(ctx context.Context, opts Options) error {
 		Log:             log,
 		RecheckInterval: cfg.Preflight.RecheckInterval,
 	})
-	opened, err := openResources(ctx, log, cfg, creds, loader, scrubber, inv, approvals, opts.WrapDialect, sched)
-	defer closeResources(log, opened)
+
+	sup := NewDepSupervisor(log)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	for _, depName := range sup.startDeps(ctx, cfg, creds, log) {
+		_ = depName
+	}
+
+	opened, err := openResources(ctx, log, cfg, creds, loader, scrubber, inv, approvals, opts.WrapDialect, sched, sup)
+	defer func() {
+		closeResources(log, opened)
+		for _, name := range reverseNames(sup.Names()) {
+			sup.Stop(name)
+		}
+	}()
 	if err != nil {
 		return fatal(errResource, err)
 	}
-	ctx, cancel := context.WithCancel(ctx)
 	defer sched.Wait()
-	defer cancel()
 	sched.Start(ctx)
 
 	mcpSrv, err := mcpserver.New(mcpserver.Options{

@@ -90,7 +90,7 @@ func resourceFromPaths(name string) (resourceTarget, error) {
 	store := approval.NewStore(filepath.Join(paths.State, approval.DirName), key)
 	return resourceTarget{
 		Adapter:   adapter,
-		Config:    daemon.ResourceConfig(name, r, creds, store),
+		Config:    daemon.ResourceConfig(name, r, creds, store, nil),
 		Cred:      creds[string(r.Connection)],
 		Approvals: store,
 	}, nil

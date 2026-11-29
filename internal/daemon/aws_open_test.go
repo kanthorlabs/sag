@@ -143,7 +143,7 @@ func TestUnavailableUntilLoad(t *testing.T) {
 	loader := &fakeAWSLoader{cred: secret.NewCredential("remote", []byte("secret-9a3b"))}
 	inv := inventory.New()
 	sched := &fakeScheduler{}
-	_, err = openResources(context.Background(), noopLog(), cfg, awsCreds(), loader, scrub.New(nil), inv, fakeApprovals{}, nil, sched)
+	_, err = openResources(context.Background(), noopLog(), cfg, awsCreds(), loader, scrub.New(nil), inv, fakeApprovals{}, nil, sched, nil)
 	if err != nil {
 		t.Fatalf("openResources: %v", err)
 	}
@@ -181,7 +181,7 @@ func TestRetryBringsBack(t *testing.T) {
 	loader := &fakeAWSLoader{err: fmt.Errorf("aws unavailable")}
 	inv := inventory.New()
 	sched := &fakeScheduler{}
-	_, err = openResources(context.Background(), noopLog(), cfg, awsCreds(), loader, scrub.New(nil), inv, fakeApprovals{}, nil, sched)
+	_, err = openResources(context.Background(), noopLog(), cfg, awsCreds(), loader, scrub.New(nil), inv, fakeApprovals{}, nil, sched, nil)
 	if err != nil {
 		t.Fatalf("openResources: %v", err)
 	}
@@ -222,7 +222,7 @@ func TestScrubAddOnLoad(t *testing.T) {
 	s := scrub.New(nil)
 	inv := inventory.New()
 	sched := &fakeScheduler{}
-	_, err = openResources(context.Background(), noopLog(), cfg, awsCreds(), loader, s, inv, fakeApprovals{}, nil, sched)
+	_, err = openResources(context.Background(), noopLog(), cfg, awsCreds(), loader, s, inv, fakeApprovals{}, nil, sched, nil)
 	if err != nil {
 		t.Fatalf("openResources: %v", err)
 	}
@@ -273,7 +273,7 @@ func TestScrubAddOnLoadTLSCA(t *testing.T) {
 	s := scrub.New(nil)
 	sched := &fakeScheduler{}
 	loader := mapAWSLoader{"sag/remote/ca": "aws-ca-pem-3v6w"}
-	if _, err := openResources(context.Background(), noopLog(), cfg, creds, loader, s, inventory.New(), fakeApprovals{}, nil, sched); err != nil {
+	if _, err := openResources(context.Background(), noopLog(), cfg, creds, loader, s, inventory.New(), fakeApprovals{}, nil, sched, nil); err != nil {
 		t.Fatalf("openResources: %v", err)
 	}
 	if _, err := sched.unopened[0].open(context.Background()); err != nil {
@@ -431,7 +431,7 @@ func TestAWSTLSCAReachesAdapter(t *testing.T) {
 			}
 			loader := mapAWSLoader{"sag/remote/conn": "aws-conn-5h2k", "sag/remote/ca": "aws-ca-pem-3v6w"}
 			sched := &fakeScheduler{}
-			if _, err := openResources(context.Background(), noopLog(), cfg, tc.creds, loader, scrub.New(nil), inventory.New(), fakeApprovals{}, nil, sched); err != nil {
+			if _, err := openResources(context.Background(), noopLog(), cfg, tc.creds, loader, scrub.New(nil), inventory.New(), fakeApprovals{}, nil, sched, nil); err != nil {
 				t.Fatalf("openResources: %v", err)
 			}
 			if len(sched.unopened) != 1 {
@@ -458,7 +458,7 @@ func TestAWSTLSCALoadFailureKeepsUnavailable(t *testing.T) {
 	}
 	loader := mapAWSLoader{"sag/remote/conn": "aws-conn-5h2k"}
 	sched := &fakeScheduler{}
-	if _, err := openResources(context.Background(), noopLog(), cfg, awsCreds(), loader, scrub.New(nil), inventory.New(), fakeApprovals{}, nil, sched); err != nil {
+	if _, err := openResources(context.Background(), noopLog(), cfg, awsCreds(), loader, scrub.New(nil), inventory.New(), fakeApprovals{}, nil, sched, nil); err != nil {
 		t.Fatalf("openResources: %v", err)
 	}
 	if _, err := sched.unopened[0].open(context.Background()); !errors.Is(err, secret.ErrNotFound) {

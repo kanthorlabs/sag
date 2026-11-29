@@ -104,7 +104,7 @@ func awsOpenFunc(log *slog.Logger, loader AWSLoader, scrubber scrub.Scrubber, in
 			scrubber.Add(loaded[string(ref)])
 		}
 		cred := loaded[string(r.Connection)]
-		res, err := openResource(ctx, adapter, ResourceConfig(name, r, loaded, approvals), cred, wrap)
+		res, err := openResource(ctx, adapter, ResourceConfig(name, r, loaded, approvals, nil), cred, wrap)
 		if err != nil {
 			log.Error("resource open failed", "resource", name, "error", err.Error())
 			return nil, err

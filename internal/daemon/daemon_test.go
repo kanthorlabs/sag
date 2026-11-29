@@ -51,7 +51,7 @@ resources:
 	inv := inventory.New()
 	sched := &fakeScheduler{}
 	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
-	_, err = openResources(context.Background(), log, cfg, creds, loader, scrub.New(nil), inv, fakeApprovals{}, nil, sched)
+	_, err = openResources(context.Background(), log, cfg, creds, loader, scrub.New(nil), inv, fakeApprovals{}, nil, sched, nil)
 	if err != nil {
 		t.Fatalf("openResources: %v", err)
 	}
