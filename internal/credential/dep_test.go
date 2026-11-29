@@ -108,3 +108,34 @@ func TestDPAC25_Refusal(t *testing.T) {
 		}
 	}
 }
+
+func TestDPAC25_SecretRemovedAfterResourcesDeleted(t *testing.T) {
+	dir := t.TempDir()
+	writeSAGYAML(t, dir, yamlWithBastion)
+
+	ds := &deleteStorage{metas: make(map[string]secret.Metadata)}
+	opts := DeleteDepOptions{
+		CfgDir:  dir,
+		Backend: ds,
+		Out:     io.Discard,
+		Err:     io.Discard,
+	}
+
+	tty := writeTTY(t, "bastion\n")
+
+	err := DeleteDependency(context.Background(), "bastion", tty, opts)
+	if err != nil {
+		t.Fatalf("DeleteDependency after resources removed: %v", err)
+	}
+
+	depSecret := "sag-dep-bastion.sso"
+	found := false
+	for _, name := range ds.deleted {
+		if name == depSecret {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("dep secret %q not deleted after successful DeleteDependency; deleted=%v", depSecret, ds.deleted)
+	}
+}
