@@ -17,9 +17,9 @@ func fakeOIDCServer(t *testing.T) *httptest.Server {
 			return
 		}
 		resp := map[string]any{
-			"accessToken": "new-access-tok",
-			"expiresIn":   3600,
-			"tokenType":   "Bearer",
+			"accessToken":  "new-access-tok",
+			"expiresIn":    3600,
+			"tokenType":    "Bearer",
 			"refreshToken": "new-refresh-tok",
 		}
 		w.Header().Set("Content-Type", "application/json")

@@ -11,9 +11,9 @@ import (
 
 func TestDPAC21_SSOExpiredText(t *testing.T) {
 	cfg := core.DependencyConfig{
-		"name":    "bastion",
-		"target":  "i-0abc123",
-		"region":  "us-east-1",
+		"name":   "bastion",
+		"target": "i-0abc123",
+		"region": "us-east-1",
 		"ssoSecret": awssso.SSOSecret{
 			ExpiresAt: "2020-01-01T00:00:00Z",
 		},
