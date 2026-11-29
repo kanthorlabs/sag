@@ -321,7 +321,12 @@ For a grouped reference:
 - After the extraction, the daemon sets every byte of the item value to zero. The 30 s window shares the extracted key values, not the item value.
 - An unreachable item, an invalid value, or an absent key makes only the resources of that reference unavailable.
 
-### 6.3 Log events
+### 6.3 In-container commands
+
+- Every command in the container that resolves a resource credential applies the rules of 6.1 and 6.2. This includes `sag resource test` and each path that builds a resource target from `sag.yaml`.
+- These commands read a Podman group item from `/run/secrets/<item>` and an AWS group item with `Load` of the item, then extract the key. They zero the item value after the extraction.
+
+### 6.4 Log events
 
 - For each grouped resource, the daemon logs one line `group load` with the fields `resource`, `group_item` and `group_key` when it extracts the key.
 - When the key is absent, the daemon logs `group key missing` with the same fields and marks the resource unavailable.
@@ -381,6 +386,7 @@ The PRD text wins over the plan and over the tests. A test that conflicts with t
 | SG-AC8 | `sag credential create orders --group personal` on a Podman group stores the key `orders.conn` in the item, writes `connection: secret:sag-group-personal#orders.conn`, and leaves the label `sag.group=personal` as the only label of the item. `sag credential create users --group personal` adds `users.conn` and keeps `orders.conn`. | e2e (Podman) | 1 |
 | SG-AC9 | After SG-AC8, SAG serves both resources: `SELECT 1` through the MCP tool returns `1` for `orders` and for `users`. The `podman run` arguments and the Quadlet mount the item once. | e2e (Podman) | 1 |
 | SG-AC10 | `sag credential delete orders` on a grouped resource removes `orders.conn` and keeps `users.conn`. `sag credential delete users` leaves the value `{}`, and the item still exists. A second `delete users` gives `resource users not found` and changes nothing. | e2e (Podman) | 1 |
+| SG-AC26 | `sag resource test <name>` exits 0 for a resource in a Podman group and for a resource in an `aws-sm` group (LocalStack). It exits 1 with a fixed text when the key is absent from the item. | e2e (Podman, LocalStack) | 2 |
 | SG-AC25 | Interrupted delete: a delete of a grouped resource that stops after the `sag.yaml` change writes `owned_group_refs` with the grouped reference. A second `delete` removes the key from the group item. | unit | 1 |
 | SG-AC11 | `sag credential list --json` and `inspect --json` of a grouped resource show the fields of section 5.4 with exactly the field set of PRD-devx 8. `owned` is `true` for a resource in a writable group and `false` for a resource in a read-only group. A recording `podman` runner and a recording AWS client see zero `--showsecret`, `GetSecretValue` and `Load` calls. The output holds no credential value. | unit | 1 |
 | SG-AC12 | `--group` with `--backend` gives exit 2 and the exact text. An unknown group, a read-only group without `--existing-key`, and `--existing-key` on a writable group each give exit 1 and the exact text of section 5.1. No secret and no `sag.yaml` change exist after each failure. | unit | 1 |
