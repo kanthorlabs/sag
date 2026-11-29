@@ -155,6 +155,28 @@ func (a *Agent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	gotAck := false
+	for !gotAck {
+		_, data, err = conn.Read(ctx)
+		if err != nil {
+			conn.Close(websocket.StatusNormalClosure, "")
+			return
+		}
+		msg, err := decodeMsg(data)
+		if err != nil {
+			conn.Close(websocket.StatusNormalClosure, "")
+			return
+		}
+		if msg.MessageType == msgTypeAcknowledge {
+			gotAck = true
+		} else if msg.MessageType == msgTypeInputStreamData && msg.PayloadType == payloadTypeHandshakeResponse {
+			if err := a.sendHandshakeRequest(ctx, conn); err != nil {
+				conn.Close(websocket.StatusNormalClosure, "")
+				return
+			}
+		}
+	}
+
 	gotResp := false
 	for !gotResp {
 		_, data, err = conn.Read(ctx)
@@ -269,13 +291,16 @@ func (a *Agent) dataLoop(ctx context.Context, conn *websocket.Conn) {
 			return
 		}
 
+		if msg.MessageType != msgTypeInputStreamData && msg.MessageType != msgTypeAcknowledge {
+			return
+		}
+
 		a.mu.Lock()
 		a.received = append(a.received, msg)
 		a.mu.Unlock()
 
-		switch msg.MessageType {
-		case msgTypeInputStreamData:
-			if a.cfg.OnData != nil {
+		if msg.MessageType == msgTypeInputStreamData {
+			if a.cfg.OnData != nil && msg.PayloadType == payloadTypeOutput {
 				resp := a.cfg.OnData(msg.Payload)
 				if resp != nil {
 					a.mu.Lock()
@@ -350,6 +375,29 @@ func (a *Agent) SendOutputWithID(ctx context.Context, seq int64, flags uint64, i
 		Payload:        payload,
 	}
 	return conn.Write(ctx, websocket.MessageBinary, encodeMsg(msg))
+}
+
+func (a *Agent) SendAck(ctx context.Context, msg Message) error {
+	a.mu.Lock()
+	conn := a.conn
+	a.mu.Unlock()
+	if conn == nil {
+		return fmt.Errorf("ssmfake: no active connection")
+	}
+	payload, _ := json.Marshal(AcknowledgeContent{
+		AcknowledgedMessageType:           msg.MessageType,
+		AcknowledgedMessageId:             uuidString(msg.MessageID),
+		AcknowledgedMessageSequenceNumber: msg.SequenceNumber,
+	})
+	var ackID [16]byte
+	ack := Message{
+		MessageType: msgTypeAcknowledge,
+		Flags:       3,
+		MessageID:   ackID,
+		PayloadType: payloadTypeOutput,
+		Payload:     payload,
+	}
+	return conn.Write(ctx, websocket.MessageBinary, encodeMsg(ack))
 }
 
 func (a *Agent) SendPause(ctx context.Context) error {
@@ -488,5 +536,11 @@ func decodeMsg(data []byte) (Message, error) {
 	}
 	m.Payload = make([]byte, payloadLen)
 	copy(m.Payload, data[hdrTotalLen:hdrTotalLen+int(payloadLen)])
+	digest := sha256.Sum256(m.Payload)
+	var stored [32]byte
+	copy(stored[:], data[80:112])
+	if digest != stored {
+		return Message{}, fmt.Errorf("ssmfake: digest mismatch")
+	}
 	return m, nil
 }
