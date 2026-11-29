@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 	"time"
 )
@@ -69,6 +70,13 @@ func TestDPAC28_InMemoryTokenRenewal(t *testing.T) {
 	var scrubbed []string
 	scrub := func(v string) { scrubbed = append(scrubbed, v) }
 
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	if err := os.Chmod(homeDir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(homeDir, 0o755) })
+
 	p := NewProvider(sec, scrub, endpts)
 	key, secretKey, tok, err := p.GetRoleCredentials(context.Background())
 	if err != nil {
@@ -82,6 +90,11 @@ func TestDPAC28_InMemoryTokenRenewal(t *testing.T) {
 	}
 	if tok != "sess" {
 		t.Errorf("sessionToken = %q; want sess", tok)
+	}
+
+	entries, _ := os.ReadDir(homeDir)
+	if len(entries) != 0 {
+		t.Errorf("provider wrote files to home dir during in-memory renewal: %v", entries)
 	}
 }
 

@@ -121,6 +121,9 @@ func TestDPAC27_RefreshDepHappyPath(t *testing.T) {
 	if !strings.Contains(out, "ok sag restart") {
 		t.Errorf("output missing restart line; got: %q", out)
 	}
+	if strings.Contains(out, "tok-abc") {
+		t.Errorf("stdout must not contain the access token value; got: %q", out)
+	}
 
 	found := false
 	for _, name := range store.puts {
@@ -214,5 +217,67 @@ func TestDPAC27_RefreshDepNoTerminal(t *testing.T) {
 	}
 	if len(store.puts) != 0 {
 		t.Errorf("Backend.Put called despite no terminal: %v", store.puts)
+	}
+}
+
+func TestDPAC27_SSOSessionProfileForm(t *testing.T) {
+	cfgDir := t.TempDir()
+	writeSAGYAML(t, cfgDir, refreshSAGYAML)
+
+	homeDir := t.TempDir()
+	awsConfigDir := filepath.Join(homeDir, ".aws")
+	cacheDir := filepath.Join(awsConfigDir, "sso", "cache")
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	ssoSessionName := "prod-sso"
+	ssoConfigContent := `[profile test]
+sso_session = prod-sso
+sso_account_id = 123456789012
+sso_role_name = ReadOnly
+
+[sso-session prod-sso]
+sso_start_url = https://example.awsapps.com/start
+sso_region = us-east-1
+`
+	if err := os.WriteFile(filepath.Join(awsConfigDir, "config"), []byte(ssoConfigContent), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cacheData := fmt.Sprintf(
+		`{"accessToken":"tok-sso-session","expiresAt":%q,"region":"us-east-1","sso_session":%q}`,
+		time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
+		ssoSessionName,
+	)
+	fname := cacheFileName(ssoSessionName)
+	if err := os.WriteFile(filepath.Join(cacheDir, fname), []byte(cacheData), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	store := &refreshStorage{}
+	opts := RefreshDepOptions{
+		CfgDir:  cfgDir,
+		HomeDir: homeDir,
+		Backend: store,
+		ServiceRestart: func(_ context.Context, _ io.Writer) error {
+			return nil
+		},
+		Out: io.Discard,
+		Err: io.Discard,
+	}
+
+	if err := RefreshDependency(context.Background(), "bastion", nil, opts); err != nil {
+		t.Fatalf("RefreshDependency with sso_session profile: %v", err)
+	}
+
+	found := false
+	for _, name := range store.puts {
+		if name == "sag-dep-bastion.sso" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("Backend.Put not called with sag-dep-bastion.sso; puts = %v", store.puts)
 	}
 }

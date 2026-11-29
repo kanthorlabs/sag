@@ -72,3 +72,33 @@ func TestNonAWSSSMDepNotInSecretNames(t *testing.T) {
 		}
 	}
 }
+
+func TestNoDepSecretInRunArgsAndQuadletWithoutAWSSSMDep(t *testing.T) {
+	cfgs := []*config.Config{
+		{
+			Server: config.Server{
+				TLSCert: config.SecretRef("sag-tls-cert"),
+				TLSKey:  config.SecretRef("sag-tls-key"),
+			},
+		},
+		{
+			Dependencies: map[string]config.Dependency{
+				"other": {Kind: "other"},
+			},
+		},
+	}
+
+	for _, cfg := range cfgs {
+		args := deploy.RunArgs(cfg, deploy.RunOpts{Image: "img", ConfigSource: "c"})
+		for i, a := range args {
+			if a == "--secret" && i+1 < len(args) && strings.HasPrefix(args[i+1], "sag-dep-") {
+				t.Errorf("RunArgs must not contain sag-dep-* secret; got %v", args)
+			}
+		}
+
+		quadlet := deploy.Quadlet(cfg, deploy.RunOpts{Image: "img", ConfigSource: "c", RestartPolicy: "on-failure"})
+		if strings.Contains(quadlet, "sag-dep-") {
+			t.Errorf("Quadlet must not contain sag-dep- when no aws-ssm dep:\n%s", quadlet)
+		}
+	}
+}
