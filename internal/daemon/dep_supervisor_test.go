@@ -348,7 +348,7 @@ func TestStartDeps_FakeKind(t *testing.T) {
 	creds := map[string]secret.Credential{}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	started := sup.startDeps(ctx, cfg, creds, log)
+	started := sup.startDeps(ctx, cfg, creds, log, scrub.Scrubber{})
 	if len(started) != 1 || started[0] != "test-dep" {
 		cancel()
 		sup.Wait()

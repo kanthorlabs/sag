@@ -583,6 +583,11 @@ func (c *Config) SecretNames() []string {
 			names = append(names, string(r.TLSCA))
 		}
 	}
+	for depName, d := range c.Dependencies {
+		if d.Kind == "aws-ssm" {
+			names = append(names, "sag-dep-"+depName+".sso")
+		}
+	}
 	slices.Sort(names)
 	return slices.Compact(names)
 }

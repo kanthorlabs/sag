@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"maps"
 	"math/rand/v2"
@@ -12,7 +13,9 @@ import (
 
 	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/core"
+	"github.com/kanthorlabs/sag/internal/scrub"
 	"github.com/kanthorlabs/sag/internal/secret"
+	"github.com/kanthorlabs/sag/internal/secret/awssso"
 )
 
 type depState int
@@ -297,7 +300,7 @@ func (s *DepSupervisor) IsReady(name string) bool {
 	return e.getState() == depStateReady
 }
 
-func (s *DepSupervisor) startDeps(ctx context.Context, cfg *config.Config, _ map[string]secret.Credential, log *slog.Logger) []string {
+func (s *DepSupervisor) startDeps(ctx context.Context, cfg *config.Config, creds map[string]secret.Credential, log *slog.Logger, scrubber scrub.Scrubber) []string {
 	started := make([]string, 0, len(cfg.Dependencies))
 	for _, name := range slices.Sorted(maps.Keys(cfg.Dependencies)) {
 		d := cfg.Dependencies[name]
@@ -311,10 +314,46 @@ func (s *DepSupervisor) startDeps(ctx context.Context, cfg *config.Config, _ map
 			continue
 		}
 		dcfg := core.DependencyConfig{
+			"name":     name,
 			"target":   d.Target,
 			"region":   d.Region,
 			"profile":  d.Profile,
 			"document": d.Document,
+		}
+		if d.Kind == "aws-ssm" {
+			secName := "sag-dep-" + name + ".sso"
+			cred, ok := creds[secName]
+			if !ok {
+				log.Error("dependency sso secret not loaded",
+					"dep_name", name,
+					"dep_kind", d.Kind,
+					"dep_event", "start_failed",
+					"secret", secName,
+				)
+				continue
+			}
+			var ssoSec awssso.SSOSecret
+			if err := json.Unmarshal(cred.Reveal(), &ssoSec); err != nil {
+				log.Error("dependency sso secret parse failed",
+					"dep_name", name,
+					"dep_kind", d.Kind,
+					"dep_event", "start_failed",
+				)
+				continue
+			}
+			if ssoSec.AccessToken != "" {
+				scrubber.Add(secret.NewCredential(name+"-sso-access", []byte(ssoSec.AccessToken)))
+			}
+			if ssoSec.RefreshToken != "" {
+				scrubber.Add(secret.NewCredential(name+"-sso-refresh", []byte(ssoSec.RefreshToken)))
+			}
+			if ssoSec.ClientSecret != "" {
+				scrubber.Add(secret.NewCredential(name+"-sso-client-secret", []byte(ssoSec.ClientSecret)))
+			}
+			dcfg["ssoSecret"] = ssoSec
+			dcfg["scrubFn"] = func(v string) {
+				scrubber.Add(secret.NewCredential(name+"-tok", []byte(v)))
+			}
 		}
 		dep, err := factory.Open(dcfg, nil)
 		if err != nil {

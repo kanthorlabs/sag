@@ -1,8 +1,6 @@
 package awsssm
 
 import (
-	"errors"
-
 	"github.com/kanthorlabs/sag/internal/core"
 )
 
@@ -16,6 +14,6 @@ type Factory struct{}
 
 func (Factory) Kind() string { return Kind }
 
-func (Factory) Open(_ core.DependencyConfig, _ core.DialFunc) (core.Dependency, error) {
-	return nil, errors.New("aws-ssm: runtime not implemented in this layer")
+func (Factory) Open(cfg core.DependencyConfig, _ core.DialFunc) (core.Dependency, error) {
+	return newDep(cfg)
 }

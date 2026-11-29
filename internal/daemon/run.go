@@ -127,7 +127,7 @@ func Run(ctx context.Context, opts Options) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer sup.Shutdown(cancel)
 
-	for _, depName := range sup.startDeps(ctx, cfg, creds, log) {
+	for _, depName := range sup.startDeps(ctx, cfg, creds, log, scrubber) {
 		_ = depName
 	}
 
