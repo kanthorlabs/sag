@@ -36,7 +36,9 @@ func SGAC10_DeleteGroupedCredential(t *testing.T, ctx context.Context) {
 	t.Cleanup(func() {
 		cleanCtx := context.Background()
 		for _, name := range []string{"sgac08-orders", "sgac08-users"} {
-			deleteViaStartTTY(t, cleanCtx, name)
+			if resourceInSAGYAML(t, sagYAMLPath, name) {
+				deleteViaStartTTY(t, cleanCtx, name)
+			}
 		}
 		r.Output(cleanCtx, "podman", "secret", "rm", item)
 		removeGroupFromSAGYAML(t, sagYAMLPath, group)
@@ -84,11 +86,41 @@ func SGAC10_DeleteGroupedCredential(t *testing.T, ctx context.Context) {
 		t.Errorf("SGAC10: item not empty after delete users; key count: %d", len(m))
 	}
 
-	code2, tty2 := deleteViaStartTTY(t, ctx, "sgac08-users")
-	if code2 == 0 {
-		t.Fatal("SGAC10: second delete users: want non-zero exit, got 0")
+	code2, out2 := runCredentialDeleteToExit(t, ctx, "sgac08-users")
+	if code2 != 1 {
+		t.Fatalf("SGAC10: second delete users: exit %d, want 1", code2)
 	}
-	if !strings.Contains(tty2.RawOutput(), "not found") {
-		t.Errorf("SGAC10: second delete users output %q; want 'not found'", tty2.RawOutput())
+	if !strings.Contains(out2, "resource sgac08-users not found") {
+		t.Errorf("SGAC10: second delete users output %q; want %q", out2, "resource sgac08-users not found")
 	}
+	after := readGroupItem(ctx, t, r, item)
+	if len(after) != 0 {
+		t.Errorf("SGAC10: second delete users changed the group item; key count: %d", len(after))
+	}
+}
+
+func runCredentialDeleteToExit(t *testing.T, ctx context.Context, name string) (int, string) {
+	t.Helper()
+	bin, err := dxh.TestBinary()
+	if err != nil {
+		t.Fatalf("runCredentialDeleteToExit: TestBinary: %v", err)
+	}
+	tty, err := dxh.StartTTY(ctx, t.TempDir(), t.TempDir(), bin, "credential", "delete", name)
+	if err != nil {
+		t.Fatalf("runCredentialDeleteToExit: StartTTY: %v", err)
+	}
+	code, err := tty.Wait(ctx)
+	if err != nil {
+		t.Fatalf("runCredentialDeleteToExit: wait: %v", err)
+	}
+	return code, tty.RawOutput()
+}
+
+func resourceInSAGYAML(t *testing.T, sagYAMLPath, name string) bool {
+	t.Helper()
+	data, err := os.ReadFile(sagYAMLPath)
+	if err != nil {
+		return false
+	}
+	return strings.Contains(string(data), "\n  "+name+":")
 }
