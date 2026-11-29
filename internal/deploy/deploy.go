@@ -111,6 +111,10 @@ func (f ProductFlags) Secret(source, target, mode string) string {
 	return source + ",type=" + f.SecretType + ",target=" + target + ",uid=" + strconv.Itoa(f.SecretUID) + ",mode=" + mode
 }
 
+func (f ProductFlags) DepSecret(name string) string {
+	return name + ",type=" + f.SecretType + ",uid=" + strconv.Itoa(f.SecretUID) + ",mode=" + f.SecretMode
+}
+
 func RunArgs(cfg *config.Config, opts RunOpts) []string {
 	p := DefaultFlags.Product
 	l := DefaultFlags.LogFlags
@@ -127,6 +131,9 @@ func RunArgs(cfg *config.Config, opts RunOpts) []string {
 	}
 	for _, name := range SecretMounts(cfg) {
 		args = append(args, "--secret", p.Secret(name, name, ""))
+	}
+	for _, name := range DepSecretNames(cfg) {
+		args = append(args, "--secret", p.DepSecret(name))
 	}
 	if ep := testhook.AWSEndpoint(); ep != "" {
 		args = append(args, "-e", "AWS_ENDPOINT_URL_SECRETS_MANAGER="+ep)
@@ -164,6 +171,9 @@ func Quadlet(cfg *config.Config, opts RunOpts) string {
 	fmt.Fprintln(&b, "Volume="+p.StateVolume(StateVolumeName))
 	for _, name := range SecretMounts(cfg) {
 		fmt.Fprintln(&b, "Secret="+p.Secret(name, name, ""))
+	}
+	for _, name := range DepSecretNames(cfg) {
+		fmt.Fprintln(&b, "Secret="+p.DepSecret(name))
 	}
 	if ep := testhook.AWSEndpoint(); ep != "" {
 		fmt.Fprintln(&b, "Environment=AWS_ENDPOINT_URL_SECRETS_MANAGER="+ep)
