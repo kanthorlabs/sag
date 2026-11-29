@@ -24,6 +24,7 @@ type goldenMsg struct {
 	PayloadType    uint32 `json:"payload_type"`
 	PayloadHex     string `json:"payload_hex"`
 	WireHex        string `json:"wire_hex"`
+	DecodeOnly     bool   `json:"decode_only"`
 }
 
 type negativeVec struct {
@@ -99,9 +100,11 @@ func TestCodecGoldenVectors(t *testing.T) {
 				}
 			}
 
-			encoded := encodeMsg(msg)
-			if string(encoded) != string(wire) {
-				t.Errorf("re-encode mismatch for %q\ngot  %x\nwant %x", v.Description, encoded, wire)
+			if !v.DecodeOnly {
+				encoded := encodeMsg(msg)
+				if string(encoded) != string(wire) {
+					t.Errorf("re-encode mismatch for %q\ngot  %x\nwant %x", v.Description, encoded, wire)
+				}
 			}
 		})
 	}

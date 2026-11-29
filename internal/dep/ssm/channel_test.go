@@ -12,6 +12,8 @@ import (
 	"time"
 
 	awsssm "github.com/aws/aws-sdk-go-v2/service/ssm"
+	"go.uber.org/goleak"
+
 	"github.com/kanthorlabs/sag/internal/dep/ssm"
 	"github.com/kanthorlabs/sag/internal/dep/ssm/ssmfake"
 )
@@ -153,6 +155,46 @@ func TestB5_FlagTerminateSessionCausesEOF(t *testing.T) {
 	}
 }
 
+func TestFlagDisconnectToPort(t *testing.T) {
+	agent, srvURL := newAgentServer(t, ssmfake.AgentConfig{})
+	conn := dialAgent(t, agent, srvURL)
+
+	if !agent.WaitForConn(2 * time.Second) {
+		t.Fatal("agent did not get connection")
+	}
+
+	_ = agent.SendFlag(context.Background(), ssmfake.FlagDisconnectToPort)
+
+	buf := make([]byte, 10)
+	conn.SetDeadline(time.Now().Add(3 * time.Second))
+	_, err := conn.Read(buf)
+	if err != io.EOF {
+		t.Errorf("expected io.EOF, got %v", err)
+	}
+}
+
+func TestFlagConnectToPortError(t *testing.T) {
+	agent, srvURL := newAgentServer(t, ssmfake.AgentConfig{})
+	conn := dialAgent(t, agent, srvURL)
+
+	if !agent.WaitForConn(2 * time.Second) {
+		t.Fatal("agent did not get connection")
+	}
+
+	_ = agent.SendFlag(context.Background(), ssmfake.FlagConnectToPortError)
+
+	buf := make([]byte, 10)
+	conn.SetDeadline(time.Now().Add(3 * time.Second))
+	_, err := conn.Read(buf)
+	if err == nil {
+		t.Fatal("expected error, got nil")
+	}
+	want := "aws ssm: agent could not connect to remote host db.example.com:5432"
+	if err.Error() != want {
+		t.Errorf("error: got %q want %q", err.Error(), want)
+	}
+}
+
 func TestAckFields(t *testing.T) {
 	var sentID [16]byte
 	for i := range sentID {
@@ -231,6 +273,19 @@ func TestRetransmission(t *testing.T) {
 	if inputMsgs[0].SequenceNumber != inputMsgs[1].SequenceNumber {
 		t.Errorf("retransmit sequence number changed")
 	}
+
+	if err := agent.SendAck(context.Background(), inputMsgs[0]); err != nil {
+		t.Fatalf("SendAck: %v", err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	countAtAck := len(filterByType(agent.Received(), "input_stream_data"))
+
+	time.Sleep(300 * time.Millisecond)
+	countAfter := len(filterByType(agent.Received(), "input_stream_data"))
+
+	if countAfter > countAtAck+1 {
+		t.Errorf("retransmission should have stopped after ack: %d extra messages", countAfter-countAtAck)
+	}
 }
 
 func TestOrderedDelivery(t *testing.T) {
@@ -307,15 +362,26 @@ func TestPauseStartPublication(t *testing.T) {
 
 func TestPingKeepalive(t *testing.T) {
 	agent, srvURL := newAgentServer(t, ssmfake.AgentConfig{})
-	conn := dialAgent(t, agent, srvURL, ssm.WithPingInterval(50*time.Millisecond))
+	notify := make(chan struct{}, 100)
+	conn := dialAgent(t, agent, srvURL, ssm.WithPingInterval(50*time.Millisecond), ssm.WithPingNotify(notify))
 
 	if !agent.WaitForConn(2 * time.Second) {
 		t.Fatal("agent not ready")
 	}
 
 	time.Sleep(300 * time.Millisecond)
+
+	if len(notify) == 0 {
+		t.Error("no ping completed within 300ms with 50ms interval")
+	}
+
 	conn.Close()
 	time.Sleep(100 * time.Millisecond)
+	prev := len(notify)
+	time.Sleep(150 * time.Millisecond)
+	if len(notify) > prev {
+		t.Error("ping sent after Close")
+	}
 }
 
 func TestConcurrentSafety(t *testing.T) {
@@ -360,10 +426,23 @@ func TestConcurrentSafety(t *testing.T) {
 }
 
 func TestEchoThroughDialContext(t *testing.T) {
-	agent, srvURL := newAgentServer(t, ssmfake.AgentConfig{
+	defer goleak.VerifyNone(t)
+
+	agent := ssmfake.NewAgent(ssmfake.AgentConfig{
 		OnData: func(p []byte) []byte { return p },
 	})
-	conn := dialAgent(t, agent, srvURL)
+	srv := agent.Start()
+	defer srv.Close()
+
+	starter := &fakeStarter{url: wsURL(srv.URL), token: "test-token"}
+	d := ssm.NewDialer(starter, "i-test", "", nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, err := d.DialContext(ctx, "tcp", "db.example.com:5432")
+	if err != nil {
+		t.Fatalf("DialContext: %v", err)
+	}
+	defer conn.Close()
 
 	msg := make([]byte, 32)
 	for i := range msg {
@@ -385,8 +464,6 @@ func TestEchoThroughDialContext(t *testing.T) {
 			t.Errorf("byte[%d]: got %02x want %02x", i, got[i], b)
 		}
 	}
-
-	conn.Close()
 }
 
 func TestTerminateSessionOnClose(t *testing.T) {
@@ -417,6 +494,34 @@ func TestTerminateSessionOnClose(t *testing.T) {
 	}
 	if last.PayloadType != 10 {
 		t.Errorf("PayloadType: got %d want 10", last.PayloadType)
+	}
+	if last.MessageType != "input_stream_data" {
+		t.Errorf("MessageType: got %q want %q", last.MessageType, "input_stream_data")
+	}
+}
+
+func TestZeroLengthWrite(t *testing.T) {
+	agent, srvURL := newAgentServer(t, ssmfake.AgentConfig{})
+	conn := dialAgent(t, agent, srvURL)
+
+	if !agent.WaitForConn(2 * time.Second) {
+		t.Fatal("agent did not get connection")
+	}
+
+	countBefore := len(filterByType(agent.Received(), "input_stream_data"))
+
+	n, err := conn.Write([]byte{})
+	if err != nil {
+		t.Errorf("zero-length Write returned error: %v", err)
+	}
+	if n != 0 {
+		t.Errorf("zero-length Write returned n=%d", n)
+	}
+
+	time.Sleep(100 * time.Millisecond)
+	countAfter := len(filterByType(agent.Received(), "input_stream_data"))
+	if countAfter != countBefore {
+		t.Errorf("zero-length Write sent %d frame(s)", countAfter-countBefore)
 	}
 }
 
