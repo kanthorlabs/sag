@@ -286,8 +286,6 @@ func TestRefreshExpiredConcurrentLock(t *testing.T) {
 	homeDir := setupExpiredHome(t, time.Now().Add(-time.Hour))
 
 	var loginCount int32
-	var loginMu sync.Mutex
-	loginMu.Lock()
 
 	store := &refreshStorage{}
 	makeOpts := func() RefreshExpiredOptions {

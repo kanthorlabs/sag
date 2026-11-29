@@ -105,6 +105,12 @@ func TestRefreshExpiredQuiet(t *testing.T) {
 		openTTY = func() (*os.File, error) { return nil, os.ErrNotExist }
 		t.Cleanup(func() { openTTY = oldOpenTTY })
 
+		fakeAWSDir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(fakeAWSDir, "aws"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", fakeAWSDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
 		var outBuf, errBuf bytes.Buffer
 		std := IO{Out: &outBuf, Err: &errBuf}
 		code := credentialRefresh([]string{"--expired", "--quiet"}, std)

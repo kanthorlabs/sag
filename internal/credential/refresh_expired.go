@@ -9,15 +9,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sync"
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/config"
+	"github.com/kanthorlabs/sag/internal/hoststate"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
 )
-
-var profileLocks sync.Map
 
 type RefreshExpiredOptions struct {
 	CfgDir      string
@@ -44,21 +42,19 @@ func RefreshExpired(ctx context.Context, tty *os.File, opts RefreshExpiredOption
 		byProfile[dep.Profile] = append(byProfile[dep.Profile], name)
 	}
 
+	lockPath := filepath.Join(opts.CfgDir, "lock")
+	lock, err := hoststate.AcquireLockWait(lockPath)
+	if err != nil {
+		return fmt.Errorf("acquire refresh lock: %w", err)
+	}
+	defer lock.Release()
+
 	for profile, depNames := range byProfile {
-		mu := profileMutex(profile)
-		mu.Lock()
-		err := refreshExpiredProfile(ctx, profile, depNames, tty, cfg, opts)
-		mu.Unlock()
-		if err != nil {
+		if err := refreshExpiredProfile(ctx, profile, depNames, tty, cfg, opts); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-func profileMutex(profile string) *sync.Mutex {
-	v, _ := profileLocks.LoadOrStore(profile, &sync.Mutex{})
-	return v.(*sync.Mutex)
 }
 
 func tokenNeedsRefresh(expiresAt string) bool {
@@ -159,7 +155,11 @@ func runExpiredLogin(ctx context.Context, profile string, cfg *config.Config, tt
 	if opts.RunLogin != nil {
 		runErr = opts.RunLogin(ctx, argv, tty)
 	} else {
-		runErr = execLogin(ctx, argv, tty)
+		var loginStdout io.Writer = opts.Err
+		if !opts.Quiet && tty != nil {
+			loginStdout = opts.Out
+		}
+		runErr = execLogin(ctx, argv, loginStdout, opts.Err)
 	}
 
 	if runErr != nil {
@@ -176,7 +176,7 @@ func runExpiredLogin(ctx context.Context, profile string, cfg *config.Config, tt
 	return nil
 }
 
-func execLogin(ctx context.Context, argv []string, tty *os.File) error {
+func execLogin(ctx context.Context, argv []string, stdout, stderr io.Writer) error {
 	devNull, err := os.OpenFile(os.DevNull, os.O_RDONLY, 0)
 	if err != nil {
 		return err
@@ -184,7 +184,7 @@ func execLogin(ctx context.Context, argv []string, tty *os.File) error {
 	defer devNull.Close()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Stdin = devNull
-	cmd.Stdout = tty
-	cmd.Stderr = tty
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
 	return cmd.Run()
 }
