@@ -29,8 +29,8 @@ func runConfigCheck(args ...string) (int, string, string) {
 }
 
 func TestConfigCheckRejects(t *testing.T) {
-	setConfigCheckPaths(t, Paths{Config: configFixture("ac01-valid"), Secrets: filepath.Join(t.TempDir(), "absent"), SecretUID: os.Getuid()})
-	for _, name := range []string{"ac01-inline-dsn", "ac01-unknown-key", "ac01-max-rows", "ac01-recheck-5s"} {
+	setConfigCheckPaths(t, Paths{Config: configFixture("valid"), Secrets: filepath.Join(t.TempDir(), "absent"), SecretUID: os.Getuid()})
+	for _, name := range []string{"inline-dsn", "unknown-key", "max-rows-over-limit", "recheck-interval-5s"} {
 		t.Run(name, func(t *testing.T) {
 			code, out, errOut := runConfigCheck("--config", configFixture(name))
 			if code != ExitFailure {
@@ -44,8 +44,8 @@ func TestConfigCheckRejects(t *testing.T) {
 }
 
 func TestConfigValidWithoutSecretsDir(t *testing.T) {
-	setConfigCheckPaths(t, Paths{Config: configFixture("ac01-valid"), Secrets: filepath.Join(t.TempDir(), "absent"), SecretUID: os.Getuid()})
-	if code, _, errOut := runConfigCheck("--config", configFixture("ac01-valid")); code != ExitOK {
+	setConfigCheckPaths(t, Paths{Config: configFixture("valid"), Secrets: filepath.Join(t.TempDir(), "absent"), SecretUID: os.Getuid()})
+	if code, _, errOut := runConfigCheck("--config", configFixture("valid")); code != ExitOK {
 		t.Fatalf("exit = %d; want %d; stderr %q", code, ExitOK, errOut)
 	}
 	if code, _, errOut := runConfigCheck(); code != ExitOK {
@@ -55,7 +55,7 @@ func TestConfigValidWithoutSecretsDir(t *testing.T) {
 
 func TestConfigCheckSecretsDirMissingSecret(t *testing.T) {
 	setConfigCheckPaths(t, Paths{Secrets: t.TempDir(), SecretUID: os.Getuid()})
-	if code, _, _ := runConfigCheck("--config", configFixture("ac01-valid")); code != ExitFailure {
+	if code, _, _ := runConfigCheck("--config", configFixture("valid")); code != ExitFailure {
 		t.Fatalf("exit = %d; want %d", code, ExitFailure)
 	}
 }
@@ -68,7 +68,7 @@ func TestConfigCheckMasterKey(t *testing.T) {
 		}
 	}
 	setConfigCheckPaths(t, Paths{Secrets: dir, SecretUID: os.Getuid()})
-	code, _, errOut := runConfigCheck("--config", configFixture("ac01-valid"))
+	code, _, errOut := runConfigCheck("--config", configFixture("valid"))
 	if code != ExitFailure || !strings.Contains(errOut, "sag-master-key") {
 		t.Fatalf("absent master key: exit = %d, stderr %q; want %d and the secret name", code, errOut, ExitFailure)
 	}
@@ -76,21 +76,21 @@ func TestConfigCheckMasterKey(t *testing.T) {
 	if err := os.WriteFile(key, []byte("x"), 0o444); err != nil {
 		t.Fatal(err)
 	}
-	code, _, errOut = runConfigCheck("--config", configFixture("ac01-valid"))
+	code, _, errOut = runConfigCheck("--config", configFixture("valid"))
 	if code != ExitFailure || !strings.Contains(errOut, "want -r--------") {
 		t.Fatalf("master key mode 0444: exit = %d, stderr %q; want %d and the mode", code, errOut, ExitFailure)
 	}
 	if err := os.Chmod(key, 0o400); err != nil {
 		t.Fatal(err)
 	}
-	code, out, errOut := runConfigCheck("--config", configFixture("ac01-valid"))
+	code, out, errOut := runConfigCheck("--config", configFixture("valid"))
 	if code != ExitOK || !strings.Contains(out, "config ok") {
 		t.Fatalf("all secrets valid: exit = %d, stdout %q, stderr %q; want %d and config ok", code, out, errOut, ExitOK)
 	}
 }
 
 func TestConfigCheckUnknownKind(t *testing.T) {
-	data, err := os.ReadFile(configFixture("ac01-valid"))
+	data, err := os.ReadFile(configFixture("valid"))
 	if err != nil {
 		t.Fatal(err)
 	}

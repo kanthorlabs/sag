@@ -16,8 +16,8 @@
 |---|---|
 | `D8.0` | `go.mod`, `go.sum` (AWS SDK modules), `e2e/devx/suite_main_test.go`, stubs of `internal/config/storage.go`, `internal/secret/ref.go`, `internal/secret/awssm/*.go`, `internal/scrub/scrub.go` (`Add` signature), `internal/credential/backend.go`, `e2e/devx/dxh/localstack.go` (image digest constant, `EnsureLocalStack` stub) |
 | `D8.1` | `internal/secret/awssm/*`, `internal/secret/ref.go`, `internal/secret/ref_test.go`, `internal/config/storage.go`, `internal/config/storage_test.go`, `internal/config/config.go`, `internal/config/config_test.go`, `internal/config/schema.go` |
-| `D8.2` | `internal/daemon/resources.go`, `internal/daemon/aws_open.go`, `internal/daemon/run.go`, their tests, `internal/scrub/*`, `internal/preflight/scheduler.go`, `internal/preflight/scheduler_test.go`, `internal/cli/config_check.go`, `internal/cli/config_check_test.go`, `e2e/devx/dxac32_test.go` |
-| `D8.3` | `internal/credential/backend.go`, `internal/credential/create.go`, `internal/credential/delete.go`, `internal/credential/list.go`, `internal/credential/*_test.go`, `internal/cli/credential.go`, `internal/cli/credential_test.go`, `internal/deploy/mounts.go`, `internal/deploy/mounts_test.go`, `e2e/devx/dxh/localstack.go`, `e2e/devx/dxh/localstack_test.go`, `e2e/devx/dxac31_test.go` |
+| `D8.2` | `internal/daemon/resources.go`, `internal/daemon/aws_open.go`, `internal/daemon/run.go`, their tests, `internal/scrub/*`, `internal/preflight/scheduler.go`, `internal/preflight/scheduler_test.go`, `internal/cli/config_check.go`, `internal/cli/config_check_test.go`, `e2e/devx/aws_unavailable_test.go` |
+| `D8.3` | `internal/credential/backend.go`, `internal/credential/create.go`, `internal/credential/delete.go`, `internal/credential/list.go`, `internal/credential/*_test.go`, `internal/cli/credential.go`, `internal/cli/credential_test.go`, `internal/deploy/mounts.go`, `internal/deploy/mounts_test.go`, `e2e/devx/dxh/localstack.go`, `e2e/devx/dxh/localstack_test.go`, `e2e/devx/aws_backend_test.go` |
 | `D8.4` | Every layer-8 file after `D8.1` to `D8.3` merge. `docs/reviews/devx-layer-8.md`. |
 
 ## D8.0 Contract

@@ -15,9 +15,9 @@
 | Task | Owns |
 |---|---|
 | `D4.0` | `go.mod`, `go.sum` (`golang.org/x/term`), `internal/core/credential.go`, `internal/prompt/hidden.go` stub, stubs of `internal/credential/create.go`, `list.go`, `e2e/devx/suite_main_test.go`, stub of `e2e/devx/dxh/ensure_canary.go` |
-| `D4.1` | `internal/adapter/postgres/credential.go`, `internal/adapter/postgres/credential_test.go`, `internal/adapter/postgres/credential_integration_test.go`, `internal/cli/credential_check.go`, `internal/cli/credential_check_test.go`, `e2e/devx/dxac12_test.go`, `e2e/devx/dxac13_test.go` |
-| `D4.2` | `internal/credential/create.go`, `internal/credential/input.go`, `internal/credential/yaml.go`, their tests, `internal/prompt/hidden.go`, `internal/prompt/hidden_test.go`, `internal/cli/credential.go`, `internal/cli/credential_test.go`, `e2e/devx/dxac09_test.go`, `dxac11_test.go`, `dxac14_test.go`, `dxac15_test.go`, `dxac16_test.go`, `dxac37_test.go`, `e2e/devx/dxh/ensure_canary.go`, `e2e/devx/dxh/ensure_canary_test.go` |
-| `D4.3` | `internal/credential/list.go`, `internal/credential/list_test.go`, `e2e/devx/dxac10_test.go`, `dxac17_test.go`, `dxac29_test.go`, `e2e/devx/dxh/leak.go`, `e2e/devx/dxh/leak_test.go` |
+| `D4.1` | `internal/adapter/postgres/credential.go`, `internal/adapter/postgres/credential_test.go`, `internal/adapter/postgres/credential_integration_test.go`, `internal/cli/credential_check.go`, `internal/cli/credential_check_test.go`, `e2e/devx/connection_check_test.go`, `e2e/devx/loopback_warn_test.go` |
+| `D4.2` | `internal/credential/create.go`, `internal/credential/input.go`, `internal/credential/yaml.go`, their tests, `internal/prompt/hidden.go`, `internal/prompt/hidden_test.go`, `internal/cli/credential.go`, `internal/cli/credential_test.go`, `e2e/devx/create_canary_test.go`, `dxac11_test.go`, `dxac14_test.go`, `dxac15_test.go`, `dxac16_test.go`, `dxac37_test.go`, `e2e/devx/dxh/ensure_canary.go`, `e2e/devx/dxh/ensure_canary_test.go` |
+| `D4.3` | `internal/credential/list.go`, `internal/credential/list_test.go`, `e2e/devx/canary_no_leak_test.go`, `dxac17_test.go`, `dxac29_test.go`, `e2e/devx/dxh/leak.go`, `e2e/devx/dxh/leak_test.go` |
 | `D4.4` | Every layer-4 file after `D4.1` to `D4.3` merge. `docs/reviews/devx-layer-4.md`. |
 
 ## D4.0 Contract

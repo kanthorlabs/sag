@@ -124,4 +124,4 @@ after:  /var 15215140 KiB free
 
 ## Open items
 
-- S1 - status:OPEN - action:YES - two LaunchAgent idle helpers - `waitLaunchAgentIdle` in `e2e/devx/dxac01_test.go` and `dxh.WaitLaunchAgentIdle` do the same work - fix:keep `dxh.WaitLaunchAgentIdle` with the state report and remove the other in layer 5 - why:one owner per helper
+- S1 - status:OPEN - action:YES - two LaunchAgent idle helpers - `waitLaunchAgentIdle` in `e2e/devx/bootstrap_e2e_test.go` and `dxh.WaitLaunchAgentIdle` do the same work - fix:keep `dxh.WaitLaunchAgentIdle` with the state report and remove the other in layer 5 - why:one owner per helper

@@ -15,9 +15,9 @@
 | Task | Owns |
 |---|---|
 | `D5.0` | `internal/podman/exec.go` (`ExecTTY`, `Exec`), stub of `internal/credential/delete.go`, `e2e/devx/suite_main_test.go` |
-| `D5.1` | `internal/credential/delete.go`, `internal/credential/delete_test.go`, `internal/credential/oneshot.go`, `internal/credential/oneshot_test.go`, `e2e/devx/dxac18_test.go` to `dxac23_test.go` |
-| `D5.2` | `internal/cli/host_forms.go`, `internal/cli/host_forms_test.go`, `internal/cli/jwt_generate.go`, `internal/cli/jwt_generate_test.go`, `internal/cli/extension.go`, `internal/cli/extension_test.go`, `internal/cli/resource_test_cmd.go`, `internal/cli/resource_test_cmd_test.go`, `internal/adapter/postgres/preflight.go`, `preflight_test.go`, `preflight_integration_test.go`, `e2e/ac11_test.go`, `e2e/devx/dxac24_test.go` |
-| `D5.3` | `internal/cli/logs.go`, `internal/cli/audit_read.go`, their tests, `e2e/devx/dxac25_test.go` |
+| `D5.1` | `internal/credential/delete.go`, `internal/credential/delete_test.go`, `internal/credential/oneshot.go`, `internal/credential/oneshot_test.go`, `e2e/devx/delete_no_terminal_test.go` to `dxac23_test.go` |
+| `D5.2` | `internal/cli/host_forms.go`, `internal/cli/host_forms_test.go`, `internal/cli/jwt_generate.go`, `internal/cli/jwt_generate_test.go`, `internal/cli/extension.go`, `internal/cli/extension_test.go`, `internal/cli/resource_test_cmd.go`, `internal/cli/resource_test_cmd_test.go`, `internal/adapter/postgres/preflight.go`, `preflight_test.go`, `preflight_integration_test.go`, `e2e/extension_approval_test.go`, `e2e/devx/host_jwt_generate_test.go` |
+| `D5.3` | `internal/cli/logs.go`, `internal/cli/audit_read.go`, their tests, `e2e/devx/logs_test.go` |
 | `D5.4` | Every layer-5 file after `D5.1` to `D5.3` merge. `docs/reviews/devx-layer-5.md`. |
 
 `D2.0` created `host_forms.go`, `logs.go`, and `audit_read.go` as stubs and froze the hook name of DX-AC22. `D5.0` does not change them.
@@ -64,7 +64,7 @@
 - Method:
   - Host `jwt generate` and `extension approve` exit 3 unless standard input and standard output are terminals. No `--json`: exit 2.
   - Container `jwt generate` checks standard input and standard output.
-  - Hint text of PRD 9.1: `to approve, run: sag extension approve <name>`. Update the error texts that hold `podman exec -it`. Update the expected hint of `e2e/ac11_test.go`.
+  - Hint text of PRD 9.1: `to approve, run: sag extension approve <name>`. Update the error texts that hold `podman exec -it`. Update the expected hint of `e2e/extension_approval_test.go`.
   - `extension revoke` exits 0 without an approval record, after it writes the tombstone.
 - Tests first: `host_forms_test.go`: `TestHostFormArgs`, `TestRedirectExit3`, `TestJSONExit2`; `jwt_generate_test.go`: `TestStdinNotTerminalRefused`; `preflight_test.go`: `TestHintText`; `extension_test.go`: `TestRevokeNoRecordExit0`.
 - e2e: `DXAC24_HostJWTGenerate`.

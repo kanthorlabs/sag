@@ -19,9 +19,9 @@ The constraints of README section 2.1 apply to each task of this layer.
 |---|---|
 | `D9.0` | `e2e/devx/suite_mac_test.go`, stubs of `e2e/devx/dxh/userrun.go` and `e2e/devx/dxh/versions.go` |
 | `D9.1` | `e2e/devx/dxh/userrun.go`, `e2e/devx/dxh/userrun_test.go`, `e2e/devx/dxh/versions.go`, `e2e/devx/dxh/versions_test.go`, `e2e/devx/suite_user_test.go` |
-| `D9.2` | `e2e/devx/dxac34_test.go`, `dxac35_test.go`, `dxac38_test.go` |
-| `D9.3` | `e2e/devx/dxac47_test.go`, `dxac48_test.go`, `e2e/devx/dxh/realharness.go`, `e2e/devx/dxh/realharness_test.go` |
-| `D9.4` | `e2e/devx/dxac52_test.go`, `e2e/devx/dxh/tailscale.go`, `e2e/devx/dxh/tailscale_test.go` |
+| `D9.2` | `e2e/devx/mac_bootstrap_test.go`, `dxac35_test.go`, `dxac38_test.go` |
+| `D9.3` | `e2e/devx/real_claude_code_test.go`, `dxac48_test.go`, `e2e/devx/dxh/realharness.go`, `e2e/devx/dxh/realharness_test.go` |
+| `D9.4` | `e2e/devx/mac_tailscale_test.go`, `e2e/devx/dxh/tailscale.go`, `e2e/devx/dxh/tailscale_test.go` |
 | `D9.5` | `scripts/dev-up.sh`, `scripts/dev-down.sh`, `Makefile` (targets `dev-up` and `dev-down`), `docs/plan/dev-setup.md` |
 | `D9.6` | Every layer-9 file after `D9.1` to `D9.5` merge. `docs/reviews/devx-layer-9.md`. |
 

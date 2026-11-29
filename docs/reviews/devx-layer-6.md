@@ -84,7 +84,7 @@ PASS DXAC42  PASS DXAC43  PASS DXAC44  PASS DXAC45  PASS DXAC46
 PASS DXAC49  PASS DXAC50  PASS DXAC51  PASS DXAC53
 ```
 
-`D6.6h` changes only `e2e/devx/dxac40_test.go`. On `a2c53c1`, the layer 6 set `DXAC(26|39|40|41|42|43|45|46|51)_` passed two times, with no fail and no skip.
+`D6.6h` changes only `e2e/devx/jwt_no_leak_test.go`. On `a2c53c1`, the layer 6 set `DXAC(26|39|40|41|42|43|45|46|51)_` passed two times, with no fail and no skip.
 
 After the runs, `~/.config/sag`, the LaunchAgent and each container with label `sag.devx-e2e=1` are absent. No DX run added a Podman volume.
 

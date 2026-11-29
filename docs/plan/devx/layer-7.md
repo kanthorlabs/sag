@@ -15,7 +15,7 @@
 | Task | Owns |
 |---|---|
 | `D7.0` | `internal/image/select.go` stub, `.github/workflows/release.yml` skeleton, `.github/workflows/ci.yml` (`image-main` skeleton), `e2e/devx/suite_main_test.go` |
-| `D7.1` | `internal/image/*`, `internal/cli/version.go`, `internal/cli/version_test.go`, `e2e/devx/dxac30_test.go`, `e2e/devx/testdata/registry/*` |
+| `D7.1` | `internal/image/*`, `internal/cli/version.go`, `internal/cli/version_test.go`, `e2e/devx/image_selection_test.go`, `e2e/devx/testdata/registry/*` |
 | `D7.2` | `.github/workflows/release.yml`, `.github/workflows/ci.yml` (job `image-main` only), `deploy/Containerfile` (multi-architecture build arguments only) |
 | `D7.3` | Every layer-7 file after `D7.1` and `D7.2` merge. `docs/reviews/devx-layer-7.md`. |
 

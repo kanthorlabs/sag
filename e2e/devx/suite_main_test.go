@@ -86,13 +86,13 @@ func TestDevxMain(t *testing.T) {
 
 	dxh.RunGroup(t, ctx, r, tcfg, "noterm", tagImage, func(t *testing.T) {
 		t.Run("DXAC04_BootstrapNoTerminal", func(t *testing.T) {
-			testDXAC04BootstrapNoTerminal(t, ctx, groupDir, binDir)
+			testBootstrapNoTerminal(t, ctx, groupDir, binDir)
 		})
 	})
 
 	dxh.RunGroup(t, ctx, r, tcfg, "guards", tagImage, func(t *testing.T) {
-		testDXAC33_ProductBinary(t, ctx, groupDir, binDir)
-		testDXAC36_HostGuards(t, ctx, groupDir, binDir)
+		testProductBinary(t, ctx, groupDir, binDir)
+		testHostGuards(t, ctx, groupDir, binDir)
 	})
 
 	dxh.RunGroup(t, ctx, r, tcfg, "service", tagImage, func(t *testing.T) {
