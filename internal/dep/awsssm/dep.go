@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"sync"
 	"time"
 
@@ -26,7 +27,6 @@ type Dep struct {
 	region    string
 	document  string
 	provider  *awssso.Provider
-	endpoint  string
 	scrubFn   func(string)
 	starterFn func(key, sec, tok string) ssm.SessionStarter
 
@@ -43,8 +43,6 @@ func newDep(cfg core.DependencyConfig) (*Dep, error) {
 	if document == "" {
 		document = "AWS-StartPortForwardingSessionToRemoteHost"
 	}
-	endpoint, _ := cfg["ssmEndpoint"].(string)
-
 	ssoSec, ok := cfg["ssoSecret"].(awssso.SSOSecret)
 	if !ok {
 		return nil, fmt.Errorf("aws-ssm: ssoSecret missing or wrong type in config")
@@ -70,7 +68,6 @@ func newDep(cfg core.DependencyConfig) (*Dep, error) {
 		region:    region,
 		document:  document,
 		provider:  provider,
-		endpoint:  endpoint,
 		scrubFn:   scrubFn,
 		starterFn: starterFn,
 	}, nil
@@ -142,7 +139,7 @@ func (d *Dep) DialContext(ctx context.Context, network, addr string) (net.Conn, 
 	if d.starterFn != nil {
 		starter = d.starterFn(key, sec, tok)
 	} else {
-		starter = buildSSMClient(d.region, d.endpoint, key, sec, tok)
+		starter = buildSSMClient(d.region, key, sec, tok)
 	}
 	dialer := ssm.NewDialer(starter, d.target, d.document, d.scrubFn)
 
@@ -158,15 +155,15 @@ func (d *Dep) DialContext(ctx context.Context, network, addr string) (net.Conn, 
 	return conn, nil
 }
 
-func buildSSMClient(region, endpoint, accessKeyId, secretKey, sessionToken string) *awsssmsdk.Client {
+func buildSSMClient(region, accessKeyId, secretKey, sessionToken string) *awsssmsdk.Client {
 	opts := awsssmsdk.Options{
 		Region: region,
 		Credentials: credentials.NewStaticCredentialsProvider(
 			accessKeyId, secretKey, sessionToken,
 		),
 	}
-	if endpoint != "" {
-		opts.BaseEndpoint = aws.String(endpoint)
+	if ep := os.Getenv("AWS_ENDPOINT_URL_SSM"); ep != "" {
+		opts.BaseEndpoint = aws.String(ep)
 	}
 	return awsssmsdk.New(opts)
 }

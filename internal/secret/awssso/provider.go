@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -170,6 +171,9 @@ func isAuthError(err error) bool {
 
 func ssoClient(region, baseEndpoint string) *sso.Client {
 	opts := sso.Options{Region: region}
+	if baseEndpoint == "" {
+		baseEndpoint = os.Getenv("AWS_ENDPOINT_URL_SSO")
+	}
 	if baseEndpoint != "" {
 		opts.BaseEndpoint = aws.String(baseEndpoint)
 	}
@@ -178,6 +182,9 @@ func ssoClient(region, baseEndpoint string) *sso.Client {
 
 func ssooidcClient(region, baseEndpoint string) *ssooidc.Client {
 	opts := ssooidc.Options{Region: region}
+	if baseEndpoint == "" {
+		baseEndpoint = os.Getenv("AWS_ENDPOINT_URL_SSO_OIDC")
+	}
 	if baseEndpoint != "" {
 		opts.BaseEndpoint = aws.String(baseEndpoint)
 	}
