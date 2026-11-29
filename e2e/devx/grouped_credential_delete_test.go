@@ -115,12 +115,3 @@ func runCredentialDeleteToExit(t *testing.T, ctx context.Context, name string) (
 	}
 	return code, tty.RawOutput()
 }
-
-func resourceInSAGYAML(t *testing.T, sagYAMLPath, name string) bool {
-	t.Helper()
-	data, err := os.ReadFile(sagYAMLPath)
-	if err != nil {
-		return false
-	}
-	return strings.Contains(string(data), "\n  "+name+":")
-}

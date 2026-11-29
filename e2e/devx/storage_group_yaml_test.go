@@ -3,6 +3,7 @@
 package devx_test
 
 import (
+	"bytes"
 	"os"
 	"strconv"
 	"testing"
@@ -72,11 +73,16 @@ func readSAGYAMLNode(t *testing.T, sagYAMLPath string) *yaml.Node {
 
 func writeSAGYAMLNode(t *testing.T, sagYAMLPath string, doc *yaml.Node) {
 	t.Helper()
-	out, err := yaml.Marshal(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{doc}})
-	if err != nil {
+	var out bytes.Buffer
+	enc := yaml.NewEncoder(&out)
+	enc.SetIndent(2)
+	if err := enc.Encode(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{doc}}); err != nil {
 		t.Fatalf("encode sag.yaml: %v", err)
 	}
-	if err := os.WriteFile(sagYAMLPath, out, 0o600); err != nil {
+	if err := enc.Close(); err != nil {
+		t.Fatalf("encode sag.yaml: %v", err)
+	}
+	if err := os.WriteFile(sagYAMLPath, out.Bytes(), 0o600); err != nil {
 		t.Fatalf("write sag.yaml: %v", err)
 	}
 }
@@ -115,4 +121,13 @@ func appendScalarPair(m *yaml.Node, key, value string) {
 
 func scalarNode(value string) *yaml.Node {
 	return &yaml.Node{Kind: yaml.ScalarNode, Value: value}
+}
+
+func resourceInSAGYAML(t *testing.T, sagYAMLPath, name string) bool {
+	t.Helper()
+	if _, err := os.Stat(sagYAMLPath); err != nil {
+		return false
+	}
+	resources := findMappingValue(readSAGYAMLNode(t, sagYAMLPath), "resources")
+	return resources != nil && findMappingValue(resources, name) != nil
 }
