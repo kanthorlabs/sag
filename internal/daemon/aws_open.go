@@ -36,11 +36,20 @@ func LoadAWSRefs(ctx context.Context, loader AWSLoader, r config.Resource, creds
 		out = map[string]secret.Credential{}
 	}
 	for _, ref := range AWSRefs(r) {
-		cred, err := loader.Load(ctx, strings.TrimPrefix(string(ref), secret.BackendAWSSM+":"))
-		if err != nil {
-			return nil, err
+		item, key, isGroup := isAWSGroupRef(string(ref))
+		if isGroup {
+			cred, err := LoadAWSGroupKey(ctx, loader, item, key)
+			if err != nil {
+				return nil, err
+			}
+			out[string(ref)] = cred
+		} else {
+			cred, err := loader.Load(ctx, strings.TrimPrefix(string(ref), secret.BackendAWSSM+":"))
+			if err != nil {
+				return nil, err
+			}
+			out[string(ref)] = cred
 		}
-		out[string(ref)] = cred
 	}
 	return out, nil
 }
@@ -93,15 +102,11 @@ func awsCredentialValues(file []byte) []string {
 	return out
 }
 
-func awsOpenFunc(log *slog.Logger, loader AWSLoader, scrubber scrub.Scrubber, inv *inventory.Inventory, opened *resourceSet, name string, r config.Resource, creds map[string]secret.Credential, adapter core.Adapter, approvals core.ApprovalVerifier, wrap func(sql.Dialect) sql.Dialect, sup *DepSupervisor) func(context.Context) (core.Resource, error) {
+func awsOpenFunc(log *slog.Logger, loader AWSLoader, groupCache *awsGroupCache, scrubber scrub.Scrubber, inv *inventory.Inventory, opened *resourceSet, name string, r config.Resource, creds map[string]secret.Credential, adapter core.Adapter, approvals core.ApprovalVerifier, wrap func(sql.Dialect) sql.Dialect, sup *DepSupervisor) func(context.Context) (core.Resource, error) {
 	return func(ctx context.Context) (core.Resource, error) {
-		loaded, err := LoadAWSRefs(ctx, loader, r, creds)
+		loaded, err := loadAllAWSRefs(ctx, log, loader, groupCache, name, r, creds, scrubber)
 		if err != nil {
-			log.Error("aws-sm load failed", "resource", name)
 			return nil, err
-		}
-		for _, ref := range AWSRefs(r) {
-			scrubber.Add(loaded[string(ref)])
 		}
 		cred := loaded[string(r.Connection)]
 		res, err := openResource(ctx, adapter, ResourceConfig(name, r, loaded, approvals, sup), cred, wrap)
@@ -117,4 +122,32 @@ func awsOpenFunc(log *slog.Logger, loader AWSLoader, scrubber scrub.Scrubber, in
 		opened.add(res)
 		return res, nil
 	}
+}
+
+func loadAllAWSRefs(ctx context.Context, log *slog.Logger, loader AWSLoader, groupCache *awsGroupCache, resourceName string, r config.Resource, creds map[string]secret.Credential, scrubber scrub.Scrubber) (map[string]secret.Credential, error) {
+	out := maps.Clone(creds)
+	if out == nil {
+		out = map[string]secret.Credential{}
+	}
+	for _, ref := range AWSRefs(r) {
+		item, key, isGroup := isAWSGroupRef(string(ref))
+		if isGroup {
+			cred, err := groupCache.loadKey(ctx, log, loader, scrubber, resourceName, item, key)
+			if err != nil {
+				log.Error("aws-sm group load failed", "resource", resourceName)
+				return nil, err
+			}
+			out[string(ref)] = cred
+		} else {
+			bare := strings.TrimPrefix(string(ref), secret.BackendAWSSM+":")
+			cred, err := loader.Load(ctx, bare)
+			if err != nil {
+				log.Error("aws-sm load failed", "resource", resourceName)
+				return nil, err
+			}
+			scrubber.Add(cred)
+			out[string(ref)] = cred
+		}
+	}
+	return out, nil
 }

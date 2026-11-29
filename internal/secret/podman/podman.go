@@ -13,6 +13,7 @@ import (
 )
 
 type secretRunner interface {
+	Run(ctx context.Context, stdin io.Reader, args ...string) ([]byte, error)
 	SecretCreate(ctx context.Context, name string, value io.Reader, labels map[string]string) error
 	SecretInspect(ctx context.Context, name string) (ipodman.Secret, error)
 	SecretList(ctx context.Context) ([]string, error)

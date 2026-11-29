@@ -31,7 +31,7 @@ import (
 
 const backendFlagPodman = "podman"
 
-const credentialCreateUsage = "usage: sag credential create <name> --kind <kind> [--backend podman|aws-sm] [--agent <sub>]... [--description <text>] [--tls disable|verify-full|insecure-skip-verify] [--tls-ca <path>] [--stdin] [--accept-failed-check]"
+const credentialCreateUsage = "usage: sag credential create <name> --kind <kind> [--backend podman|aws-sm | --group <name> [--existing-key <key>]] [--agent <sub>]... [--description <text>] [--tls disable|verify-full|insecure-skip-verify] [--tls-ca <path>] [--stdin] [--accept-failed-check]"
 
 var (
 	runCredentialList    = credential.List
@@ -123,8 +123,51 @@ func credentialCreate(args []string, std IO) int {
 		return fail(std, errors.New("internal: unexpected podman command type"))
 	}
 
+	podmanBackend := secretpodman.New(runner)
+
+	if opts.Group == "" && !opts.BackendExplicit {
+		sagCfg, err := loadSAGConfig(cfg.CfgDir)
+		if err == nil && sagCfg.Storage.DefaultGroup != "" {
+			opts.Group = sagCfg.Storage.DefaultGroup
+		}
+	}
+
 	var storage secret.SecureStorage
-	if opts.Backend == secret.BackendAWSSM {
+	if opts.Group != "" {
+		sagCfg, err := loadSAGConfig(cfg.CfgDir)
+		if err != nil {
+			return fail(std, err)
+		}
+		g, ok := sagCfg.Storage.Groups[opts.Group]
+		if !ok {
+			fmt.Fprintf(std.Err, "sag: group %s not found in storage.groups\n", opts.Group)
+			return ExitFailure
+		}
+		if !g.Writable && opts.ExistingKey == "" {
+			fmt.Fprintf(std.Err, "sag: credential create: group %s is read-only; use --existing-key <key>\n", opts.Group)
+			return ExitFailure
+		}
+		if g.Writable && opts.ExistingKey != "" {
+			fmt.Fprintln(std.Err, "sag: credential create: --existing-key needs a read-only group")
+			return ExitFailure
+		}
+		opts.GroupItem = g.Item
+		opts.GroupBackend = g.Backend
+		opts.GroupWritable = g.Writable
+		if g.Backend == "podman" {
+			opts.GroupStorage = secretpodman.NewGroup(runner)
+			storage = podmanBackend
+		} else {
+			awsSt, awsErr := credential.BackendFor(sagCfg, secret.BackendAWSSM)
+			opts.StorageErr = awsErr
+			if awsErr == nil {
+				if gs, ok2 := awsSt.(secret.GroupStorage); ok2 {
+					opts.GroupStorage = gs
+				}
+				storage = awsSt
+			}
+		}
+	} else if opts.Backend == secret.BackendAWSSM {
 		sagCfg, err := loadSAGConfig(cfg.CfgDir)
 		if err != nil {
 			return fail(std, err)
@@ -132,7 +175,7 @@ func credentialCreate(args []string, std IO) int {
 		storage, opts.StorageErr = credential.BackendFor(sagCfg, secret.BackendAWSSM)
 	} else {
 		opts.Backend = secret.BackendPodman
-		storage = secretpodman.New(runner)
+		storage = podmanBackend
 	}
 
 	opts.Storage = storage
@@ -206,7 +249,13 @@ func parseCredentialCreateFlags(args []string, std IO) (credential.CreateOptions
 	fs.StringVar(&kind, "kind", "", "credential kind")
 
 	var backend string
-	fs.StringVar(&backend, "backend", backendFlagPodman, "secret backend: podman or aws-sm")
+	fs.StringVar(&backend, "backend", "", "secret backend: podman or aws-sm")
+
+	var group string
+	fs.StringVar(&group, "group", "", "group name from storage.groups")
+
+	var existingKey string
+	fs.StringVar(&existingKey, "existing-key", "", "key in a read-only group (no value read)")
 
 	var agents multiFlag
 	fs.Var(&agents, "agent", "agent sub (repeatable)")
@@ -240,6 +289,19 @@ func parseCredentialCreateFlags(args []string, std IO) (credential.CreateOptions
 		fmt.Fprintln(std.Err, "sag: credential create: --kind is required")
 		fmt.Fprintln(std.Err, credentialCreateUsage)
 		return credential.CreateOptions{}, false
+	}
+	backendExplicit := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "backend" {
+			backendExplicit = true
+		}
+	})
+	if group != "" && backend != "" {
+		fmt.Fprintln(std.Err, "sag: credential create: --group and --backend are mutually exclusive")
+		return credential.CreateOptions{}, false
+	}
+	if backend == "" {
+		backend = backendFlagPodman
 	}
 	switch backend {
 	case backendFlagPodman:
@@ -277,6 +339,9 @@ func parseCredentialCreateFlags(args []string, std IO) (credential.CreateOptions
 		Name:              name,
 		Kind:              kind,
 		Backend:           backend,
+		BackendExplicit:   backendExplicit,
+		Group:             group,
+		ExistingKey:       existingKey,
 		Agents:            []string(agents),
 		Description:       description,
 		TLS:               tlsMode,
@@ -518,11 +583,25 @@ func credentialDelete(args []string, std IO) int {
 		}
 	}
 
+	groupStorages := map[string]secret.GroupStorage{}
+	if sagCfgForDep != nil {
+		for gname, g := range sagCfgForDep.Storage.Groups {
+			if g.Backend == "podman" {
+				groupStorages[gname] = secretpodman.NewGroup(runner)
+			} else if awsBackend != nil {
+				if gs, ok := awsBackend.(secret.GroupStorage); ok {
+					groupStorages[gname] = gs
+				}
+			}
+		}
+	}
+
 	opts := credential.DeleteOptions{
-		CfgDir:     cfg.CfgDir,
-		Backend:    podmanBackend,
-		AWSBackend: awsBackend,
-		Podman:     cfg.Podman,
+		CfgDir:        cfg.CfgDir,
+		Backend:       podmanBackend,
+		AWSBackend:    awsBackend,
+		GroupStorages: groupStorages,
+		Podman:        cfg.Podman,
 		ServiceStart: func(ctx context.Context, out io.Writer) error {
 			return startFn(ctx, cfg, stepline.New(out))
 		},

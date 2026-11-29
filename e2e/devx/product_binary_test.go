@@ -60,6 +60,7 @@ func testProductBinary(t *testing.T, ctx context.Context, groupDir, binDir strin
 		if err != nil {
 			t.Fatalf("git ls-files: %v", err)
 		}
+		var showSecretFiles []string
 		for _, line := range strings.Split(strings.TrimSpace(string(lsOut)), "\n") {
 			line = strings.TrimSpace(line)
 			if line == "" {
@@ -76,8 +77,13 @@ func testProductBinary(t *testing.T, ctx context.Context, groupDir, binDir strin
 				t.Fatalf("read %s: %v", line, err)
 			}
 			if strings.Contains(string(raw), "--showsecret") {
-				t.Errorf("non-test source %s contains --showsecret", line)
+				showSecretFiles = append(showSecretFiles, line)
 			}
+		}
+		if len(showSecretFiles) != 1 {
+			t.Errorf("want exactly one non-test source file containing --showsecret; got %d: %v", len(showSecretFiles), showSecretFiles)
+		} else if !strings.Contains(showSecretFiles[0], "podman") {
+			t.Errorf("the file containing --showsecret must be the Podman ReadGroup file; got %s", showSecretFiles[0])
 		}
 
 		testProductIgnoresTesthooks(t, ctx, groupDir, binDir, sagBin)

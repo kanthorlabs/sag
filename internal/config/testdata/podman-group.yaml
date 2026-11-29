@@ -1,0 +1,33 @@
+version: 1
+
+server:
+  listen: 0.0.0.0:8443
+  tls_cert: secret:sag-tls-cert
+  tls_key: secret:sag-tls-key
+
+auth:
+  version: 1
+  token_lifetime: 8760h
+
+preflight:
+  recheck_interval: 10m
+
+defaults:
+  limits:
+    max_rows: 100
+    max_result_bytes: 32768
+    statement_timeout: 15s
+
+storage:
+  groups:
+    shared:
+      backend: podman
+      item: sag-shared
+      writable: false
+
+resources:
+  orders:
+    kind: postgres
+    description: Orders DB via Podman group.
+    connection: secret:sag-shared#orders.conn
+    agents: [test-agent]

@@ -75,6 +75,7 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return stageError(errSecrets, err)
 	}
+	decodeGroupItems(ctx, log, cfg, creds)
 	scrubber := newScrubber(cfg, creds)
 	log = slog.New(scrubHandler(log.Handler(), scrubber))
 	fatal := func(stage, err error) error {

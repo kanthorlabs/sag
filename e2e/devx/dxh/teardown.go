@@ -27,6 +27,12 @@ func Teardown(ctx context.Context, r Runner, cfg TeardownConfig) error {
 	if err := removeResourceSecrets(ctx, r); err != nil {
 		errs = append(errs, fmt.Sprintf("resource secrets: %s", err))
 	}
+	if err := removeGroupSecrets(ctx, r); err != nil {
+		errs = append(errs, fmt.Sprintf("group secrets: %s", err))
+	}
+	if err := removeLocalStackGroupSecrets(ctx); err != nil {
+		errs = append(errs, fmt.Sprintf("localstack group secrets: %s", err))
+	}
 	if err := removeLabeledObjects(ctx, r); err != nil {
 		errs = append(errs, fmt.Sprintf("labeled objects: %s", err))
 	}
@@ -107,6 +113,9 @@ func removeResourceSecrets(ctx context.Context, r Runner) error {
 	for _, name := range parseLines(out) {
 		labelOut, err := r.Output(ctx, "podman", "secret", "inspect", name, "--format", `{{index .Spec.Labels "sag.resource"}}`)
 		if err != nil {
+			if _, existsErr := r.Output(ctx, "podman", "secret", "exists", name); existsErr != nil {
+				continue
+			}
 			return err
 		}
 		if strings.TrimSpace(string(labelOut)) == "" {
@@ -216,6 +225,26 @@ func removeSecretIfPresent(ctx context.Context, r Runner, name string) error {
 	}
 	_, err = r.Output(ctx, "podman", "secret", "rm", name)
 	return err
+}
+
+func removeGroupSecrets(ctx context.Context, r Runner) error {
+	out, err := r.Output(ctx, "podman", "secret", "ls", "--format", "{{.Name}}")
+	if err != nil {
+		return err
+	}
+	for _, name := range parseLines(out) {
+		labelOut, err := r.Output(ctx, "podman", "secret", "inspect", name, "--format", `{{index .Spec.Labels "sag.group"}}`)
+		if err != nil {
+			return err
+		}
+		if strings.TrimSpace(string(labelOut)) == "" {
+			continue
+		}
+		if _, err := r.Output(ctx, "podman", "secret", "rm", name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func removeSAGImages(ctx context.Context, r Runner) error {
