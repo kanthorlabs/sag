@@ -254,3 +254,21 @@ func TestDPAC30_MaxConnIdleTime(t *testing.T) {
 		t.Fatalf("MaxConnIdleTime without Dial = %v; want anything other than %v", got2, depMaxConnIdleTime)
 	}
 }
+
+func TestDialThroughDependencySkipsLocalDNS(t *testing.T) {
+	var dialed []string
+	recordDial := func(_ context.Context, _, addr string) (net.Conn, error) {
+		dialed = append(dialed, addr)
+		return nil, errors.New("recorded")
+	}
+	cfg := core.ResourceConfig{Name: "dep-test", Kind: Kind, TLS: core.TLSDisable, PoolSize: 1, ConnectTimeout: 2 * time.Second, Dial: recordDial}
+	cred := secret.NewCredential("dep-test", []byte("postgres://sag@db.vpc-only.invalid:6543/app"))
+	cc, err := connConfig(cfg, cred)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = pgconn.ConnectConfig(context.Background(), &cc.Config)
+	if !slices.Equal(dialed, []string{"db.vpc-only.invalid:6543"}) {
+		t.Fatalf("dial addresses = %v; want [db.vpc-only.invalid:6543] with no local DNS lookup", dialed)
+	}
+}

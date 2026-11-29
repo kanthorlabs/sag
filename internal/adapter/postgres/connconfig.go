@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -60,6 +61,7 @@ func connConfig(cfg core.ResourceConfig, cred secret.Credential) (*pgx.ConnConfi
 	cc.DefaultQueryExecMode = pgx.QueryExecModeExec
 	if cfg.Dial != nil {
 		cc.DialFunc = pgconn.DialFunc(cfg.Dial)
+		cc.LookupFunc = remoteLookup
 	}
 	return cc, nil
 }
@@ -138,4 +140,8 @@ func rootCAs(bundle []byte) (*x509.CertPool, error) {
 		return nil, errTLSCAEmpty
 	}
 	return roots, nil
+}
+
+func remoteLookup(_ context.Context, host string) ([]string, error) {
+	return []string{host}, nil
 }

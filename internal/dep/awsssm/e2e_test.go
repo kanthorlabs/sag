@@ -168,7 +168,7 @@ func TestDPAC16_PostgresQueryThroughFakeSSMAgent(t *testing.T) {
 	_, err := runPodman("run", "-d",
 		"--name", ac16PGContName,
 		"--label", ac16PGContLabel,
-		"-p", "0:5432",
+		"-p", "127.0.0.1::5432",
 		"-e", "POSTGRES_PASSWORD="+ac16PGPass,
 		"--rm",
 		ac16PGImage,
