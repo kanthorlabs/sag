@@ -1,6 +1,6 @@
 # Resource dependencies: gate record
 
-Commit under test: `527cdd9`. Specification: `docs/PRD-deps.md`.
+Commit under test: `9a64547`. Specification: `docs/PRD-deps.md`.
 
 ## Scope
 
@@ -8,6 +8,14 @@ Commit under test: `527cdd9`. Specification: `docs/PRD-deps.md`.
 - Kind `aws-ssm`: in-process Session Manager port forwarding (own codec, data channel on `coder/websocket`), SSO credentials from the Podman secret `sag-dep-<dep>.sso` with in-memory renewal (`internal/secret/awssso`).
 - CLI: `sag credential create <dep> --kind aws-ssm`, `sag credential refresh <dep>`, `--via <dep>`, in-use refusal and secret removal on delete.
 - A resource with a dependency dials only through the dependency, and its hostname resolves on the remote side.
+- `sag credential create <db> --via <dep>` checks the connection through the dependency.
+
+## Defects found by the gate and fixed
+
+- The SSM data channel ignored a deadline that was set during a pending `Read` or `Write`. `connect_timeout` and query cancel did not work through the tunnel. Deadlines now have their own timer and cancel channel.
+- The daemon opened a resource before its dependency finished the first `Start`. The resource stayed unavailable. The daemon now waits for the first `Start` outcome, bounded by `connect_timeout` (section 4.2).
+- DP-AC29 accepted any `sql_query` text that contained the digit 1, so it passed on a `resource_unavailable` error. It now asserts `isError` false and the rows `[[1]]`.
+- The DP-AC17 test did not open a resource. It now runs the daemon start path and asserts that `dep_event=ready` comes before `resource open`.
 
 ## Conformance evidence
 
@@ -34,11 +42,20 @@ Commit under test: `527cdd9`. Specification: `docs/PRD-deps.md`.
 | make test, go test -race ./... | 0, 0 |
 | DP-AC16 | 0 |
 | e2e PG 17 | 0 |
-| Full AC report, suites Install, Main, Pins, unit at `527cdd9` | Gate layer 10 phase B: PASS; DP-AC29 PASS |
+| Full AC report, suites Install, Main, Pins, unit at `9a64547` | Gate layer 10 phase B: PASS; DP-AC29 PASS |
 
 ## Fail-ability of DP-AC29
 
-With the dependency secret mount removed from the container arguments, DP-AC29 fails. With the code restored, it passes.
+DP-AC29 creates the database resource with `sag credential create --via` and a DSN host that does not resolve outside the tunnel. A fake proxy counts the sessions that reach PostgreSQL. The test asserts one session for the check and a second session for the serve container.
+
+| Change to the product | Result |
+|---|---|
+| Dependency secret mount removed from the container arguments | FAIL |
+| `--via` removed from `credential create` | FAIL: `credential check: cannot connect` |
+| Wait for the first dependency `Start` removed | FAIL: `resource_unavailable` |
+| Code restored | PASS |
+
+The silent-tunnel unit test fails with the old data channel: the check does not return within 5 s for `connect_timeout` 500 ms.
 
 ## Not covered by the gate
 
