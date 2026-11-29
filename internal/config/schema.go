@@ -11,6 +11,7 @@ type rawConfig struct {
 	Storage      rawStorage               `yaml:"storage"`
 	Dependencies map[string]rawDependency `yaml:"dependencies"`
 	Resources    map[string]rawResource   `yaml:"resources"`
+	Logins       interface{}              `yaml:"logins"`
 }
 
 type rawDependency struct {

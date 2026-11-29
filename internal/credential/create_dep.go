@@ -26,7 +26,7 @@ type CreateDepOptions struct {
 	OpenTTY           func() (*os.File, error)
 	Backend           secret.SecureStorage
 	RunSSOLogin       func(ctx context.Context, profile string, tty *os.File) error
-	ServiceRestart    func(ctx context.Context, out io.Writer) error
+	DepReloadFn       func(ctx context.Context, name string, sec []byte) error
 	CheckCredentials  func(ctx context.Context, s awssso.SSOSecret) error
 	Out               io.Writer
 	Err               io.Writer
@@ -90,7 +90,7 @@ func CreateDep(ctx context.Context, opts CreateDepOptions) error {
 		HomeDir:        opts.HomeDir,
 		Backend:        opts.Backend,
 		RunSSOLogin:    opts.RunSSOLogin,
-		ServiceRestart: opts.ServiceRestart,
+		DepReloadFn: opts.DepReloadFn,
 		Out:            opts.Out,
 		Err:            opts.Err,
 	}

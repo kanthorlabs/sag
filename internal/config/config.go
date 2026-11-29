@@ -40,6 +40,11 @@ type Config struct {
 	Storage      Storage
 	Dependencies map[string]Dependency
 	Resources    map[string]Resource
+	Logins       map[string]LoginEntry
+}
+
+type LoginEntry struct {
+	Command []string
 }
 
 type Dependency struct {
@@ -149,10 +154,31 @@ func Parse(data []byte) (*Config, error) {
 	}
 	var p problems
 	cfg := build(raw, &p)
+	cfg.Logins = buildLogins(extractLoginsNode(data), &p)
 	if err := p.err(); err != nil {
 		return nil, err
 	}
 	return cfg, nil
+}
+
+func extractLoginsNode(data []byte) *yaml.Node {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return nil
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == "logins" {
+			return root.Content[i+1]
+		}
+	}
+	return nil
 }
 
 func depUnknownFieldProblems(data []byte) []string {
@@ -279,6 +305,7 @@ func build(raw rawConfig, p *problems) *Config {
 		Storage:      buildStorage(raw.Storage, p),
 		Dependencies: map[string]Dependency{},
 		Resources:    map[string]Resource{},
+		Logins:       map[string]LoginEntry{},
 	}
 	if cfg.Version != schemaVersion {
 		p.add("version", "is required and must be 1")
@@ -324,6 +351,80 @@ func build(raw rawConfig, p *problems) *Config {
 	}
 
 	return cfg
+}
+
+func buildLogins(node *yaml.Node, p *problems) map[string]LoginEntry {
+	result := map[string]LoginEntry{}
+	if node == nil {
+		return result
+	}
+	if node.Kind == yaml.DocumentNode && len(node.Content) > 0 {
+		node = node.Content[0]
+	}
+	if node.Kind != yaml.MappingNode {
+		p.add("logins", "must be a map")
+		return result
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key := node.Content[i].Value
+		valNode := node.Content[i+1]
+		entry, ok := buildLoginEntry(key, valNode, p)
+		if ok {
+			result[key] = entry
+		}
+	}
+	return result
+}
+
+func buildLoginEntry(key string, node *yaml.Node, p *problems) (LoginEntry, bool) {
+	slash := strings.Index(key, "/")
+	if slash < 0 {
+		p.add("login "+key, "key must be <provider>/<profile>")
+		return LoginEntry{}, false
+	}
+	provider := key[:slash]
+	if provider != "aws" {
+		p.add("login "+key, "unknown provider "+provider)
+		return LoginEntry{}, false
+	}
+	if node.Kind != yaml.MappingNode {
+		p.add("login "+key, "must be a mapping")
+		return LoginEntry{}, false
+	}
+	var command []string
+	hasCommand := false
+	ok := true
+	for j := 0; j+1 < len(node.Content); j += 2 {
+		field := node.Content[j].Value
+		valNode := node.Content[j+1]
+		switch field {
+		case "command":
+			hasCommand = true
+			if valNode.Kind != yaml.SequenceNode {
+				p.add("login "+key, "command must be a list")
+				ok = false
+			} else {
+				for _, item := range valNode.Content {
+					command = append(command, item.Value)
+				}
+			}
+		default:
+			p.add("login "+key, "unknown field "+field)
+			ok = false
+		}
+	}
+	if !ok {
+		return LoginEntry{}, false
+	}
+	if !hasCommand || len(command) == 0 {
+		p.add("login "+key, "command is required")
+		return LoginEntry{}, false
+	}
+	if command[0] == "" {
+		p.add("login "+key, "command[0] must not be empty")
+		return LoginEntry{}, false
+	}
+	return LoginEntry{Command: command}, true
 }
 
 func buildStorage(raw rawStorage, p *problems) Storage {
