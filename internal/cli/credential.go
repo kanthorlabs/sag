@@ -615,8 +615,9 @@ func credentialCreateDep(args []string, std IO) int {
 	fs := flag.NewFlagSet("credential create aws-ssm", flag.ContinueOnError)
 	fs.SetOutput(std.Err)
 
-	var target, region, profile, document string
+	var kind, target, region, profile, document string
 	var acceptFailedCheck bool
+	fs.StringVar(&kind, "kind", "", "credential kind (aws-ssm)")
 	fs.StringVar(&target, "target", "", "EC2 instance ID of the bastion")
 	fs.StringVar(&region, "region", "", "AWS region")
 	fs.StringVar(&profile, "profile", "", "named AWS profile")
