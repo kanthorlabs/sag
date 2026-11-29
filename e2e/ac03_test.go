@@ -35,7 +35,7 @@ func init() {
 			Containers: []string{harness.ContainerSAG, harness.ContainerV2},
 			Agents:     []string{jwtTestSub},
 		}},
-		Run: runAC03,
+		Run: runJWTRejects,
 	})
 }
 
@@ -146,7 +146,7 @@ func expectJWTRejected(ctx context.Context, t *testing.T, env harness.Env, conta
 	}
 }
 
-func runAC03(t *testing.T, env harness.Env) {
+func runJWTRejects(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 

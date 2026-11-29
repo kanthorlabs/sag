@@ -31,11 +31,11 @@ func init() {
 			PGMajor:    pg13Major,
 			Agents:     []string{pg13Sub},
 		}},
-		Run: runAC09,
+		Run: runRefusesPG13,
 	})
 }
 
-func runAC09(t *testing.T, env harness.Env) {
+func runRefusesPG13(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

@@ -18,11 +18,11 @@ func init() {
 	harness.Register(harness.AC{
 		ID:    "AC02",
 		Phase: harness.PhaseParallel,
-		Run:   runAC02,
+		Run:   runStartRefusesBadSecrets,
 	})
 }
 
-func runAC02(t *testing.T, env harness.Env) {
+func runStartRefusesBadSecrets(t *testing.T, env harness.Env) {
 	shortKey := make([]byte, 16)
 	if _, err := rand.Read(shortKey); err != nil {
 		t.Fatal(err)

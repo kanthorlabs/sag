@@ -46,7 +46,7 @@ func init() {
 			"CREATE FUNCTION public.f_insert() RETURNS SETOF public.ac18_t LANGUAGE plpgsql VOLATILE AS " +
 			"$$BEGIN INSERT INTO public.ac18_t VALUES (18001, 'ac18_write'); RETURN QUERY SELECT * FROM public.ac18_t; END$$; " +
 			"CREATE VIEW public.v AS SELECT * FROM public.f_insert()",
-		Run: runAC18,
+		Run: runViewWriteBlocked,
 	})
 }
 
@@ -108,7 +108,7 @@ func queryViewResult(ctx context.Context, t *testing.T, session *mcp.ClientSessi
 	return out, tc.Text
 }
 
-func runAC18(t *testing.T, env harness.Env) {
+func runViewWriteBlocked(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

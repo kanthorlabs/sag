@@ -29,11 +29,11 @@ func init() {
 			Agents:     []string{singleStmtSub},
 		}},
 		Fixture: "CREATE TABLE ac06_t (id int PRIMARY KEY); INSERT INTO ac06_t SELECT generate_series(1, 5)",
-		Run:     runAC06,
+		Run:     runSingleStatement,
 	})
 }
 
-func runAC06(t *testing.T, env harness.Env) {
+func runSingleStatement(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

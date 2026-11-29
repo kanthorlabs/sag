@@ -41,7 +41,7 @@ func init() {
 			Role:       rotatedRole,
 			Agents:     []string{scrubSub},
 		}},
-		Run: runAC24,
+		Run: runConnectErrorScrub,
 	})
 }
 
@@ -129,7 +129,7 @@ func assertScrubAuditRecord(ctx context.Context, t *testing.T, env harness.Env, 
 	}
 }
 
-func runAC24(t *testing.T, env harness.Env) {
+func runConnectErrorScrub(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

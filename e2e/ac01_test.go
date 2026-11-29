@@ -24,13 +24,13 @@ func init() {
 	harness.Register(harness.AC{
 		ID:    "AC01",
 		Phase: harness.PhaseParallel,
-		Run:   runAC01,
+		Run:   runConfigCheckRejects,
 	})
 }
 
 var requiredSecretNames = []string{"sag-tls-cert", "sag-tls-key", "sag-orders", "sag-partner-ledger", secret.MasterKeyName}
 
-func runAC01(t *testing.T, env harness.Env) {
+func runConfigCheckRejects(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 

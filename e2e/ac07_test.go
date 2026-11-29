@@ -26,11 +26,11 @@ func init() {
 	harness.Register(harness.AC{
 		ID:    "AC07",
 		Phase: harness.PhaseParallel,
-		Run:   runAC07,
+		Run:   runNoPassThrough,
 	})
 }
 
-func runAC07(t *testing.T, env harness.Env) {
+func runNoPassThrough(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 

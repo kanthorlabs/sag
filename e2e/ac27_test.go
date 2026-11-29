@@ -31,11 +31,11 @@ func init() {
 			Containers: []string{harness.ContainerROAudit},
 			Agents:     []string{auditFailSub},
 		}},
-		Run: runAC27,
+		Run: runAuditFailure,
 	})
 }
 
-func runAC27(t *testing.T, env harness.Env) {
+func runAuditFailure(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 

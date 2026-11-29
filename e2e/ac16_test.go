@@ -50,7 +50,7 @@ func init() {
 			Database:   lexerDatabase,
 			Agents:     []string{lexerSub},
 		}},
-		Run: runAC16,
+		Run: runLexerSettings,
 	})
 }
 
@@ -178,7 +178,7 @@ func servedWithLexer(ctx context.Context, t *testing.T, session *mcp.ClientSessi
 	}
 }
 
-func runAC16(t *testing.T, env harness.Env) {
+func runLexerSettings(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

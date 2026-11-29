@@ -32,11 +32,11 @@ func init() {
 			Agents:     []string{c2Sub},
 		}},
 		Fixture: "CREATE TABLE ac05_t (id int PRIMARY KEY, v text); INSERT INTO ac05_t SELECT g, 'v' || g FROM generate_series(1, 5) g",
-		Run:     runAC05,
+		Run:     runC2BlocksWrites,
 	})
 }
 
-func runAC05(t *testing.T, env harness.Env) {
+func runC2BlocksWrites(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

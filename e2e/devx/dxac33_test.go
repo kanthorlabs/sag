@@ -22,7 +22,7 @@ func worktreeRoot() (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-func testDXAC33_ProductBinary(t *testing.T, ctx context.Context, groupDir, binDir string) {
+func testProductBinary(t *testing.T, ctx context.Context, groupDir, binDir string) {
 	t.Run("DXAC33_ProductBinary", func(t *testing.T) {
 		root, err := worktreeRoot()
 		if err != nil {

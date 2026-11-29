@@ -42,7 +42,7 @@ func init() {
 			Agents:     []string{rollbackSub},
 		}},
 		Fixture: "CREATE TABLE ac08_t (id int); INSERT INTO ac08_t SELECT generate_series(1, 5)",
-		Run:     runAC08,
+		Run:     runRollbackOnly,
 	})
 }
 
@@ -51,7 +51,7 @@ type rollbackError struct {
 	Message string `json:"message"`
 }
 
-func runAC08(t *testing.T, env harness.Env) {
+func runRollbackOnly(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

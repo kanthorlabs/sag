@@ -49,7 +49,7 @@ func init() {
 			},
 		},
 		Fixture: "CREATE TABLE IF NOT EXISTS ac23_t (id int); INSERT INTO ac23_t SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM ac23_t)",
-		Run:     runAC23,
+		Run:     runRateLimit,
 	})
 }
 
@@ -102,7 +102,7 @@ func createRateSessions(ctx context.Context, t *testing.T, env harness.Env, n in
 	return sessions
 }
 
-func runAC23(t *testing.T, env harness.Env) {
+func runRateLimit(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	sessions := createRateSessions(ctx, t, env, 6)

@@ -33,11 +33,11 @@ func init() {
 			Agents:     []string{operatorSub},
 		}},
 		Fixture: "CREATE EXTENSION IF NOT EXISTS citext",
-		Run:     runAC12,
+		Run:     runOperatorCollision,
 	})
 }
 
-func runAC12(t *testing.T, env harness.Env) {
+func runOperatorCollision(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 

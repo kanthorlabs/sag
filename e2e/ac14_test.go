@@ -36,11 +36,11 @@ func init() {
 			Agents:     []string{allowlistSub},
 		}},
 		Fixture: "CREATE TABLE ac14_t (id int)",
-		Run:     runAC14,
+		Run:     runFieldAllowlist,
 	})
 }
 
-func runAC14(t *testing.T, env harness.Env) {
+func runFieldAllowlist(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

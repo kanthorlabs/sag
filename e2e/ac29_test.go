@@ -35,7 +35,7 @@ func init() {
 			{Name: authzOwnA, Agents: []string{authzSubA}},
 			{Name: authzOnlyB, Agents: []string{authzSubB}},
 		},
-		Run: runAC29,
+		Run: runAuthorization,
 	})
 }
 
@@ -92,7 +92,7 @@ func callAuthzTool(ctx context.Context, t *testing.T, session *mcp.ClientSession
 	return out
 }
 
-func runAC29(t *testing.T, env harness.Env) {
+func runAuthorization(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

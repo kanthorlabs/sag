@@ -35,11 +35,11 @@ func init() {
 		Phase:     harness.PhaseParallel,
 		Agents:    originTestAgents,
 		Resources: originTestResources,
-		Run:       runAC28,
+		Run:       runEndpointAuthOrigin,
 	})
 }
 
-func runAC28(t *testing.T, env harness.Env) {
+func runEndpointAuthOrigin(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 

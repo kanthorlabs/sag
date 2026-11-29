@@ -33,7 +33,7 @@ func init() {
 			Agents:     []string{maxRowsSub},
 		}},
 		Fixture: "CREATE TABLE IF NOT EXISTS t10k AS SELECT g AS id FROM generate_series(1, 10000) AS g",
-		Run:     runAC20,
+		Run:     runMaxRows,
 	})
 }
 
@@ -88,7 +88,7 @@ func assertRowCount(t *testing.T, out maxRowsOutput, isError bool, want int) {
 	}
 }
 
-func runAC20(t *testing.T, env harness.Env) {
+func runMaxRows(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	session, err := env.Client(ctx, harness.ContainerSAG, maxRowsSub)

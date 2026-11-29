@@ -96,7 +96,7 @@ func init() {
 			"CREATE FUNCTION ac15_rowfn(ac15_row) RETURNS int LANGUAGE plpgsql VOLATILE AS $$BEGIN PERFORM pg_advisory_lock(15026); RETURN 1; END$$; " +
 			"CREATE FUNCTION ac15_eq(int, int) RETURNS boolean LANGUAGE sql IMMUTABLE AS 'SELECT $1 = $2'; " +
 			"CREATE OPERATOR === (LEFTARG = int, RIGHTARG = int, FUNCTION = ac15_eq)",
-		Run: runAC15,
+		Run: runC1OnlyEffects,
 	})
 }
 
@@ -177,7 +177,7 @@ func assertNoPreparedXact(ctx context.Context, t *testing.T, db *pgx.Conn, logs 
 	}
 }
 
-func runAC15(t *testing.T, env harness.Env) {
+func runC1OnlyEffects(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 

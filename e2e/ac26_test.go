@@ -41,7 +41,7 @@ func init() {
 			Name:   auditResource,
 			Agents: []string{auditSub},
 		}},
-		Run: runAC26,
+		Run: runAuditRecord,
 	})
 }
 
@@ -52,7 +52,7 @@ func (r auditRecord) str(key string) string {
 	return s
 }
 
-func runAC26(t *testing.T, env harness.Env) {
+func runAuditRecord(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

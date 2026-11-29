@@ -35,7 +35,7 @@ func init() {
 			Agents:     []string{resultBytesSub},
 		}},
 		Fixture: "CREATE TABLE ac21_t (id int PRIMARY KEY, v text); INSERT INTO ac21_t SELECT g, repeat('x', 1000) FROM generate_series(1, 100) g",
-		Run:     runAC21,
+		Run:     runMaxResultBytes,
 	})
 }
 
@@ -99,7 +99,7 @@ func dataByteCount(t *testing.T, text string) int {
 	return len(data)
 }
 
-func runAC21(t *testing.T, env harness.Env) {
+func runMaxResultBytes(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

@@ -15,11 +15,11 @@ func init() {
 	harness.Register(harness.AC{
 		ID:    "AC34",
 		Phase: harness.PhaseParallel,
-		Run:   runAC34,
+		Run:   runJWTGenerateNoTTY,
 	})
 }
 
-func runAC34(t *testing.T, env harness.Env) {
+func runJWTGenerateNoTTY(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 

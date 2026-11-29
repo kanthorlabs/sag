@@ -36,7 +36,7 @@ func init() {
 			Fragment:   "redact:\n  columns: [\"SSN\"]\n",
 		}},
 		Fixture: "CREATE TABLE ac25_t (id int PRIMARY KEY, api_token text, note text, ssn text); INSERT INTO ac25_t VALUES (1, 'tok-ac25-1', 'note-1', '111-11-1111'), (2, NULL, 'note-2', '222-22-2222')",
-		Run:     runAC25,
+		Run:     runColumnRedaction,
 	})
 }
 
@@ -82,7 +82,7 @@ func queryRedacted(ctx context.Context, t *testing.T, session *mcp.ClientSession
 	}
 }
 
-func runAC25(t *testing.T, env harness.Env) {
+func runColumnRedaction(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

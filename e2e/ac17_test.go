@@ -50,7 +50,7 @@ func init() {
 			Database:   renderDatabase,
 			Agents:     []string{renderSub},
 		}},
-		Run: runAC17,
+		Run: runRenderedTextOnly,
 	})
 }
 
@@ -103,7 +103,7 @@ func parsePGLogStatements(logs string) []string {
 	return out
 }
 
-func runAC17(t *testing.T, env harness.Env) {
+func runRenderedTextOnly(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

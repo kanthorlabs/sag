@@ -43,11 +43,11 @@ func init() {
 			Agents:   []string{claudeSub},
 		}},
 		Fixture: fmt.Sprintf("CREATE TABLE ac31_marker (id int PRIMARY KEY, marker text); INSERT INTO ac31_marker VALUES (1, '%s')", claudeTestMarker),
-		Run:     runAC31,
+		Run:     runClaudeCode,
 	})
 }
 
-func runAC31(t *testing.T, env harness.Env) {
+func runClaudeCode(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 

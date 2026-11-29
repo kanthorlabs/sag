@@ -23,7 +23,7 @@ func init() {
 			Containers: []string{harness.ContainerSAG},
 			Agents:     []string{jwtGenerateSub},
 		}},
-		Run: runAC04,
+		Run: runJWTGenerateRefuses,
 	})
 }
 
@@ -31,7 +31,7 @@ func outputContainsJWT(output string) bool {
 	return strings.Contains(output, "eyJ")
 }
 
-func runAC04(t *testing.T, env harness.Env) {
+func runJWTGenerateRefuses(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 

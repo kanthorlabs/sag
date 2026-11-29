@@ -35,7 +35,7 @@ func init() {
 			Agents:     []string{lockSub},
 		}},
 		Fixture: "CREATE TABLE t_lock22 (id int); INSERT INTO t_lock22 VALUES (1)",
-		Run:     runAC22,
+		Run:     runLockTimeout,
 	})
 }
 
@@ -74,7 +74,7 @@ func waitForLockHeld(ctx context.Context, t *testing.T, pg *testenv.Postgres) {
 	}
 }
 
-func runAC22(t *testing.T, env harness.Env) {
+func runLockTimeout(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

@@ -79,7 +79,7 @@ func init() {
 		Fixture: "CREATE TABLE " + controlTableName + " (id int PRIMARY KEY, v text); " +
 			"INSERT INTO " + controlTableName + " VALUES (1, 'ac19_a'), (2, 'ac19_b'), (3, 'ac19_c')",
 		Snapshot: fullStateQuery,
-		Run:      runAC19,
+		Run:      runIntegrity,
 	})
 }
 
@@ -187,7 +187,7 @@ func parsePGStatements(logs string) []string {
 	return statements
 }
 
-func runAC19(t *testing.T, env harness.Env) {
+func runIntegrity(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

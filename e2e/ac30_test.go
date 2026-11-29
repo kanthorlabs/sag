@@ -36,7 +36,7 @@ func init() {
 			Agents:   []string{toolShapeSub},
 		}},
 		Fixture: "CREATE TABLE ac30_t (id int PRIMARY KEY, label text NOT NULL); INSERT INTO ac30_t VALUES (1, 'a'), (2, 'b')",
-		Run:     runAC30,
+		Run:     runToolShapes,
 	})
 }
 
@@ -99,7 +99,7 @@ func callStructuredTool(ctx context.Context, t *testing.T, session *mcp.ClientSe
 	}
 }
 
-func runAC30(t *testing.T, env harness.Env) {
+func runToolShapes(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

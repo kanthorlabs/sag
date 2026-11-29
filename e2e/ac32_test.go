@@ -18,7 +18,7 @@ func init() {
 	harness.Register(harness.AC{
 		ID:    "AC32",
 		Phase: harness.PhaseParallel,
-		Run:   runAC32,
+		Run:   runContainerInspect,
 	})
 }
 
@@ -40,7 +40,7 @@ type containerInspect struct {
 	}
 }
 
-func runAC32(t *testing.T, env harness.Env) {
+func runContainerInspect(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 

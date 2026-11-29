@@ -38,11 +38,11 @@ func init() {
 			Agents:     []string{extSub},
 		}},
 		Fixture: "CREATE EXTENSION IF NOT EXISTS dblink",
-		Run:     runAC11,
+		Run:     runExtensionApproval,
 	})
 }
 
-func runAC11(t *testing.T, env harness.Env) {
+func runExtensionApproval(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	sag := env.ContainerName(harness.ContainerSAG)

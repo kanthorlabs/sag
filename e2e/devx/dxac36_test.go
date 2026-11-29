@@ -16,7 +16,7 @@ import (
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
 )
 
-func testDXAC36_HostGuards(t *testing.T, ctx context.Context, groupDir, binDir string) {
+func testHostGuards(t *testing.T, ctx context.Context, groupDir, binDir string) {
 	t.Run("DXAC36_HostGuards", func(t *testing.T) {
 		sagDevxtest, err := dxh.TestBinary()
 		if err != nil {

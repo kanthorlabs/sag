@@ -70,7 +70,7 @@ func init() {
 			Database:   staticDatabase,
 			Agents:     []string{staticSub},
 		}},
-		Run: runAC13,
+		Run: runStaticRejects,
 	})
 }
 
@@ -121,7 +121,7 @@ func staticRejectMessage(c staticRejectCase) string {
 	return rejectionMessage(c.reason)
 }
 
-func runAC13(t *testing.T, env harness.Env) {
+func runStaticRejects(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	cases := staticRejectCases()

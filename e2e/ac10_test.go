@@ -48,7 +48,7 @@ func init() {
 				Agents:     []string{tlsSub},
 			},
 		},
-		Run: runAC10,
+		Run: runTLSVerifyFull,
 	})
 }
 
@@ -58,7 +58,7 @@ type preflightLogLine struct {
 	Cause    string `json:"cause"`
 }
 
-func runAC10(t *testing.T, env harness.Env) {
+func runTLSVerifyFull(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

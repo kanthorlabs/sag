@@ -27,7 +27,7 @@ func init() {
 	harness.Register(harness.AC{
 		ID:    "AC33",
 		Phase: harness.PhaseParallel,
-		Run:   runAC33,
+		Run:   runSecretMounts,
 	})
 }
 
@@ -35,7 +35,7 @@ var forbiddenBinaryNames = []string{"busybox", "sh", "bash", "dash", "ash", "toy
 
 var requiredMountSecrets = []string{secret.MasterKeyName, "sag-tls-cert", "sag-tls-key"}
 
-func runAC33(t *testing.T, env harness.Env) {
+func runSecretMounts(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 

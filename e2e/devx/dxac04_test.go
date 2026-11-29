@@ -14,7 +14,7 @@ import (
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
 )
 
-func testDXAC04BootstrapNoTerminal(t *testing.T, ctx context.Context, groupDir, binDir string) {
+func testBootstrapNoTerminal(t *testing.T, ctx context.Context, groupDir, binDir string) {
 	t.Helper()
 	home := os.Getenv("HOME")
 	cfg := cfgDir(home)
