@@ -62,9 +62,12 @@ type readItem struct {
 	err  error
 }
 
+const maxRetxAttempts = 3000
+
 type outBufEntry struct {
 	encoded  []byte
 	lastSent time.Time
+	attempts int
 }
 
 type channelConn struct {
@@ -93,6 +96,7 @@ type channelConn struct {
 
 	pingInterval time.Duration
 	retxInterval time.Duration
+	pingNotify   chan<- struct{}
 
 	stopCh chan struct{}
 	wg     sync.WaitGroup
@@ -128,6 +132,7 @@ func openChannel(ctx context.Context, streamURL, tokenValue, connHost, connPort 
 		connPort:     connPort,
 		pingInterval: pingInterval,
 		retxInterval: retxInterval,
+		pingNotify:   opts.pingNotify,
 		stopCh:       make(chan struct{}),
 	}
 	c.pauseCond = sync.NewCond(&c.writeMu)
@@ -179,6 +184,9 @@ func (c *channelConn) handshake(ctx context.Context, tokenValue string) error {
 		if msg.MessageType == msgTypeOutputStreamData {
 			switch msg.PayloadType {
 			case payloadTypeHandshakeRequest:
+				if err := c.sendAckMsg(ctx, msg); err != nil {
+					return fmt.Errorf("ssm: ack handshake_request: %w", err)
+				}
 				if err := c.sendHandshakeResp(ctx, msg); err != nil {
 					return err
 				}
@@ -325,6 +333,9 @@ func (c *channelConn) handleFlag(msg agentMsg) {
 }
 
 func (c *channelConn) bufferIncoming(msg agentMsg) {
+	if msg.SequenceNumber < c.inExpected {
+		return
+	}
 	c.inBuf[msg.SequenceNumber] = msg.Payload
 
 	for {
@@ -366,7 +377,12 @@ func (c *channelConn) pingLoop() {
 	for {
 		select {
 		case <-ticker.C:
-			_ = c.ws.Ping(c.wsCtx)
+			if err := c.ws.Ping(c.wsCtx); err == nil && c.pingNotify != nil {
+				select {
+				case c.pingNotify <- struct{}{}:
+				default:
+				}
+			}
 		case <-c.stopCh:
 			return
 		}
@@ -390,13 +406,29 @@ func (c *channelConn) retxLoop() {
 func (c *channelConn) retransmitPending() {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
-	now := time.Now()
-	for seq, entry := range c.outBuf {
-		if now.Sub(entry.lastSent) >= c.retxInterval {
-			_ = c.ws.Write(c.wsCtx, websocket.MessageBinary, entry.encoded)
-			c.outBuf[seq] = outBufEntry{encoded: entry.encoded, lastSent: now}
+	if len(c.outBuf) == 0 {
+		return
+	}
+	var oldest int64 = -1
+	for seq := range c.outBuf {
+		if oldest < 0 || seq < oldest {
+			oldest = seq
 		}
 	}
+	entry := c.outBuf[oldest]
+	now := time.Now()
+	if now.Sub(entry.lastSent) < c.retxInterval {
+		return
+	}
+	entry.attempts++
+	if entry.attempts >= maxRetxAttempts {
+		delete(c.outBuf, oldest)
+		c.enqueueRead(readItem{err: fmt.Errorf("ssm: stream message %d unacknowledged after max retransmits", oldest)})
+		return
+	}
+	_ = c.ws.Write(c.wsCtx, websocket.MessageBinary, entry.encoded)
+	entry.lastSent = now
+	c.outBuf[oldest] = entry
 }
 
 func (c *channelConn) Read(b []byte) (int, error) {
@@ -438,6 +470,10 @@ func (c *channelConn) Read(b []byte) (int, error) {
 }
 
 func (c *channelConn) Write(b []byte) (int, error) {
+	if len(b) == 0 {
+		return 0, nil
+	}
+
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 
@@ -501,7 +537,7 @@ func (c *channelConn) Close() error {
 		flagPayload := make([]byte, 4)
 		binary.BigEndian.PutUint32(flagPayload, flagTerminateSession)
 		flagMsg := agentMsg{
-			MessageType: msgTypeOutputStreamData,
+			MessageType: msgTypeInputStreamData,
 			PayloadType: payloadTypeFlag,
 			Payload:     flagPayload,
 		}
@@ -590,4 +626,5 @@ func (ssmAddr) String() string  { return "ssm-channel" }
 type channelOpts struct {
 	pingInterval time.Duration
 	retxInterval time.Duration
+	pingNotify   chan<- struct{}
 }
