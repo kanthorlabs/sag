@@ -138,6 +138,15 @@ func RunArgs(cfg *config.Config, opts RunOpts) []string {
 	if ep := testhook.AWSEndpoint(); ep != "" {
 		args = append(args, "-e", "AWS_ENDPOINT_URL_SECRETS_MANAGER="+ep)
 	}
+	if ep := testhook.SSOEndpoint(); ep != "" {
+		args = append(args, "-e", "AWS_ENDPOINT_URL_SSO="+ep)
+	}
+	if ep := testhook.SSOOIDCEndpoint(); ep != "" {
+		args = append(args, "-e", "AWS_ENDPOINT_URL_SSO_OIDC="+ep)
+	}
+	if ep := testhook.SSMEndpoint(); ep != "" {
+		args = append(args, "-e", "AWS_ENDPOINT_URL_SSM="+ep)
+	}
 	args = append(args, opts.Image)
 	return append(args, "serve")
 }
@@ -177,6 +186,15 @@ func Quadlet(cfg *config.Config, opts RunOpts) string {
 	}
 	if ep := testhook.AWSEndpoint(); ep != "" {
 		fmt.Fprintln(&b, "Environment=AWS_ENDPOINT_URL_SECRETS_MANAGER="+ep)
+	}
+	if ep := testhook.SSOEndpoint(); ep != "" {
+		fmt.Fprintln(&b, "Environment=AWS_ENDPOINT_URL_SSO="+ep)
+	}
+	if ep := testhook.SSOOIDCEndpoint(); ep != "" {
+		fmt.Fprintln(&b, "Environment=AWS_ENDPOINT_URL_SSO_OIDC="+ep)
+	}
+	if ep := testhook.SSMEndpoint(); ep != "" {
+		fmt.Fprintln(&b, "Environment=AWS_ENDPOINT_URL_SSM="+ep)
 	}
 	fmt.Fprintln(&b)
 	fmt.Fprintln(&b, "[Service]")

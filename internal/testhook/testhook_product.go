@@ -49,3 +49,15 @@ func RequireHTTPS() bool {
 func AWSEndpoint() string {
 	return ""
 }
+
+func SSOEndpoint() string {
+	return ""
+}
+
+func SSOOIDCEndpoint() string {
+	return ""
+}
+
+func SSMEndpoint() string {
+	return ""
+}
