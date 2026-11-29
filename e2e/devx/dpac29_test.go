@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -413,19 +414,11 @@ func dp29CreatePodmanSecret(ctx context.Context, r dxh.Runner, name string, data
 
 func dp29ExtractPort(t *testing.T, dsn string) string {
 	t.Helper()
-	u := dsn
-	if idx := strings.Index(u, "@"); idx >= 0 {
-		u = u[idx+1:]
+	u, err := url.Parse(dsn)
+	if err != nil || u.Port() == "" {
+		t.Fatalf("DPAC29: cannot extract port from the test DSN")
 	}
-	u = strings.TrimPrefix(u, "host.containers.internal:")
-	if idx := strings.Index(u, "/"); idx >= 0 {
-		u = u[:idx]
-	}
-	if idx := strings.LastIndex(u, ":"); idx >= 0 {
-		return u[idx+1:]
-	}
-	t.Fatalf("DPAC29: cannot extract port from DSN: %s", dsn)
-	return ""
+	return u.Port()
 }
 
 func dp29PatchYAML(sagYAML string) error {
