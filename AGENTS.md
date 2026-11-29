@@ -48,9 +48,9 @@ Do not run these targets — they require Podman and build container images:
 
 - Name each file, package, type, interface, and function after the one responsibility it has.
 - A reader must know what the thing does from its name alone.
-- If no short name fits, or the name needs "And", "Or", two joined verbs, or a vague word (Manager, Util, Helper, Handler, Data, Info, Misc), split the component before naming it.
+- If no short name fits, split the component. Split also when the name uses "And", "Or", two joined verbs, or a vague word: Manager, Util, Helper, Handler, Data, Info, Misc.
 - Do not name a thing after a ticket, a layer, a phase, an acceptance criterion, or a test number. Bad: `dp29StartProxy`, `l4Helper`. Good: `startFakeSSMAgentProxy`.
-- Exception: a test entry point that `e2e/cmd/acreport` matches by ID keeps the ID as a prefix. Register the entry point in the `ACTable` in `e2e/devx/acs.go`. Example: `DXAC29_CertRenewal` is registered in that table under `DX-AC29`. Helpers that such a test calls follow the main rule.
+- Exception: a test entry point that `e2e/cmd/acreport` matches by ID keeps the ID as a prefix. For the main e2e suite, register the subtest name in the `ACTable` in `e2e/acs.go`. For the devx suite, register the Go function in the `ACTable` in `e2e/devx/acs.go`. Example: `DXAC29_CertRenewal` is registered in `e2e/devx/acs.go` under `DX-AC29`. Helpers that such a test calls follow the main rule.
 
 ## Testing
 
@@ -60,7 +60,7 @@ Do not run these targets — they require Podman and build container images:
 
 ## Commits and PRs
 
-The history uses conventional commits: a lowercase type, an optional scope in parentheses, a colon, a space, and a lowercase description. Examples: `docs: README`, `feat(D8.4): AWS Secrets Manager backend`, `fix(D8.5): layer 8 review fixes`.
+The history uses conventional commits: a lowercase type, an optional scope in parentheses, a colon, a space, and a lowercase description. Examples: `docs: README`, `feat(awssm): AWS Secrets Manager backend`, `fix(ssm): dial deadline on data channel`.
 
 - Do not add attribution lines to commits or PR bodies.
 - Never push to `main`. Never force-push a shared branch.
