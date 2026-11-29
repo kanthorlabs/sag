@@ -53,6 +53,7 @@ func TestTeardownOrder(t *testing.T) {
 
 	shared := [][]string{
 		{"podman", "secret", "ls", "--format", "{{.Name}}"},
+		{"podman", "secret", "ls", "--format", "{{.Name}}"},
 		{"podman", "ps", "-a", "--filter", "label=sag.devx-e2e=1", "--format", "{{.Names}}"},
 		{"podman", "volume", "ls", "--filter", "label=sag.devx-e2e=1", "--format", "{{.Name}}"},
 		{"podman", "secret", "ls", "--format", "{{.Name}}"},
@@ -118,6 +119,7 @@ func TestTeardownNeverCallsCredentialDelete(t *testing.T) {
 	r.set("podman secret ls --format {{.Name}}", []byte("sag-res-canary.conn\n"), nil)
 	r.set(`podman secret inspect sag-res-canary.conn --format {{index .Spec.Labels "sag.resource"}}`, []byte("true"), nil)
 	r.set("podman secret rm sag-res-canary.conn", nil, nil)
+	r.set(`podman secret inspect sag-res-canary.conn --format {{index .Spec.Labels "sag.group"}}`, nil, nil)
 	r.set(`podman secret inspect sag-res-canary.conn --format {{index .Spec.Labels "sag.devx-e2e"}}`, nil, nil)
 
 	if err := dxh.Teardown(context.Background(), r, cfg); err != nil {
@@ -316,6 +318,7 @@ func TestTeardownSecretInspectBeforeRm(t *testing.T) {
 	r.set("podman secret ls --format {{.Name}}", []byte("sag-res-canary.conn\n"), nil)
 	r.set(`podman secret inspect sag-res-canary.conn --format {{index .Spec.Labels "sag.resource"}}`, []byte("true"), nil)
 	r.set("podman secret rm sag-res-canary.conn", nil, nil)
+	r.set(`podman secret inspect sag-res-canary.conn --format {{index .Spec.Labels "sag.group"}}`, nil, nil)
 	r.set(`podman secret inspect sag-res-canary.conn --format {{index .Spec.Labels "sag.devx-e2e"}}`, nil, nil)
 
 	if err := dxh.Teardown(context.Background(), r, cfg); err != nil {
@@ -339,6 +342,7 @@ func TestTeardownDevxE2ELabeledSecret(t *testing.T) {
 	r, cfg := newCleanTeardownFake("/home/u", "1000", "/home/u/.config/sag")
 	r.set("podman secret ls --format {{.Name}}", []byte("test-secret\n"), nil)
 	r.set(`podman secret inspect test-secret --format {{index .Spec.Labels "sag.resource"}}`, nil, nil)
+	r.set(`podman secret inspect test-secret --format {{index .Spec.Labels "sag.group"}}`, nil, nil)
 	r.set(`podman secret inspect test-secret --format {{index .Spec.Labels "sag.devx-e2e"}}`, []byte("1"), nil)
 	r.set("podman secret rm test-secret", nil, nil)
 
@@ -361,6 +365,7 @@ func TestTeardownSkipsUnlabeledSecret(t *testing.T) {
 	r, cfg := newCleanTeardownFake("/home/u", "1000", "/home/u/.config/sag")
 	r.set("podman secret ls --format {{.Name}}", []byte("unrelated-secret\n"), nil)
 	r.set(`podman secret inspect unrelated-secret --format {{index .Spec.Labels "sag.resource"}}`, nil, nil)
+	r.set(`podman secret inspect unrelated-secret --format {{index .Spec.Labels "sag.group"}}`, nil, nil)
 	r.set(`podman secret inspect unrelated-secret --format {{index .Spec.Labels "sag.devx-e2e"}}`, nil, nil)
 
 	if err := dxh.Teardown(context.Background(), r, cfg); err != nil {

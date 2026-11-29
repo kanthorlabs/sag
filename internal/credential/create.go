@@ -26,6 +26,13 @@ type CreateOptions struct {
 	AcceptFailedCheck bool
 	Backend           string
 
+	Group         string
+	GroupItem     string
+	GroupBackend  string
+	GroupWritable bool
+	ExistingKey   string
+	GroupStorage  secret.GroupStorage
+
 	CfgDir string
 
 	Storage      secret.SecureStorage
@@ -53,7 +60,12 @@ func Create(ctx context.Context, opts CreateOptions) error {
 			return err
 		}
 	}
-	if opts.StorageErr == nil {
+
+	if opts.Group != "" && opts.ExistingKey != "" {
+		return applyExistingKeyCreate(ctx, opts)
+	}
+
+	if opts.StorageErr == nil && opts.Group == "" {
 		if err := checkSecretAbsent(ctx, opts.Storage, secretConnName(opts.Backend, opts.Name)); err != nil {
 			return err
 		}
@@ -114,6 +126,10 @@ func Create(ctx context.Context, opts CreateOptions) error {
 }
 
 func applyCreate(ctx context.Context, opts CreateOptions, cred secret.Credential) error {
+	if opts.Group != "" && opts.GroupWritable {
+		return applyGroupedCreate(ctx, opts, cred)
+	}
+
 	connName := secretConnName(opts.Backend, opts.Name)
 	caName := secretCAName(opts.Backend, opts.Name)
 
@@ -161,6 +177,86 @@ func applyCreate(ctx context.Context, opts CreateOptions, cred secret.Credential
 
 	if err := opts.ServiceStart(ctx, opts.Out); err != nil {
 		return rollback(ctx, opts, snapshot, created, fmt.Errorf("service start: %w", err))
+	}
+
+	fmt.Fprintf(opts.Out, "resource %s created; SAG restarted; run sag resource test %s\n", opts.Name, opts.Name)
+	return nil
+}
+
+func groupedConnKey(name string) string {
+	return name + ".conn"
+}
+
+func groupedConnRef(backend, item, name string) string {
+	key := groupedConnKey(name)
+	if backend == "aws-sm" {
+		return "aws-sm:" + item + "#" + key
+	}
+	return "secret:" + item + "#" + key
+}
+
+func applyGroupedCreate(ctx context.Context, opts CreateOptions, cred secret.Credential) error {
+	key := groupedConnKey(opts.Name)
+
+	snapshot, err := snapshotYAML(opts.CfgDir)
+	if err != nil {
+		return err
+	}
+
+	editor := secret.NewGroupEditor(opts.GroupStorage, opts.Group)
+
+	if err := editor.AddKey(ctx, opts.GroupItem, key, cred); err != nil {
+		if errors.Is(err, secret.ErrExists) {
+			return fmt.Errorf("key %s exists in group %s; run sag credential delete %s", key, opts.Group, opts.Name)
+		}
+		return err
+	}
+
+	if testhook.FailCredCreate() {
+		_ = editor.RemoveKey(ctx, opts.GroupItem, key)
+		return rollback(ctx, opts, snapshot, nil, errors.New("test hook: fail at step 3"))
+	}
+
+	connRef := groupedConnRef(opts.GroupBackend, opts.GroupItem, opts.Name)
+	if err := addResourceToYAML(opts.CfgDir, opts.Name, opts.Kind, opts.Description, opts.TLS, opts.Via, opts.Agents, connRef, "", false); err != nil {
+		_ = editor.RemoveKey(ctx, opts.GroupItem, key)
+		return restoreYAML(opts.CfgDir, snapshot)
+	}
+
+	if err := opts.ServiceStart(ctx, opts.Out); err != nil {
+		_ = editor.RemoveKey(ctx, opts.GroupItem, key)
+		_ = restoreYAML(opts.CfgDir, snapshot)
+		if startErr := opts.ServiceStart(ctx, opts.Out); startErr != nil {
+			fmt.Fprintf(opts.Err, "warn rollback: service start: %v\n", startErr)
+		}
+		return fmt.Errorf("service start: %w", err)
+	}
+
+	fmt.Fprintf(opts.Out, "resource %s created; SAG restarted; run sag resource test %s\n", opts.Name, opts.Name)
+	return nil
+}
+
+func applyExistingKeyCreate(ctx context.Context, opts CreateOptions) error {
+	var connRef string
+	if opts.GroupBackend == "aws-sm" {
+		connRef = "aws-sm:" + opts.GroupItem + "#" + opts.ExistingKey
+	} else {
+		connRef = "secret:" + opts.GroupItem + "#" + opts.ExistingKey
+	}
+
+	snapshot, err := snapshotYAML(opts.CfgDir)
+	if err != nil {
+		return err
+	}
+
+	if err := addResourceToYAML(opts.CfgDir, opts.Name, opts.Kind, opts.Description, opts.TLS, opts.Via, opts.Agents, connRef, "", false); err != nil {
+		_ = restoreYAML(opts.CfgDir, snapshot)
+		return err
+	}
+
+	if err := opts.ServiceStart(ctx, opts.Out); err != nil {
+		_ = restoreYAML(opts.CfgDir, snapshot)
+		return fmt.Errorf("service start: %w", err)
 	}
 
 	fmt.Fprintf(opts.Out, "resource %s created; SAG restarted; run sag resource test %s\n", opts.Name, opts.Name)

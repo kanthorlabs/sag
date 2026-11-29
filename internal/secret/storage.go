@@ -16,6 +16,7 @@ var (
 	ErrExists      = errors.New("secret exists")
 	ErrNotFound    = errors.New("secret not found")
 	ErrUnavailable = errors.New("secret backend unavailable")
+	ErrConflict    = errors.New("secret group version conflict")
 )
 
 type SecureStorage interface {
@@ -24,4 +25,11 @@ type SecureStorage interface {
 	Delete(ctx context.Context, name string) error
 	Metadata(ctx context.Context, name string) (Metadata, error)
 	List(ctx context.Context, selector map[string]string) ([]Metadata, error)
+}
+
+type GroupStorage interface {
+	SecureStorage
+	ReadGroup(ctx context.Context, item string) (blob []byte, token string, err error)
+	WriteGroup(ctx context.Context, item, token string, blob []byte, labels map[string]string) error
+	InitGroup(ctx context.Context, item string, labels map[string]string) error
 }
