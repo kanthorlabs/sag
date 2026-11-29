@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/secret"
@@ -62,6 +63,7 @@ type ResourceConfig struct {
 	LockTimeout                     time.Duration
 	IdleInTransactionSessionTimeout time.Duration
 	Approvals                       ApprovalVerifier
+	Dial                            func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 type PreflightCheck struct {

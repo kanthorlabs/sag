@@ -21,6 +21,7 @@ type CreateOptions struct {
 	Description       string
 	TLS               core.TLSMode
 	TLSCAPem          []byte
+	Via               string
 	Stdin             bool
 	AcceptFailedCheck bool
 	Backend           string
@@ -46,6 +47,11 @@ func Create(ctx context.Context, opts CreateOptions) error {
 	}
 	if err := checkResourceAbsent(opts.CfgDir, opts.Name); err != nil {
 		return err
+	}
+	if opts.Via != "" {
+		if err := checkDependencyPresent(opts.CfgDir, opts.Via); err != nil {
+			return err
+		}
 	}
 	if opts.StorageErr == nil {
 		if err := checkSecretAbsent(ctx, opts.Storage, secretConnName(opts.Backend, opts.Name)); err != nil {
@@ -149,7 +155,7 @@ func applyCreate(ctx context.Context, opts CreateOptions, cred secret.Credential
 
 	connRef := backendRefPrefix(opts.Backend) + connName
 	caRef := backendRefPrefix(opts.Backend) + caName
-	if err := addResourceToYAML(opts.CfgDir, opts.Name, opts.Kind, opts.Description, opts.TLS, opts.Agents, connRef, caRef, len(opts.TLSCAPem) > 0); err != nil {
+	if err := addResourceToYAML(opts.CfgDir, opts.Name, opts.Kind, opts.Description, opts.TLS, opts.Via, opts.Agents, connRef, caRef, len(opts.TLSCAPem) > 0); err != nil {
 		return rollback(ctx, opts, snapshot, created, err)
 	}
 

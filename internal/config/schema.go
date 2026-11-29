@@ -3,13 +3,23 @@ package config
 import "time"
 
 type rawConfig struct {
-	Version   *int                   `yaml:"version"`
-	Server    rawServer              `yaml:"server"`
-	Auth      rawAuth                `yaml:"auth"`
-	Preflight rawPreflight           `yaml:"preflight"`
-	Defaults  rawDefaults            `yaml:"defaults"`
-	Storage   rawStorage             `yaml:"storage"`
-	Resources map[string]rawResource `yaml:"resources"`
+	Version      *int                     `yaml:"version"`
+	Server       rawServer                `yaml:"server"`
+	Auth         rawAuth                  `yaml:"auth"`
+	Preflight    rawPreflight             `yaml:"preflight"`
+	Defaults     rawDefaults              `yaml:"defaults"`
+	Storage      rawStorage               `yaml:"storage"`
+	Dependencies map[string]rawDependency `yaml:"dependencies"`
+	Resources    map[string]rawResource   `yaml:"resources"`
+}
+
+type rawDependency struct {
+	Kind     string `yaml:"kind"`
+	Target   string `yaml:"target"`
+	Region   string `yaml:"region"`
+	Profile  string `yaml:"profile"`
+	Document string `yaml:"document"`
+	Via      string `yaml:"via"`
 }
 
 type rawStorage struct {
@@ -64,6 +74,7 @@ type rawResource struct {
 	Connection  string    `yaml:"connection"`
 	TLS         string    `yaml:"tls"`
 	TLSCA       string    `yaml:"tls_ca"`
+	Via         []string  `yaml:"via"`
 	Agents      []string  `yaml:"agents"`
 	Limits      rawLimits `yaml:"limits"`
 	Redact      rawRedact `yaml:"redact"`

@@ -125,6 +125,7 @@ func replaceSecret(t *testing.T, dir, name string, value []byte) {
 }
 
 func TestRunScrubsLogAndAudit(t *testing.T) {
+	registeredLeak.executed.Store(0)
 	master := bytes.Repeat([]byte{9}, 32)
 	f := newFixture(t, master)
 	addr := freeAddr(t)

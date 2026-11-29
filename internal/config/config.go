@@ -23,18 +23,32 @@ import (
 	"github.com/kanthorlabs/sag/internal/postexec"
 )
 
+var unknownFieldPattern = regexp.MustCompile(`field (\S+) not found in type`)
+
+const defaultSSMDocument = "AWS-StartPortForwardingSessionToRemoteHost"
+
 const DefaultPath = "/etc/sag/sag.yaml"
 
 type SecretRef string
 
 type Config struct {
-	Version   int
-	Server    Server
-	Auth      Auth
-	Preflight Preflight
-	Defaults  Defaults
-	Storage   Storage
-	Resources map[string]Resource
+	Version      int
+	Server       Server
+	Auth         Auth
+	Preflight    Preflight
+	Defaults     Defaults
+	Storage      Storage
+	Dependencies map[string]Dependency
+	Resources    map[string]Resource
+}
+
+type Dependency struct {
+	Name     string
+	Kind     string
+	Target   string
+	Region   string
+	Profile  string
+	Document string
 }
 
 type Server struct {
@@ -77,6 +91,7 @@ type Resource struct {
 	Connection    SecretRef
 	TLS           core.TLSMode
 	TLSCA         SecretRef
+	Via           []string
 	Agents        []string
 	Limits        Limits
 	RedactColumns []string
@@ -140,6 +155,50 @@ func Parse(data []byte) (*Config, error) {
 	return cfg, nil
 }
 
+func depUnknownFieldProblems(data []byte) []string {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil || doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return nil
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return nil
+	}
+	var depsNode *yaml.Node
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == "dependencies" {
+			depsNode = root.Content[i+1]
+			break
+		}
+	}
+	if depsNode == nil || depsNode.Kind != yaml.MappingNode {
+		return nil
+	}
+	var out []string
+	for i := 0; i+1 < len(depsNode.Content); i += 2 {
+		depName := depsNode.Content[i].Value
+		valNode := depsNode.Content[i+1]
+		b, err := yaml.Marshal(valNode)
+		if err != nil {
+			continue
+		}
+		var raw rawDependency
+		dec := yaml.NewDecoder(bytes.NewReader(b))
+		dec.KnownFields(true)
+		if decErr := dec.Decode(&raw); decErr != nil {
+			var te *yaml.TypeError
+			if errors.As(decErr, &te) {
+				for _, msg := range te.Errors {
+					if m := unknownFieldPattern.FindStringSubmatch(msg); m != nil {
+						out = append(out, "dependency "+depName+": unknown field "+m[1])
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
 func decode(data []byte) (rawConfig, error) {
 	var raw rawConfig
 	dec := yaml.NewDecoder(bytes.NewReader(data))
@@ -148,13 +207,35 @@ func decode(data []byte) (rawConfig, error) {
 		if errors.Is(err, io.EOF) {
 			return raw, errors.New("config: empty file")
 		}
-		return raw, decodeError(err)
+		return raw, buildDecodeError(data, err)
 	}
 	var extra yaml.Node
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		return raw, errors.New("config: the file must hold exactly one YAML document")
 	}
 	return raw, nil
+}
+
+func buildDecodeError(data []byte, err error) error {
+	var typeErr *yaml.TypeError
+	if !errors.As(err, &typeErr) {
+		return decodeError(err)
+	}
+	depProbs := depUnknownFieldProblems(data)
+	if len(depProbs) == 0 {
+		return decodeError(err)
+	}
+	var p problems
+	for _, msg := range typeErr.Errors {
+		if strings.Contains(msg, "not found in type") && strings.Contains(msg, "rawDependency") {
+			continue
+		}
+		p = append(p, yamlProblem(msg, yamlClass(msg)))
+	}
+	for _, dp := range depProbs {
+		p = append(p, dp)
+	}
+	return p.err()
 }
 
 func decodeError(err error) error {
@@ -191,12 +272,13 @@ func yamlProblem(msg, class string) string {
 
 func build(raw rawConfig, p *problems) *Config {
 	cfg := &Config{
-		Version:   valueOr(raw.Version, 0),
-		Server:    buildServer(raw.Server, p),
-		Auth:      buildAuth(raw.Auth, p),
-		Preflight: buildPreflight(raw.Preflight, p),
-		Storage:   buildStorage(raw.Storage, p),
-		Resources: map[string]Resource{},
+		Version:      valueOr(raw.Version, 0),
+		Server:       buildServer(raw.Server, p),
+		Auth:         buildAuth(raw.Auth, p),
+		Preflight:    buildPreflight(raw.Preflight, p),
+		Storage:      buildStorage(raw.Storage, p),
+		Dependencies: map[string]Dependency{},
+		Resources:    map[string]Resource{},
 	}
 	if cfg.Version != schemaVersion {
 		p.add("version", "is required and must be 1")
@@ -212,8 +294,12 @@ func build(raw rawConfig, p *problems) *Config {
 		cfg.Defaults.RedactColumns = raw.Defaults.Redact.Columns
 	}
 
+	for _, name := range slices.Sorted(maps.Keys(raw.Dependencies)) {
+		cfg.Dependencies[name] = buildDependency(name, raw.Dependencies[name], p)
+	}
+
 	for _, name := range slices.Sorted(maps.Keys(raw.Resources)) {
-		cfg.Resources[name] = buildResource(name, raw.Resources[name], raw.Defaults.Limits, cfg.Defaults.RedactColumns, p)
+		cfg.Resources[name] = buildResource(name, raw.Resources[name], raw.Defaults.Limits, cfg.Defaults.RedactColumns, cfg.Dependencies, p)
 	}
 
 	if cfg.Storage.AWS.Region != "" || cfg.Storage.AWS.Credentials != "" {
@@ -342,7 +428,43 @@ func buildPreflight(raw rawPreflight, p *problems) Preflight {
 	return Preflight{RecheckInterval: interval}
 }
 
-func buildResource(name string, raw rawResource, defaults rawLimits, redact []string, p *problems) Resource {
+func buildDependency(name string, raw rawDependency, p *problems) Dependency {
+	path := "dependency " + name
+	if !namePattern.MatchString(name) {
+		p.add(path, "name must match "+namePattern.String())
+	}
+	if raw.Via != "" {
+		p.add(path, "via on a dependency is not supported in this version")
+	}
+	if raw.Kind == "" {
+		p.add(path, "kind is required")
+	} else if _, ok := core.LookupDep(raw.Kind); !ok {
+		p.add(path, "unknown kind "+raw.Kind)
+	}
+	if raw.Target == "" {
+		p.add(path, "target is required")
+	}
+	if raw.Region == "" {
+		p.add(path, "region is required")
+	}
+	if raw.Profile == "" {
+		p.add(path, "profile is required")
+	}
+	doc := raw.Document
+	if doc == "" {
+		doc = defaultSSMDocument
+	}
+	return Dependency{
+		Name:     name,
+		Kind:     raw.Kind,
+		Target:   raw.Target,
+		Region:   raw.Region,
+		Profile:  raw.Profile,
+		Document: doc,
+	}
+}
+
+func buildResource(name string, raw rawResource, defaults rawLimits, redact []string, deps map[string]Dependency, p *problems) Resource {
 	path := "resources." + name
 	if !namePattern.MatchString(name) {
 		path = "resources.<invalid name>"
@@ -355,9 +477,18 @@ func buildResource(name string, raw rawResource, defaults rawLimits, redact []st
 		Connection:    secretOrAWSRef(p, path+".connection", raw.Connection, true),
 		TLS:           core.TLSMode(raw.TLS),
 		TLSCA:         secretOrAWSRef(p, path+".tls_ca", raw.TLSCA, false),
+		Via:           raw.Via,
 		Agents:        raw.Agents,
 		Limits:        resolveLimits(mergeLimits(defaults, raw.Limits)),
 		RedactColumns: slices.Concat(redact, raw.Redact.Columns),
+	}
+	if len(raw.Via) > 1 {
+		p.add(path, "via accepts at most one dependency in this version")
+	}
+	for _, depName := range raw.Via {
+		if _, ok := deps[depName]; !ok {
+			p.add(path, "via references unknown dependency "+depName)
+		}
 	}
 	if r.Kind == "" {
 		p.add(path+".kind", "is required")

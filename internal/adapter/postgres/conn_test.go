@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"reflect"
 	"slices"
 	"testing"
@@ -212,5 +213,44 @@ func TestAdapterCausesKnownToScheduler(t *testing.T) {
 		if !errors.As(err, &ce) || !slices.Contains(core.PreflightCauses(), ce.Message) {
 			t.Errorf("%s: error %v has a message that is not in core.PreflightCauses", name, err)
 		}
+	}
+}
+
+func TestDPAC30_MaxConnIdleTime(t *testing.T) {
+	nopDial := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return nil, fmt.Errorf("no dial")
+	}
+	baseCfg := core.ResourceConfig{Name: "dep-test", Kind: Kind, TLS: core.TLSDisable, PoolSize: 1, ConnectTimeout: 2 * time.Second}
+	cred := secret.NewCredential("dep-test", []byte("postgres://sag@127.0.0.1:1/app"))
+
+	cfgWithDial := baseCfg
+	cfgWithDial.Dial = nopDial
+	cc, err := connConfig(cfgWithDial, cred)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := newPool(context.Background(), cc, cfgWithDial)
+	if err != nil {
+		t.Fatalf("newPool with Dial: %v", err)
+	}
+	t.Cleanup(p.Close)
+	got := p.(*pool).p.Config().MaxConnIdleTime
+	if got != depMaxConnIdleTime {
+		t.Fatalf("MaxConnIdleTime with Dial = %v; want %v", got, depMaxConnIdleTime)
+	}
+
+	cfgNoDial := baseCfg
+	cc2, err := connConfig(cfgNoDial, cred)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2, err := newPool(context.Background(), cc2, cfgNoDial)
+	if err != nil {
+		t.Fatalf("newPool without Dial: %v", err)
+	}
+	t.Cleanup(p2.Close)
+	got2 := p2.(*pool).p.Config().MaxConnIdleTime
+	if got2 == depMaxConnIdleTime {
+		t.Fatalf("MaxConnIdleTime without Dial = %v; want anything other than %v", got2, depMaxConnIdleTime)
 	}
 }

@@ -204,6 +204,9 @@ func parseCredentialCreateFlags(args []string, std IO) (credential.CreateOptions
 	var tlsCAPath string
 	fs.StringVar(&tlsCAPath, "tls-ca", "", "path to PEM CA certificate")
 
+	var via string
+	fs.StringVar(&via, "via", "", "dependency name to route through")
+
 	var stdin bool
 	fs.BoolVar(&stdin, "stdin", false, "read credential value from standard input")
 
@@ -262,6 +265,7 @@ func parseCredentialCreateFlags(args []string, std IO) (credential.CreateOptions
 		Description:       description,
 		TLS:               tlsMode,
 		TLSCAPem:          tlsCAPem,
+		Via:               via,
 		Stdin:             stdin,
 		AcceptFailedCheck: acceptFailedCheck,
 	}, true
@@ -475,9 +479,32 @@ func credentialDelete(args []string, std IO) int {
 		return fail(std, err)
 	}
 
+	podmanBackend := secretpodman.New(runner)
+
+	sagCfgForDep, loadErr := loadSAGConfig(cfg.CfgDir)
+	if loadErr == nil {
+		if _, isDep := sagCfgForDep.Dependencies[name]; isDep {
+			depOpts := credential.DeleteDepOptions{
+				CfgDir:  cfg.CfgDir,
+				Backend: podmanBackend,
+				Out:     std.Out,
+				Err:     std.Err,
+			}
+			err = credential.DeleteDependency(context.Background(), name, tty, depOpts)
+			if err == nil {
+				return ExitOK
+			}
+			if errors.Is(err, credential.ErrDeleteWrongName) {
+				fmt.Fprintf(std.Err, "sag: %v\n", err)
+				return ExitRefusal
+			}
+			return fail(std, err)
+		}
+	}
+
 	opts := credential.DeleteOptions{
 		CfgDir:     cfg.CfgDir,
-		Backend:    secretpodman.New(runner),
+		Backend:    podmanBackend,
 		AWSBackend: awsBackend,
 		Podman:     cfg.Podman,
 		ServiceStart: func(ctx context.Context, out io.Writer) error {

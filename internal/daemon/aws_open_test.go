@@ -143,7 +143,7 @@ func TestUnavailableUntilLoad(t *testing.T) {
 	loader := &fakeAWSLoader{cred: secret.NewCredential("remote", []byte("secret-9a3b"))}
 	inv := inventory.New()
 	sched := &fakeScheduler{}
-	_, err = openResources(context.Background(), noopLog(), cfg, awsCreds(), loader, scrub.New(nil), inv, fakeApprovals{}, nil, sched)
+	_, err = openResources(context.Background(), noopLog(), cfg, awsCreds(), loader, scrub.New(nil), inv, fakeApprovals{}, nil, sched, nil)
 	if err != nil {
 		t.Fatalf("openResources: %v", err)
 	}
@@ -181,7 +181,7 @@ func TestRetryBringsBack(t *testing.T) {
 	loader := &fakeAWSLoader{err: fmt.Errorf("aws unavailable")}
 	inv := inventory.New()
 	sched := &fakeScheduler{}
-	_, err = openResources(context.Background(), noopLog(), cfg, awsCreds(), loader, scrub.New(nil), inv, fakeApprovals{}, nil, sched)
+	_, err = openResources(context.Background(), noopLog(), cfg, awsCreds(), loader, scrub.New(nil), inv, fakeApprovals{}, nil, sched, nil)
 	if err != nil {
 		t.Fatalf("openResources: %v", err)
 	}
@@ -222,7 +222,7 @@ func TestScrubAddOnLoad(t *testing.T) {
 	s := scrub.New(nil)
 	inv := inventory.New()
 	sched := &fakeScheduler{}
-	_, err = openResources(context.Background(), noopLog(), cfg, awsCreds(), loader, s, inv, fakeApprovals{}, nil, sched)
+	_, err = openResources(context.Background(), noopLog(), cfg, awsCreds(), loader, s, inv, fakeApprovals{}, nil, sched, nil)
 	if err != nil {
 		t.Fatalf("openResources: %v", err)
 	}
@@ -273,7 +273,7 @@ func TestScrubAddOnLoadTLSCA(t *testing.T) {
 	s := scrub.New(nil)
 	sched := &fakeScheduler{}
 	loader := mapAWSLoader{"sag/remote/ca": "aws-ca-pem-3v6w"}
-	if _, err := openResources(context.Background(), noopLog(), cfg, creds, loader, s, inventory.New(), fakeApprovals{}, nil, sched); err != nil {
+	if _, err := openResources(context.Background(), noopLog(), cfg, creds, loader, s, inventory.New(), fakeApprovals{}, nil, sched, nil); err != nil {
 		t.Fatalf("openResources: %v", err)
 	}
 	if _, err := sched.unopened[0].open(context.Background()); err != nil {
@@ -431,7 +431,7 @@ func TestAWSTLSCAReachesAdapter(t *testing.T) {
 			}
 			loader := mapAWSLoader{"sag/remote/conn": "aws-conn-5h2k", "sag/remote/ca": "aws-ca-pem-3v6w"}
 			sched := &fakeScheduler{}
-			if _, err := openResources(context.Background(), noopLog(), cfg, tc.creds, loader, scrub.New(nil), inventory.New(), fakeApprovals{}, nil, sched); err != nil {
+			if _, err := openResources(context.Background(), noopLog(), cfg, tc.creds, loader, scrub.New(nil), inventory.New(), fakeApprovals{}, nil, sched, nil); err != nil {
 				t.Fatalf("openResources: %v", err)
 			}
 			if len(sched.unopened) != 1 {
@@ -458,7 +458,7 @@ func TestAWSTLSCALoadFailureKeepsUnavailable(t *testing.T) {
 	}
 	loader := mapAWSLoader{"sag/remote/conn": "aws-conn-5h2k"}
 	sched := &fakeScheduler{}
-	if _, err := openResources(context.Background(), noopLog(), cfg, awsCreds(), loader, scrub.New(nil), inventory.New(), fakeApprovals{}, nil, sched); err != nil {
+	if _, err := openResources(context.Background(), noopLog(), cfg, awsCreds(), loader, scrub.New(nil), inventory.New(), fakeApprovals{}, nil, sched, nil); err != nil {
 		t.Fatalf("openResources: %v", err)
 	}
 	if _, err := sched.unopened[0].open(context.Background()); !errors.Is(err, secret.ErrNotFound) {
@@ -475,4 +475,116 @@ func tlsCAs(cfgs []core.ResourceConfig) []string {
 		out = append(out, string(c.TLSCA))
 	}
 	return out
+}
+
+const awsUnitConfigWithVia = `version: 1
+server:
+  tls_cert: secret:sag-tls-cert
+  tls_key: secret:sag-tls-key
+storage:
+  aws:
+    region: us-east-1
+    credentials: secret:sag-aws-cred
+dependencies:
+  bastion:
+    kind: daemon-fake-dep
+    target: i-0abc
+    region: us-east-1
+    profile: test
+resources:
+  remote:
+    kind: daemon-fake
+    connection: aws-sm:sag/remote/conn
+    agents: [skeleton]
+    via: [bastion]
+`
+
+func TestDPAC_B2b_AWSDialRoutesThroughDep(t *testing.T) {
+	fake := resetFake(t)
+
+	cfg, err := config.Parse([]byte(awsUnitConfigWithVia))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	dep := &fakeDep{}
+	sup := NewDepSupervisor(log)
+	sup.Add("bastion", dep)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	readyCh := make(chan struct{}, 1)
+	sup.Start(ctx, "bastion", func() { readyCh <- struct{}{} }, nil)
+	select {
+	case <-readyCh:
+	case <-ctx.Done():
+		t.Fatal("dep not ready in time")
+	}
+
+	loader := mapAWSLoader{"sag/remote/conn": "aws-conn-b2b-5h2k"}
+	sched := &fakeScheduler{}
+	_, err = openResources(context.Background(), noopLog(), cfg, awsCreds(), loader, scrub.New(nil), inventory.New(), fakeApprovals{}, nil, sched, sup)
+	if err != nil {
+		t.Fatalf("openResources: %v", err)
+	}
+
+	if len(sched.unopened) != 1 {
+		t.Fatalf("expected 1 immediate opener; got %d", len(sched.unopened))
+	}
+	if _, err := sched.unopened[0].open(context.Background()); err != nil {
+		t.Fatalf("open: %v", err)
+	}
+
+	if len(fake.configs) == 0 {
+		t.Fatal("adapter was not opened")
+	}
+	if fake.configs[0].Dial == nil {
+		t.Fatal("Dial not set on ResourceConfig for AWS resource with via")
+	}
+
+	conn, err := fake.configs[0].Dial(context.Background(), "tcp", "db:5432")
+	if err != nil {
+		t.Fatalf("Dial returned error: %v", err)
+	}
+	conn.Close()
+
+	dep.mu.Lock()
+	dialCalls := dep.stopCalls
+	dep.mu.Unlock()
+	_ = dialCalls
+
+	cancel()
+	sup.Wait()
+}
+
+func TestDPAC_B2b_NilSupGivesNilDial(t *testing.T) {
+	fake := resetFake(t)
+
+	cfg, err := config.Parse([]byte(awsUnitConfigWithVia))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	loader := mapAWSLoader{"sag/remote/conn": "aws-conn-b2b-nil"}
+	sched := &fakeScheduler{}
+	_, err = openResources(context.Background(), noopLog(), cfg, awsCreds(), loader, scrub.New(nil), inventory.New(), fakeApprovals{}, nil, sched, nil)
+	if err != nil {
+		t.Fatalf("openResources: %v", err)
+	}
+
+	if len(sched.unopened) != 1 {
+		t.Fatalf("expected 1 immediate opener; got %d", len(sched.unopened))
+	}
+	if _, err := sched.unopened[0].open(context.Background()); err != nil {
+		t.Fatalf("open: %v", err)
+	}
+
+	if len(fake.configs) == 0 {
+		t.Fatal("adapter was not opened")
+	}
+	if fake.configs[0].Dial != nil {
+		t.Fatal("Dial should be nil when no supervisor is provided (nil sup path)")
+	}
 }
