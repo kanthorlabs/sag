@@ -244,3 +244,29 @@ func TestSGAC15_DaemonGroupDecode(t *testing.T) {
 		}
 	})
 }
+
+func TestSGAC15_ScrubbingAfterDecode(t *testing.T) {
+	password := "hunter2secret"
+	dsn := "postgres://user:" + password + "@localhost/orders"
+	cfg := &config.Config{
+		Resources: map[string]config.Resource{
+			"orders": {Kind: "postgres", Connection: config.SecretRef("sag-test-sg-g9#orders.conn")},
+		},
+	}
+	groupJSON := `{"orders.conn":"` + dsn + `"}`
+	creds := map[string]secret.Credential{
+		"sag-test-sg-g9": secret.NewCredential("sag-test-sg-g9", []byte(groupJSON)),
+	}
+	log, _ := newTestLogger()
+	decodeGroupItems(context.Background(), log, cfg, creds)
+	sc := newScrubber(cfg, creds)
+
+	line := "connecting to " + dsn
+	scrubbed := sc.String(line)
+	if strings.Contains(scrubbed, password) {
+		t.Errorf("scrubber.String still contains password in scrubbed output")
+	}
+	if strings.Contains(scrubbed, dsn) {
+		t.Errorf("scrubber.String still contains full DSN in scrubbed output")
+	}
+}

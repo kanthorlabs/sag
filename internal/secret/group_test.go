@@ -154,35 +154,52 @@ func TestSGAC02_GroupEditor(t *testing.T) {
 
 func TestSGAC03_SizeLimit(t *testing.T) {
 	ctx := context.Background()
-	store := &fakeGroupStorage{}
-	ed := secret.NewGroupEditor(store, "biggroup")
-	item := "sag-group-biggroup"
 
-	store.InitGroup(ctx, item, map[string]string{"sag.group": "biggroup"})
-	initToken := store.items[item].token
+	t.Run("over_limit", func(t *testing.T) {
+		store := &fakeGroupStorage{}
+		ed := secret.NewGroupEditor(store, "biggroup")
+		item := "sag-group-biggroup"
+		store.InitGroup(ctx, item, map[string]string{"sag.group": "biggroup"})
+		initToken := store.items[item].token
 
-	bigVal := strings.Repeat("x", 65537)
-	cred := secret.NewCredential("k", []byte(bigVal))
+		cred := secret.NewCredential("k", []byte(strings.Repeat("x", 65529)))
+		err := ed.AddKey(ctx, item, "k", cred)
+		if err == nil {
+			t.Fatal("want size error, got nil")
+		}
+		if !strings.Contains(err.Error(), "would exceed 64 KiB") {
+			t.Errorf("error = %q, want 64 KiB message", err)
+		}
+		if store.items[item].token != initToken {
+			t.Fatal("WriteGroup must not be called on size error")
+		}
+	})
 
-	err := ed.AddKey(ctx, item, "k", cred)
-	if err == nil {
-		t.Fatal("want size error, got nil")
-	}
-	if !strings.Contains(err.Error(), "would exceed 64 KiB") {
-		t.Errorf("error = %q, want 64 KiB message", err)
-	}
-	if store.items[item].token != initToken {
-		t.Fatal("WriteGroup must not be called on size error")
-	}
+	t.Run("exactly_at_limit", func(t *testing.T) {
+		store := &fakeGroupStorage{}
+		ed := secret.NewGroupEditor(store, "biggroup")
+		item := "sag-group-biggroup"
+		store.InitGroup(ctx, item, map[string]string{"sag.group": "biggroup"})
+		initToken := store.items[item].token
 
-	val65526 := strings.Repeat("x", 65526)
-	cred2 := secret.NewCredential("k", []byte(val65526))
-	if err := ed.AddKey(ctx, item, "k", cred2); err != nil {
-		t.Fatalf("AddKey at 65536 bytes: %v", err)
-	}
-	if store.items[item].token == initToken {
-		t.Fatal("WriteGroup must be called at exactly 65536 bytes")
-	}
+		val := strings.Repeat("x", 65528)
+		expectedJSON := `{"k":"` + val + `"}`
+		if len(expectedJSON) != 65536 {
+			t.Fatalf("fixture wrong: expected JSON = %d bytes, want 65536", len(expectedJSON))
+		}
+
+		cred := secret.NewCredential("k", []byte(val))
+		if err := ed.AddKey(ctx, item, "k", cred); err != nil {
+			t.Fatalf("AddKey at 65536 bytes: %v", err)
+		}
+		if store.items[item].token == initToken {
+			t.Fatal("WriteGroup must be called at exactly 65536 bytes")
+		}
+		blob, _, _ := store.ReadGroup(ctx, item)
+		if len(blob) != 65536 {
+			t.Errorf("written blob = %d bytes, want 65536", len(blob))
+		}
+	})
 }
 
 func TestSGAC04_InvalidJSON(t *testing.T) {
@@ -228,24 +245,49 @@ func TestSGAC05_ConflictRetry(t *testing.T) {
 		},
 	}
 
-	var sleepCalls []time.Duration
-	ed := secret.NewGroupEditor(wstore, "retry")
-	ed.Sleep = func(d time.Duration) { sleepCalls = append(sleepCalls, d) }
-	ed.RandN = func(n int64) int64 { return 0 }
+	for _, randFn := range []struct {
+		name string
+		fn   func(int64) int64
+	}{
+		{"min", func(n int64) int64 { return 0 }},
+		{"max", func(n int64) int64 { return n - 1 }},
+	} {
+		atomic.StoreInt32(&writeCount, 0)
+		store.items["sag-group-retry"] = fakeGroupItem{blob: []byte("{}"), token: "t0", labels: map[string]string{"sag.group": "retry"}}
+		wstore.writeFn = func(ctx context.Context, item, token string, blob []byte, labels map[string]string) error {
+			n := atomic.AddInt32(&writeCount, 1)
+			if n <= 2 {
+				return secret.ErrConflict
+			}
+			return store.WriteGroup(ctx, item, token, blob, labels)
+		}
 
-	cred := secret.NewCredential("k", []byte("v"))
-	if err := ed.AddKey(ctx, "sag-group-retry", "k", cred); err != nil {
-		t.Fatalf("AddKey with 2 conflicts: %v", err)
-	}
-	if len(sleepCalls) != 2 {
-		t.Errorf("sleep calls = %d, want 2", len(sleepCalls))
-	}
-	if int(atomic.LoadInt32(&writeCount)) != 3 {
-		t.Errorf("write count = %d, want 3", atomic.LoadInt32(&writeCount))
+		var sleepCalls []time.Duration
+		ed := secret.NewGroupEditor(wstore, "retry")
+		ed.Sleep = func(d time.Duration) { sleepCalls = append(sleepCalls, d) }
+		ed.RandN = randFn.fn
+
+		cred := secret.NewCredential("k", []byte("v"))
+		if err := ed.AddKey(ctx, "sag-group-retry", "k", cred); err != nil {
+			t.Fatalf("%s: AddKey with 2 conflicts: %v", randFn.name, err)
+		}
+		if len(sleepCalls) != 2 {
+			t.Errorf("%s: sleep calls = %d, want 2", randFn.name, len(sleepCalls))
+		}
+		if int(atomic.LoadInt32(&writeCount)) != 3 {
+			t.Errorf("%s: write count = %d, want 3", randFn.name, atomic.LoadInt32(&writeCount))
+		}
+		expectedBases := []time.Duration{100 * time.Millisecond, 200 * time.Millisecond}
+		for i, got := range sleepCalls {
+			base := expectedBases[i]
+			lo, hi := base/2, base
+			if got < lo || got > hi {
+				t.Errorf("%s: sleep[%d] = %v; want [%v, %v]", randFn.name, i, got, lo, hi)
+			}
+		}
 	}
 
 	atomic.StoreInt32(&writeCount, 0)
-	sleepCalls = nil
 	wstore.writeFn = func(_ context.Context, _, _ string, _ []byte, _ map[string]string) error {
 		atomic.AddInt32(&writeCount, 1)
 		return secret.ErrConflict
@@ -253,7 +295,7 @@ func TestSGAC05_ConflictRetry(t *testing.T) {
 	store.items["sag-group-retry"] = fakeGroupItem{blob: []byte("{}"), token: "t0", labels: map[string]string{"sag.group": "retry"}}
 
 	ed2 := secret.NewGroupEditor(wstore, "retry")
-	ed2.Sleep = func(d time.Duration) { sleepCalls = append(sleepCalls, d) }
+	ed2.Sleep = func(time.Duration) {}
 	ed2.RandN = func(n int64) int64 { return 0 }
 
 	cred2 := secret.NewCredential("k2", []byte("v2"))

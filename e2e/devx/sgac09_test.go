@@ -134,14 +134,33 @@ func SGAC09_GroupedResources(t *testing.T, ctx context.Context) {
 	}
 
 	const item = "sag-test-sg-personal"
-	inspectOut, err := r.Output(ctx, "podman", "container", "inspect", "sag", "--format", "{{range .Secrets}}{{.Name}}\n{{end}}")
+	inspectOut, err := r.Output(ctx, "podman", "container", "inspect", "sag")
 	if err != nil {
 		t.Fatalf("SGAC09: container inspect: %v", err)
 	}
+	var containers []struct {
+		Secrets []struct {
+			Name string `json:"Name"`
+		} `json:"Secrets"`
+		Config struct {
+			Secrets []struct {
+				Name string `json:"Name"`
+			} `json:"Secrets"`
+		} `json:"Config"`
+	}
+	if err := json.Unmarshal(inspectOut, &containers); err != nil {
+		t.Fatalf("SGAC09: container inspect JSON: %v; received %d bytes", err, len(inspectOut))
+	}
 	count := 0
-	for _, name := range strings.Split(strings.TrimSpace(string(inspectOut)), "\n") {
-		if strings.TrimSpace(name) == item {
-			count++
+	if len(containers) > 0 {
+		secrets := containers[0].Secrets
+		if len(secrets) == 0 {
+			secrets = containers[0].Config.Secrets
+		}
+		for _, s := range secrets {
+			if s.Name == item {
+				count++
+			}
 		}
 	}
 	if count != 1 {

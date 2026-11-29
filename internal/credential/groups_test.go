@@ -414,12 +414,12 @@ resources:
 	tty := writeTTY(t, "orders\n")
 
 	opts := DeleteOptions{
-		CfgDir:       dir,
-		Backend:      ds,
-		GroupStorage: gs,
-		Podman:       &fakePodmanCmd{running: false},
-		Out:          io.Discard,
-		Err:          io.Discard,
+		CfgDir:        dir,
+		Backend:       ds,
+		GroupStorages: map[string]secret.GroupStorage{"personal": gs},
+		Podman:        &fakePodmanCmd{running: false},
+		Out:           io.Discard,
+		Err:           io.Discard,
 	}
 
 	if err := Delete(context.Background(), "orders", tty, opts); err != nil {
@@ -439,6 +439,109 @@ resources:
 	}
 
 	if _, err := os.Stat(filepath.Join(pendingDir, "orders.json")); err == nil {
+		t.Error("pending record still exists after second delete")
+	}
+}
+
+func TestSGAC25_PendingRecordWrittenWithGroupRefs(t *testing.T) {
+	dir := t.TempDir()
+	writeSAGYAML(t, dir, `version: 1
+server:
+  tls_cert: secret:sag-tls-cert
+  tls_key: secret:sag-tls-key
+storage:
+  groups:
+    personal:
+      backend: podman
+      item: sag-test-sg-personal
+      writable: true
+resources:
+  orders:
+    kind: fakedb
+    connection: secret:sag-test-sg-personal#orders.conn
+    agents: [agent-a]
+`)
+
+	gs := newFakeGroupStorage()
+	if err := gs.InitGroup(context.Background(), "sag-test-sg-personal", map[string]string{"sag.group": "personal"}); err != nil {
+		t.Fatalf("InitGroup: %v", err)
+	}
+	blob := []byte(`{"orders.conn":"v-orders","other.conn":"v-other"}`)
+	_, tok, err := gs.ReadGroup(context.Background(), "sag-test-sg-personal")
+	if err != nil {
+		t.Fatalf("ReadGroup: %v", err)
+	}
+	if err := gs.WriteGroup(context.Background(), "sag-test-sg-personal", tok, blob, map[string]string{"sag.group": "personal"}); err != nil {
+		t.Fatalf("WriteGroup: %v", err)
+	}
+
+	failStart := errors.New("injected service start failure")
+	ds := &deleteStorage{metas: map[string]secret.Metadata{}}
+
+	opts := DeleteOptions{
+		CfgDir:        dir,
+		Backend:       ds,
+		GroupStorages: map[string]secret.GroupStorage{"personal": gs},
+		Podman:        &fakePodmanCmd{running: true},
+		ServiceStart: func(_ context.Context, _ io.Writer) error {
+			return failStart
+		},
+		Out: io.Discard,
+		Err: io.Discard,
+	}
+
+	tty1 := writeTTY(t, "orders\n")
+	firstErr := Delete(context.Background(), "orders", tty1, opts)
+	if firstErr == nil {
+		t.Fatal("first delete: want error from service start, got nil")
+	}
+
+	pendingPath := filepath.Join(dir, "delete-pending", "orders.json")
+	pendingData, readErr := os.ReadFile(pendingPath)
+	if readErr != nil {
+		t.Fatalf("pending record not written: %v", readErr)
+	}
+	var rec pendingRecord
+	if jsonErr := json.Unmarshal(pendingData, &rec); jsonErr != nil {
+		t.Fatalf("pending record JSON: %v", jsonErr)
+	}
+	if len(rec.OwnedGroupRefs) == 0 {
+		t.Fatal("owned_group_refs empty in pending record after first delete")
+	}
+	if rec.OwnedGroupRefs[0].Key != "orders.conn" {
+		t.Errorf("owned_group_refs[0].Key = %q; want orders.conn", rec.OwnedGroupRefs[0].Key)
+	}
+	if rec.OwnedGroupRefs[0].Group != "personal" {
+		t.Errorf("owned_group_refs[0].Group = %q; want personal", rec.OwnedGroupRefs[0].Group)
+	}
+
+	opts2 := DeleteOptions{
+		CfgDir:        dir,
+		Backend:       ds,
+		GroupStorages: map[string]secret.GroupStorage{"personal": gs},
+		Podman:        &fakePodmanCmd{running: false},
+		Out:           io.Discard,
+		Err:           io.Discard,
+	}
+
+	tty2 := writeTTY(t, "orders\n")
+	if err := Delete(context.Background(), "orders", tty2, opts2); err != nil {
+		t.Fatalf("second delete: %v", err)
+	}
+
+	itemBlob := gs.getBlob("sag-test-sg-personal")
+	var m map[string]string
+	if err := json.Unmarshal(itemBlob, &m); err != nil {
+		t.Fatalf("group item JSON after second delete: %v", err)
+	}
+	if _, ok := m["orders.conn"]; ok {
+		t.Error("orders.conn still in group item after second delete")
+	}
+	if _, ok := m["other.conn"]; !ok {
+		t.Error("other.conn was removed from group item")
+	}
+
+	if _, statErr := os.Stat(pendingPath); statErr == nil {
 		t.Error("pending record still exists after second delete")
 	}
 }

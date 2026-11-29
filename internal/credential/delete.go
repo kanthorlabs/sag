@@ -28,15 +28,15 @@ var (
 )
 
 type DeleteOptions struct {
-	CfgDir       string
-	Backend      secret.SecureStorage
-	AWSBackend   secret.SecureStorage
-	GroupStorage secret.GroupStorage
-	Podman       podman.Command
-	ServiceStart func(ctx context.Context, out io.Writer) error
-	Out          io.Writer
-	Err          io.Writer
-	Image        string
+	CfgDir        string
+	Backend       secret.SecureStorage
+	AWSBackend    secret.SecureStorage
+	GroupStorages map[string]secret.GroupStorage
+	Podman        podman.Command
+	ServiceStart  func(ctx context.Context, out io.Writer) error
+	Out           io.Writer
+	Err           io.Writer
+	Image         string
 }
 
 func ParseDeleteArgs(args []string) (string, error) {
@@ -450,11 +450,13 @@ func Delete(ctx context.Context, name string, tty *os.File, opts DeleteOptions) 
 		}
 	}
 	for _, gk := range gksToRemove {
-		if opts.GroupStorage != nil {
-			editor := secret.NewGroupEditor(opts.GroupStorage, gk.group)
-			if err := editor.RemoveKey(ctx, gk.item, gk.key); err != nil {
-				return fmt.Errorf("remove group key %s: %w", gk.key, err)
-			}
+		gs := opts.GroupStorages[gk.group]
+		if gs == nil {
+			return fmt.Errorf("no group storage for group %s", gk.group)
+		}
+		editor := secret.NewGroupEditor(gs, gk.group)
+		if err := editor.RemoveKey(ctx, gk.item, gk.key); err != nil {
+			return fmt.Errorf("remove group key %s: %w", gk.key, err)
 		}
 	}
 

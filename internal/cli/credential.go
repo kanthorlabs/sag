@@ -581,11 +581,25 @@ func credentialDelete(args []string, std IO) int {
 		}
 	}
 
+	groupStorages := map[string]secret.GroupStorage{}
+	if sagCfgForDep != nil {
+		for gname, g := range sagCfgForDep.Storage.Groups {
+			if g.Backend == "podman" {
+				groupStorages[gname] = secretpodman.NewGroup(runner)
+			} else if awsBackend != nil {
+				if gs, ok := awsBackend.(secret.GroupStorage); ok {
+					groupStorages[gname] = gs
+				}
+			}
+		}
+	}
+
 	opts := credential.DeleteOptions{
-		CfgDir:     cfg.CfgDir,
-		Backend:    podmanBackend,
-		AWSBackend: awsBackend,
-		Podman:     cfg.Podman,
+		CfgDir:        cfg.CfgDir,
+		Backend:       podmanBackend,
+		AWSBackend:    awsBackend,
+		GroupStorages: groupStorages,
+		Podman:        cfg.Podman,
 		ServiceStart: func(ctx context.Context, out io.Writer) error {
 			return startFn(ctx, cfg, stepline.New(out))
 		},

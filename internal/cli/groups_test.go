@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/service"
+	"github.com/kanthorlabs/sag/internal/stepline"
 )
 
 func makeGroupStdErr() (IO, *bytes.Buffer) {
@@ -146,4 +149,106 @@ func TestSGAC13_DefaultGroupRouting(t *testing.T) {
 			t.Error("BackendExplicit = false; want true when --backend podman is set")
 		}
 	})
+}
+
+const fakePodmanGroupDeleteScript = `#!/bin/sh
+d="$SAG_FAKE_PODMAN_LOG"
+n=$(ls "$d" | grep -c '\.args$')
+printf '%s\n' "$@" > "$d/$n.args"
+env > "$d/$n.env"
+case "$1 $2 $3" in
+"secret inspect --showsecret")
+  ITEM="$4"
+  cat << SJSON
+[{"Spec":{"Name":"$ITEM","Labels":{"sag.group":"personal"}},"SecretData":"{\"grptest.conn\":\"v\",\"other.conn\":\"v\"}","UpdatedAt":"2024-01-01T00:00:00Z"}]
+SJSON
+  cat > "$d/$n.stdin"
+  ;;
+*)
+  cat > "$d/$n.stdin"
+  case "$1 $2" in
+  "container inspect") printf 'false\n' ;;
+  "secret ls") printf '' ;;
+  "secret inspect")
+    ITEM="$3"
+    printf '[{"ID":"a","Spec":{"Name":"%s","Labels":{"sag.group":"personal"}},"CreatedAt":"2024-01-01T00:00:00Z","UpdatedAt":"2024-01-01T00:00:00Z"}]\n' "$ITEM"
+    ;;
+  "run --rm") exit 0 ;;
+  "secret rm") exit 0 ;;
+  esac
+  ;;
+esac
+exit 0
+`
+
+const groupDeleteSAGYAML = `version: 1
+server:
+  tls_cert: secret:sag-tls-cert
+  tls_key: secret:sag-tls-key
+storage:
+  groups:
+    personal:
+      backend: podman
+      item: sag-test-sg-personal
+      writable: true
+resources:
+  grptest:
+    kind: fakedb
+    connection: secret:sag-test-sg-personal#grptest.conn
+    agents: [agent-a]
+`
+
+func TestDeleteGroupStorageWired(t *testing.T) {
+	binDir, logDir, cfgDir := t.TempDir(), t.TempDir(), t.TempDir()
+	fake := filepath.Join(binDir, "podman")
+	if err := os.WriteFile(fake, []byte(fakePodmanGroupDeleteScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfgDir, "sag.yaml"), []byte(groupDeleteSAGYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SAG_FAKE_PODMAN_LOG", logDir)
+
+	withDeleteFakeTTY(t, "grptest")
+	withFakeCfg(t, service.Config{
+		Podman: podman.Runner{Path: fake},
+		CfgDir: cfgDir,
+	})
+	oldStart := startFn
+	startFn = func(_ context.Context, _ service.Config, _ stepline.Writer) error { return nil }
+	t.Cleanup(func() { startFn = oldStart })
+
+	std := IO{Out: io.Discard, Err: &bytes.Buffer{}}
+	code := credentialDelete([]string{"grptest"}, std)
+	if code != ExitOK {
+		t.Fatalf("credentialDelete = %d; want ExitOK; stderr: %s",
+			code, std.Err.(*bytes.Buffer).String())
+	}
+
+	calls := readDeleteCalls(t, logDir)
+	create, ok := findCallByVerb(calls, "secret", "create")
+	if !ok {
+		t.Fatal("no secret create call found; RemoveKey was not called")
+	}
+	createArgs := callArgs(create)
+	hasReplace := false
+	for _, a := range createArgs {
+		if a == "--replace" {
+			hasReplace = true
+		}
+	}
+	if !hasReplace {
+		t.Errorf("secret create call missing --replace: %v", createArgs)
+	}
+
+	var written map[string]string
+	if err := json.Unmarshal([]byte(create.stdin), &written); err != nil {
+		t.Fatalf("secret create stdin is not valid JSON: %v; raw: %q", err, create.stdin)
+	}
+	if _, ok := written["grptest.conn"]; ok {
+		t.Error("grptest.conn still in group item JSON after delete; RemoveKey had no effect")
+	}
+	if _, ok := written["other.conn"]; !ok {
+		t.Error("other.conn was removed from group item JSON")
+	}
 }
