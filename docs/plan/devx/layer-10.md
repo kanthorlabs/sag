@@ -18,9 +18,9 @@ Agents edit code in their worktrees on the macOS development machine. They run e
 | Task | Owns |
 |---|---|
 | `D10.0` | `deploy/pins` (Linux line), `internal/bootstrap/platform.go` (list of accepted platforms only), the signatures of each `_linux.go` file below, `e2e/devx/suite_install_test.go`, `e2e/devx/dxh/precondition.go`, `e2e/devx/dxh/precondition_test.go`, `docs/reviews/devx-layer-10.md` (machine record) |
-| `D10.1` | `internal/bootstrap/platform.go` (after `D10.0`), `internal/bootstrap/platform_test.go`, `internal/deps/*_linux.go`, `internal/deps/apt_test.go`, `e2e/devx/dxac05_test.go`, `e2e/devx/dxac08_test.go`, `e2e/devx/testdata/pins/*` |
-| `D10.2` | `internal/service/*_linux.go`, `internal/service/linux_test.go`, `e2e/devx/dxh/journal.go`, `e2e/devx/dxh/journal_test.go`, `e2e/devx/dxh/teardown.go`, `e2e/devx/dxac01_test.go`, `dxac02_test.go`, `dxac10_test.go`, `dxac27_test.go`, `dxac40_test.go` |
-| `D10.3` | `internal/portcheck/*_linux.go`, `internal/portcheck/ss_test.go`, `internal/tailscale/*_linux.go`, `internal/tailscale/operator_test.go`, `e2e/devx/dxac36_test.go`, `dxac41_test.go`, `dxac50_test.go`, `dxac53_test.go` |
+| `D10.1` | `internal/bootstrap/platform.go` (after `D10.0`), `internal/bootstrap/platform_test.go`, `internal/deps/*_linux.go`, `internal/deps/apt_test.go`, `e2e/devx/podman_apt_install_test.go`, `e2e/devx/version_rule_test.go`, `e2e/devx/testdata/pins/*` |
+| `D10.2` | `internal/service/*_linux.go`, `internal/service/linux_test.go`, `e2e/devx/dxh/journal.go`, `e2e/devx/dxh/journal_test.go`, `e2e/devx/dxh/teardown.go`, `e2e/devx/bootstrap_e2e_test.go`, `dxac02_test.go`, `dxac10_test.go`, `dxac27_test.go`, `dxac40_test.go` |
+| `D10.3` | `internal/portcheck/*_linux.go`, `internal/portcheck/ss_test.go`, `internal/tailscale/*_linux.go`, `internal/tailscale/operator_test.go`, `e2e/devx/host_guards_test.go`, `dxac41_test.go`, `dxac50_test.go`, `dxac53_test.go` |
 | `D10.4` | Every layer-10 file after `D10.1` to `D10.3` merge. Each file that a Linux defect fix needs; the review file lists it. `docs/reviews/devx-layer-10.md`. |
 
 ## D10.0 Contract and machine record

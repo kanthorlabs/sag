@@ -18,10 +18,10 @@ A task is done only when its verify command passes and the task is merged (READM
 | Task | Owns |
 |---|---|
 | `T4.0` | `internal/pipeline/pipeline.go`, `internal/audit/record.go`, `internal/sql/conn.go` (amendments), all layer-4 stub files until their owner task takes them |
-| `T4.1` | `internal/pipeline/limits.go`, `internal/pipeline/semaphore.go`, `e2e/ac20_test.go`, `e2e/ac23_test.go` |
-| `T4.2` | `internal/postexec/*`, `e2e/ac21_test.go`, `e2e/ac25_test.go` |
-| `T4.3` | `internal/scrub/*`, `internal/adapter/postgres/conn.go`, `internal/daemon/logging.go`, `e2e/ac22_test.go`, `e2e/ac24_test.go` |
-| `T4.4` | `internal/audit/writer.go`, `internal/endpoint/auth.go`, `e2e/ac26_test.go`, `e2e/ac27_test.go` |
+| `T4.1` | `internal/pipeline/limits.go`, `internal/pipeline/semaphore.go`, `e2e/max_rows_test.go`, `e2e/rate_limit_test.go` |
+| `T4.2` | `internal/postexec/*`, `e2e/max_result_bytes_test.go`, `e2e/column_redaction_test.go` |
+| `T4.3` | `internal/scrub/*`, `internal/adapter/postgres/conn.go`, `internal/daemon/logging.go`, `e2e/lock_timeout_test.go`, `e2e/connect_error_scrub_test.go` |
+| `T4.4` | `internal/audit/writer.go`, `internal/endpoint/auth.go`, `e2e/audit_record_test.go`, `e2e/audit_failure_test.go` |
 
 ## T4.0 Contract
 
@@ -41,7 +41,7 @@ A task is done only when its verify command passes and the task is merged (READM
 ## T4.1 Limits and semaphore
 
 - Goal: Resolve limits from defaults, resource values, and request values with the hard maximums. Hold one non-blocking semaphore for each JWT `sub`, shared across all resources.
-- Owns: `internal/pipeline/limits.go`, `internal/pipeline/semaphore.go`, `e2e/ac20_test.go`, `e2e/ac23_test.go`.
+- Owns: `internal/pipeline/limits.go`, `internal/pipeline/semaphore.go`, `e2e/max_rows_test.go`, `e2e/rate_limit_test.go`.
 - Reads: `internal/config`, `internal/core`.
 - Depends on: `T4.0`.
 - Tests first: `limits_test.go`: `TestRequestAboveHardMaxInvalidArgument`, `TestIdleTimeoutIsStatementPlus5s`; `semaphore_test.go`: `TestFifthRequestRateLimited`, `TestSharedAcrossResources`, `TestReleaseOnError`.
@@ -53,7 +53,7 @@ A task is done only when its verify command passes and the task is merged (READM
 ## T4.2 Post-execute
 
 - Goal: Apply the cell cap, the column redaction, and the byte cap after JSON encoding.
-- Owns: `internal/postexec/*`, `e2e/ac21_test.go`, `e2e/ac25_test.go`.
+- Owns: `internal/postexec/*`, `e2e/max_result_bytes_test.go`, `e2e/column_redaction_test.go`.
 - Reads: `internal/core`.
 - Depends on: `T4.0`.
 - Tests first: `TestCellCapSuffix`, `TestRedactGlobCaseInsensitive`, `TestDefaultPatterns`, `TestResourcePatternsAdd`, `TestByteCapAfterEncoding`.
@@ -65,7 +65,7 @@ A task is done only when its verify command passes and the task is merged (READM
 ## T4.3 Errors and scrub
 
 - Goal: Map SQLSTATE `57014` and `55P03` to `timeout`. Map an exhausted pool at the deadline to `timeout`. Map a connect error to `resource_unavailable` with a fixed message. Scrub secret values from errors and daemon logs.
-- Owns: `internal/scrub/*`, `internal/adapter/postgres/conn.go`, `internal/daemon/logging.go`, `e2e/ac22_test.go`, `e2e/ac24_test.go`.
+- Owns: `internal/scrub/*`, `internal/adapter/postgres/conn.go`, `internal/daemon/logging.go`, `e2e/lock_timeout_test.go`, `e2e/connect_error_scrub_test.go`.
 - Reads: `internal/secret`, `internal/sql/conn.go`.
 - Depends on: `T4.0`.
 - Tests first: `scrub_test.go`: `TestRemovesSecretAndPassword`, `TestNoDSNInError`; `conn_integration_test.go`: `TestLockTimeoutClass`, `TestStatementTimeoutClass`, `TestPoolExhaustedTimeout`, `TestConnectErrorFixedMessage`; `daemon/logging_test.go`: `TestLogHandlerScrubs`.
@@ -77,7 +77,7 @@ A task is done only when its verify command passes and the task is merged (READM
 ## T4.4 Audit
 
 - Goal: Append one audit line for each `tools/call` request and for each authentication failure. Write nothing for `initialize` and `tools/list`.
-- Owns: `internal/audit/writer.go`, `internal/endpoint/auth.go`, `e2e/ac26_test.go`, `e2e/ac27_test.go`.
+- Owns: `internal/audit/writer.go`, `internal/endpoint/auth.go`, `e2e/audit_record_test.go`, `e2e/audit_failure_test.go`.
 - Reads: `internal/audit/record.go`, `internal/pipeline/pipeline.go`.
 - Depends on: `T4.0`.
 - Tests first: `audit/writer_test.go`: `TestDailyFileMode0600`, `TestAllFields`, `TestNoJWTNoValues`, `TestAppendError`; `endpoint/auth_test.go`: `TestAuthFailureAudited`, `TestInitializeNotAudited`.

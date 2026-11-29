@@ -17,9 +17,9 @@ These bootstrap steps stay stubs in this layer: the dependency rule (step 6), Ta
 | Task | Owns |
 |---|---|
 | `D2.0` | `internal/cli/cli.go` (dispatch table, exit code 3, host and container command sets, mode field of the command frame), each new `internal/cli` command file of README section 3 as a stub, `internal/hoststate/types.go`, `internal/stepline/stepline.go`, `internal/testhook/*.go` stubs, `internal/bootstrap/steps.go`, stubs of `internal/service`, `internal/endpointcert`, `internal/masterkey`, `internal/image`, `e2e/devx/suite_main_test.go`, stub of `e2e/devx/dxh/ensure_bootstrap.go` |
-| `D2.1` | `internal/cli/mode.go`, the existing `internal/cli/*_test.go` files, `internal/hoststate/*`, `internal/prompt/*`, `internal/testhook/*`, `e2e/devx/dxac33_test.go`, `e2e/devx/dxac36_test.go` |
-| `D2.2` | `internal/bootstrap/*` except `steps.go`, `internal/cli/bootstrap.go`, `internal/cli/bootstrap_test.go`, `e2e/devx/dxac04_test.go` |
-| `D2.3` | `internal/service/*`, `internal/cli/service.go`, `internal/cli/service_test.go`, `e2e/devx/dxh/ensure_bootstrap.go`, `e2e/devx/dxh/ensure_bootstrap_test.go`, `e2e/devx/dxac01_test.go`, `e2e/devx/dxac02_test.go`, `e2e/devx/dxac27_test.go`, `e2e/devx/dxac28_test.go` |
+| `D2.1` | `internal/cli/mode.go`, the existing `internal/cli/*_test.go` files, `internal/hoststate/*`, `internal/prompt/*`, `internal/testhook/*`, `e2e/devx/product_binary_test.go`, `e2e/devx/host_guards_test.go` |
+| `D2.2` | `internal/bootstrap/*` except `steps.go`, `internal/cli/bootstrap.go`, `internal/cli/bootstrap_test.go`, `e2e/devx/bootstrap_no_terminal_test.go` |
+| `D2.3` | `internal/service/*`, `internal/cli/service.go`, `internal/cli/service_test.go`, `e2e/devx/dxh/ensure_bootstrap.go`, `e2e/devx/dxh/ensure_bootstrap_test.go`, `e2e/devx/bootstrap_e2e_test.go`, `e2e/devx/container_and_cert_test.go`, `e2e/devx/autostart_test.go`, `e2e/devx/service_stop_start_test.go` |
 | `D2.4` | `internal/endpointcert/*`, `internal/masterkey/*`, `internal/image/*` |
 | `D2.5` | Every layer-2 file after `D2.1` to `D2.4` merge. `docs/reviews/devx-layer-2.md`. |
 
