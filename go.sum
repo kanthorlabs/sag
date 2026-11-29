@@ -20,6 +20,8 @@ github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.51.2 h1:0pAc0rvmnnJRRoK1j
 github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.51.2/go.mod h1:eYXOfgLJovFQskQQ1gCpBJytYtQgOVY6+eVq87fr5VU=
 github.com/aws/aws-sdk-go-v2/service/signin v1.14.2 h1:jY6/9VqXDU4CBpd4RkG12VvbOWKEP3jNo5wZnz1rFSE=
 github.com/aws/aws-sdk-go-v2/service/signin v1.14.2/go.mod h1:InhTMDzNCNRSILLyYU2jepaIzKRK/Oj0QaKwJeCVWcA=
+github.com/aws/aws-sdk-go-v2/service/ssm v1.84.2 h1:THFK52Hv/cHectZxYkTljBhvioK9Fd6NDhCO7dgKCjY=
+github.com/aws/aws-sdk-go-v2/service/ssm v1.84.2/go.mod h1:8OAhwzEK2upgUuIRWuCr9HGUtTt/KSch1h7EWUhT+fg=
 github.com/aws/aws-sdk-go-v2/service/sso v1.39.7 h1:M+J+44edhVK8f9Y0U9owjPOfGjBmH9lrY4xHoLbK22g=
 github.com/aws/aws-sdk-go-v2/service/sso v1.39.7/go.mod h1:VBU8OTm/LoMUUV2OG02Zs6p/SAUg8jYBjsqJ0mRjg+E=
 github.com/aws/aws-sdk-go-v2/service/ssooidc v1.44.7 h1:ZqLoBJ9CBOmzDCBR1SyOdzgVARtATujw2YK3Qezzzg0=
@@ -28,6 +30,8 @@ github.com/aws/aws-sdk-go-v2/service/sts v1.53.2 h1:nLsYkVhvseSf0aBwvXwEjoYn9vN3
 github.com/aws/aws-sdk-go-v2/service/sts v1.53.2/go.mod h1:7f/XsI45+GK2yL0Gg0gojsNXVlXx9+qtCSYk2HdE308=
 github.com/aws/smithy-go v1.28.11 h1:2aArhkXe0dFld6IFMlaVy47SbSdU/ZGbDaE7X2DjZkI=
 github.com/aws/smithy-go v1.28.11/go.mod h1:YE2RhdIuDbA5E5bTdciG9KrW3+TiEONeUWCqxX9i1Fc=
+github.com/coder/websocket v1.8.15 h1:6B2JPeOGlpff2Uz6vOEH1Vzpi0iUz20A+lPVhPHtNUA=
+github.com/coder/websocket v1.8.15/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
 github.com/creack/pty v1.1.24 h1:bJrF4RRfyJnbTJqzRLHzcGaZK1NeM5kTC9jGgovnR1s=
 github.com/creack/pty v1.1.24/go.mod h1:08sCNb52WyoAwi2QDyzUCTgcvVFhUzewun7wtTfvcwE=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
@@ -69,6 +73,8 @@ github.com/tailscale/hujson v0.0.0-20221223112325-20486734a56a h1:SJy1Pu0eH1C29X
 github.com/tailscale/hujson v0.0.0-20221223112325-20486734a56a/go.mod h1:DFSS3NAGHthKo1gTlmEcSBiZrRJXi28rLNd/1udP1c8=
 github.com/yosida95/uritemplate/v3 v3.0.2 h1:Ed3Oyj9yrmi9087+NczuL5BwkIc4wvTb5zIM+UJPGz4=
 github.com/yosida95/uritemplate/v3 v3.0.2/go.mod h1:ILOh0sOhIJR3+L/8afwt/kE++YT040gmv5BQTMR2HP4=
+go.uber.org/goleak v1.3.0 h1:2K3zAYmnTNqV73imy9J1T3WC+gmCePx2hEGkimedGto=
+go.uber.org/goleak v1.3.0/go.mod h1:CoHD4mav9JJNrW/WLlf7HGZPjdw8EucARQHekz1X6bE=
 go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
 go.yaml.in/yaml/v3 v3.0.6/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
 golang.org/x/oauth2 v0.35.0 h1:Mv2mzuHuZuY2+bkyWXIHMfhNdJAdwW3FuWeCPYN5GVQ=

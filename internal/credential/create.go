@@ -21,6 +21,7 @@ type CreateOptions struct {
 	Description       string
 	TLS               core.TLSMode
 	TLSCAPem          []byte
+	Via               string
 	Stdin             bool
 	AcceptFailedCheck bool
 	Backend           string
@@ -30,7 +31,7 @@ type CreateOptions struct {
 	Storage      secret.SecureStorage
 	StorageErr   error
 	KindLookup   func(string) (core.CredentialKind, bool)
-	CheckCred    func(ctx context.Context, kind string, tls core.TLSMode, cred secret.Credential, caPem []byte) error
+	CheckCred    func(ctx context.Context, kind string, tls core.TLSMode, cred secret.Credential, caPem []byte, via string) error
 	ServiceStart func(ctx context.Context, out io.Writer) error
 	ContainerRun func(ctx context.Context) (bool, error)
 	OpenTTY      func() (*os.File, error)
@@ -46,6 +47,11 @@ func Create(ctx context.Context, opts CreateOptions) error {
 	}
 	if err := checkResourceAbsent(opts.CfgDir, opts.Name); err != nil {
 		return err
+	}
+	if opts.Via != "" {
+		if err := checkDependencyPresent(opts.CfgDir, opts.Via); err != nil {
+			return err
+		}
 	}
 	if opts.StorageErr == nil {
 		if err := checkSecretAbsent(ctx, opts.Storage, secretConnName(opts.Backend, opts.Name)); err != nil {
@@ -95,7 +101,7 @@ func Create(ctx context.Context, opts CreateOptions) error {
 		fmt.Fprintln(opts.Err, "warn dsn host is a loopback address; in the container it is the container; for a database on this machine use host.containers.internal; on Linux the database must listen on a non-loopback address")
 	}
 
-	checkErr := opts.CheckCred(ctx, opts.Kind, opts.TLS, cred, opts.TLSCAPem)
+	checkErr := opts.CheckCred(ctx, opts.Kind, opts.TLS, cred, opts.TLSCAPem, opts.Via)
 	if checkErr != nil {
 		if opts.AcceptFailedCheck {
 			fmt.Fprintf(opts.Err, "warn %v\n", checkErr)
@@ -149,7 +155,7 @@ func applyCreate(ctx context.Context, opts CreateOptions, cred secret.Credential
 
 	connRef := backendRefPrefix(opts.Backend) + connName
 	caRef := backendRefPrefix(opts.Backend) + caName
-	if err := addResourceToYAML(opts.CfgDir, opts.Name, opts.Kind, opts.Description, opts.TLS, opts.Agents, connRef, caRef, len(opts.TLSCAPem) > 0); err != nil {
+	if err := addResourceToYAML(opts.CfgDir, opts.Name, opts.Kind, opts.Description, opts.TLS, opts.Via, opts.Agents, connRef, caRef, len(opts.TLSCAPem) > 0); err != nil {
 		return rollback(ctx, opts, snapshot, created, err)
 	}
 

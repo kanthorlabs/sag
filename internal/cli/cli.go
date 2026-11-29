@@ -26,6 +26,7 @@ const usage = `usage:
   sag service start
   sag service stop
   sag credential create <name> --kind <kind> [--agent <sub>]...
+  sag credential refresh <dep>
   sag credential list [--json]
   sag credential inspect <name> [--json]
   sag credential delete <name>
@@ -77,6 +78,7 @@ var commands = []command{
 	{path: []string{"service", "start"}, run: serviceStart, kind: kindHostOnly},
 	{path: []string{"service", "stop"}, run: serviceStop, kind: kindHostOnly},
 	{path: []string{"credential", "create"}, run: credentialCreate, kind: kindHostOnly},
+	{path: []string{"credential", "refresh"}, run: credentialRefresh, kind: kindHostOnly},
 	{path: []string{"credential", "list"}, run: credentialList, kind: kindHostOnly},
 	{path: []string{"credential", "inspect"}, run: credentialInspect, kind: kindHostOnly},
 	{path: []string{"credential", "delete"}, run: credentialDelete, kind: kindHostOnly},

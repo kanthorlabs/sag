@@ -111,6 +111,10 @@ func (f ProductFlags) Secret(source, target, mode string) string {
 	return source + ",type=" + f.SecretType + ",target=" + target + ",uid=" + strconv.Itoa(f.SecretUID) + ",mode=" + mode
 }
 
+func (f ProductFlags) DepSecret(name string) string {
+	return name + ",type=" + f.SecretType + ",uid=" + strconv.Itoa(f.SecretUID) + ",mode=" + f.SecretMode
+}
+
 func RunArgs(cfg *config.Config, opts RunOpts) []string {
 	p := DefaultFlags.Product
 	l := DefaultFlags.LogFlags
@@ -128,8 +132,20 @@ func RunArgs(cfg *config.Config, opts RunOpts) []string {
 	for _, name := range SecretMounts(cfg) {
 		args = append(args, "--secret", p.Secret(name, name, ""))
 	}
+	for _, name := range DepSecretNames(cfg) {
+		args = append(args, "--secret", p.DepSecret(name))
+	}
 	if ep := testhook.AWSEndpoint(); ep != "" {
 		args = append(args, "-e", "AWS_ENDPOINT_URL_SECRETS_MANAGER="+ep)
+	}
+	if ep := testhook.SSOEndpoint(); ep != "" {
+		args = append(args, "-e", "AWS_ENDPOINT_URL_SSO="+ep)
+	}
+	if ep := testhook.SSOOIDCEndpoint(); ep != "" {
+		args = append(args, "-e", "AWS_ENDPOINT_URL_SSO_OIDC="+ep)
+	}
+	if ep := testhook.SSMEndpoint(); ep != "" {
+		args = append(args, "-e", "AWS_ENDPOINT_URL_SSM="+ep)
 	}
 	args = append(args, opts.Image)
 	return append(args, "serve")
@@ -165,8 +181,20 @@ func Quadlet(cfg *config.Config, opts RunOpts) string {
 	for _, name := range SecretMounts(cfg) {
 		fmt.Fprintln(&b, "Secret="+p.Secret(name, name, ""))
 	}
+	for _, name := range DepSecretNames(cfg) {
+		fmt.Fprintln(&b, "Secret="+p.DepSecret(name))
+	}
 	if ep := testhook.AWSEndpoint(); ep != "" {
 		fmt.Fprintln(&b, "Environment=AWS_ENDPOINT_URL_SECRETS_MANAGER="+ep)
+	}
+	if ep := testhook.SSOEndpoint(); ep != "" {
+		fmt.Fprintln(&b, "Environment=AWS_ENDPOINT_URL_SSO="+ep)
+	}
+	if ep := testhook.SSOOIDCEndpoint(); ep != "" {
+		fmt.Fprintln(&b, "Environment=AWS_ENDPOINT_URL_SSO_OIDC="+ep)
+	}
+	if ep := testhook.SSMEndpoint(); ep != "" {
+		fmt.Fprintln(&b, "Environment=AWS_ENDPOINT_URL_SSM="+ep)
 	}
 	fmt.Fprintln(&b)
 	fmt.Fprintln(&b, "[Service]")

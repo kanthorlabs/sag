@@ -162,7 +162,7 @@ func openWith(t *testing.T, kind, dsn string, approvals core.ApprovalVerifier, w
 	}
 	creds := map[string]secret.Credential{"sag-main": secret.NewCredential("sag-main", []byte(dsn))}
 	r := openResult{inv: inventory.New(), sched: &fakeScheduler{}, log: &strings.Builder{}}
-	r.set, err = openResources(context.Background(), slog.New(slog.NewJSONHandler(r.log, nil)), cfg, creds, nil, scrub.New(nil), r.inv, approvals, wrap, r.sched)
+	r.set, err = openResources(context.Background(), slog.New(slog.NewJSONHandler(r.log, nil)), cfg, creds, nil, scrub.New(nil), r.inv, approvals, wrap, r.sched, nil)
 	t.Cleanup(func() { closeResources(slog.New(slog.NewJSONHandler(io.Discard, nil)), r.set) })
 	if err != nil {
 		t.Fatalf("openResources: %v", err)

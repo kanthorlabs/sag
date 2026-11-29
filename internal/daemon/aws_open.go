@@ -93,7 +93,7 @@ func awsCredentialValues(file []byte) []string {
 	return out
 }
 
-func awsOpenFunc(log *slog.Logger, loader AWSLoader, scrubber scrub.Scrubber, inv *inventory.Inventory, opened *resourceSet, name string, r config.Resource, creds map[string]secret.Credential, adapter core.Adapter, approvals core.ApprovalVerifier, wrap func(sql.Dialect) sql.Dialect) func(context.Context) (core.Resource, error) {
+func awsOpenFunc(log *slog.Logger, loader AWSLoader, scrubber scrub.Scrubber, inv *inventory.Inventory, opened *resourceSet, name string, r config.Resource, creds map[string]secret.Credential, adapter core.Adapter, approvals core.ApprovalVerifier, wrap func(sql.Dialect) sql.Dialect, sup *DepSupervisor) func(context.Context) (core.Resource, error) {
 	return func(ctx context.Context) (core.Resource, error) {
 		loaded, err := LoadAWSRefs(ctx, loader, r, creds)
 		if err != nil {
@@ -104,7 +104,7 @@ func awsOpenFunc(log *slog.Logger, loader AWSLoader, scrubber scrub.Scrubber, in
 			scrubber.Add(loaded[string(ref)])
 		}
 		cred := loaded[string(r.Connection)]
-		res, err := openResource(ctx, adapter, ResourceConfig(name, r, loaded, approvals), cred, wrap)
+		res, err := openResource(ctx, adapter, ResourceConfig(name, r, loaded, approvals, sup), cred, wrap)
 		if err != nil {
 			log.Error("resource open failed", "resource", name, "error", err.Error())
 			return nil, err
@@ -113,6 +113,7 @@ func awsOpenFunc(log *slog.Logger, loader AWSLoader, scrubber scrub.Scrubber, in
 			_ = res.Close()
 			return nil, err
 		}
+		log.Info("resource open", "resource", name)
 		opened.add(res)
 		return res, nil
 	}

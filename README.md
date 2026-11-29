@@ -219,6 +219,33 @@ sag credential delete mydb
 
 `credential delete` reads the typed resource name from the terminal (`/dev/tty`) only. It has no `--yes`, `--stdin`, or `--json` flag; each of these flags gives exit 2. Without a terminal, or with a wrong typed name, it exits 3 and changes nothing.
 
+### Databases behind an AWS bastion
+
+SAG reaches a database through an AWS Systems Manager port-forwarding session to a bastion instance. SAG opens the session itself; no `aws` CLI or plugin runs in the container. SAG uses the SSO profile of your host.
+
+1. Log in to SSO on the host:
+   ```sh
+   aws sso login --profile <profile>
+   ```
+2. Register the bastion as a dependency:
+   ```sh
+   sag credential create <dep> --kind aws-ssm \
+     --target <bastion-instance-id> --region <region> --profile <profile>
+   ```
+   SAG checks the SSO credentials, copies the cached SSO token into the Podman secret `sag-dep-<dep>.sso`, and restarts SAG.
+3. Register the database through the bastion. Use the database hostname as the bastion sees it (for example the RDS endpoint):
+   ```sh
+   sag credential create <db> --kind postgres --agent claude-code --via <dep>
+   sag resource test <db>
+   ```
+4. When the SSO session ends, a tool call on `<db>` returns `resource_unavailable` and `sag logs daemon` shows `aws sso session expired; run sag credential refresh <dep>`. Run:
+   ```sh
+   sag credential refresh <dep>
+   ```
+   On a terminal, this runs `aws sso login` when the token is expired, updates the secret, and restarts SAG.
+
+`sag credential delete <dep>` refuses while a resource lists the dependency in `via`. The IAM role needs `ssm:StartSession` on the bastion with the document `AWS-StartPortForwardingSessionToRemoteHost`.
+
 ### Logs
 
 ```sh

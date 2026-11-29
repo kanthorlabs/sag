@@ -1,12 +1,15 @@
 package daemon
 
 import (
+	"context"
+	"net"
+
 	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/core"
 	"github.com/kanthorlabs/sag/internal/secret"
 )
 
-func ResourceConfig(name string, r config.Resource, creds map[string]secret.Credential, approvals core.ApprovalVerifier) core.ResourceConfig {
+func ResourceConfig(name string, r config.Resource, creds map[string]secret.Credential, approvals core.ApprovalVerifier, sup *DepSupervisor) core.ResourceConfig {
 	rc := core.ResourceConfig{
 		Name:                            name,
 		Kind:                            r.Kind,
@@ -19,6 +22,12 @@ func ResourceConfig(name string, r config.Resource, creds map[string]secret.Cred
 	}
 	if r.TLSCA != "" {
 		rc.TLSCA = creds[string(r.TLSCA)].Reveal()
+	}
+	if sup != nil && len(r.Via) > 0 {
+		depName := r.Via[0]
+		rc.Dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			return sup.DialContext(depName, ctx, network, addr)
+		}
 	}
 	return rc
 }

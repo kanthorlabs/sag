@@ -46,10 +46,22 @@ type resourceYAML struct {
 	Connection  string   `yaml:"connection"`
 	TLS         string   `yaml:"tls,omitempty"`
 	TLSCA       string   `yaml:"tls_ca,omitempty"`
+	Via         []string `yaml:"via,omitempty"`
 	Agents      []string `yaml:"agents"`
 }
 
-func addResourceToYAML(cfgDir, name, kind, description string, tls core.TLSMode, agents []string, connRef, caRef string, hasCA bool) error {
+func checkDependencyPresent(cfgDir, depName string) error {
+	cfg, err := loadSAGConfig(cfgDir)
+	if err != nil {
+		return err
+	}
+	if _, exists := cfg.Dependencies[depName]; !exists {
+		return fmt.Errorf("dependency %s: not found", depName)
+	}
+	return nil
+}
+
+func addResourceToYAML(cfgDir, name, kind, description string, tls core.TLSMode, via string, agents []string, connRef, caRef string, hasCA bool) error {
 	path := filepath.Join(cfgDir, "sag.yaml")
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -77,6 +89,9 @@ func addResourceToYAML(cfgDir, name, kind, description string, tls core.TLSMode,
 	}
 	if hasCA {
 		res.TLSCA = caRef
+	}
+	if via != "" {
+		res.Via = []string{via}
 	}
 
 	var resNode yaml.Node

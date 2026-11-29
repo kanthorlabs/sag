@@ -32,6 +32,17 @@ func SecretMounts(cfg *config.Config) []string {
 	return append([]string{secret.MasterKeyName}, rest...)
 }
 
+func DepSecretNames(cfg *config.Config) []string {
+	var names []string
+	for depName, d := range cfg.Dependencies {
+		if d.Kind == "aws-ssm" {
+			names = append(names, "sag-dep-"+depName+".sso")
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
 func isAWSRef(ref config.SecretRef) bool {
 	return strings.HasPrefix(string(ref), "aws-sm:")
 }

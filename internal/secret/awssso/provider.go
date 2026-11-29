@@ -1,0 +1,192 @@
+package awssso
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/sso"
+	"github.com/aws/aws-sdk-go-v2/service/ssooidc"
+)
+
+var ErrSSOExpired = errors.New("aws sso session expired")
+
+type SSOEndpointOptions struct {
+	SSOBaseEndpoint     string
+	SSOOIDCBaseEndpoint string
+}
+
+type Provider struct {
+	secret SSOSecret
+	scrub  func(string)
+	endpts SSOEndpointOptions
+
+	mu           sync.Mutex
+	accessTok    string
+	refreshTok   string
+	tokExpiry    time.Time
+	regExpiry    time.Time
+	cachedKey    string
+	cachedSecret string
+	cachedToken  string
+	credExpiry   time.Time
+}
+
+func NewProvider(s SSOSecret, scrub func(string), endpts SSOEndpointOptions) *Provider {
+	if scrub == nil {
+		scrub = func(string) {}
+	}
+	p := &Provider{
+		secret:     s,
+		scrub:      scrub,
+		endpts:     endpts,
+		accessTok:  s.AccessToken,
+		refreshTok: s.RefreshToken,
+	}
+	scrub(s.AccessToken)
+	if s.RefreshToken != "" {
+		scrub(s.RefreshToken)
+	}
+	if s.ClientSecret != "" {
+		scrub(s.ClientSecret)
+	}
+	if s.ExpiresAt != "" {
+		if t, err := time.Parse(time.RFC3339, s.ExpiresAt); err == nil {
+			p.tokExpiry = t
+		}
+	}
+	if s.RegistrationExpiresAt != "" {
+		if t, err := time.Parse(time.RFC3339, s.RegistrationExpiresAt); err == nil {
+			p.regExpiry = t
+		}
+	}
+	return p
+}
+
+func (p *Provider) GetRoleCredentials(ctx context.Context) (accessKeyId, secretAccessKey, sessionToken string, err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.cachedKey != "" && time.Until(p.credExpiry) > 5*time.Minute {
+		return p.cachedKey, p.cachedSecret, p.cachedToken, nil
+	}
+
+	tok, err := p.accessToken(ctx)
+	if err != nil {
+		return "", "", "", err
+	}
+
+	client := ssoClient(p.secret.Region, p.endpts.SSOBaseEndpoint)
+	out, err := client.GetRoleCredentials(ctx, &sso.GetRoleCredentialsInput{
+		AccessToken: aws.String(tok),
+		AccountId:   aws.String(p.secret.AccountId),
+		RoleName:    aws.String(p.secret.RoleName),
+	})
+	if err != nil {
+		if isAuthError(err) {
+			return "", "", "", ErrSSOExpired
+		}
+		return "", "", "", fmt.Errorf("sso: get role credentials: %w", err)
+	}
+	if out.RoleCredentials == nil {
+		return "", "", "", fmt.Errorf("sso: empty role credentials")
+	}
+
+	key := aws.ToString(out.RoleCredentials.AccessKeyId)
+	sec := aws.ToString(out.RoleCredentials.SecretAccessKey)
+	sessTok := aws.ToString(out.RoleCredentials.SessionToken)
+
+	p.scrub(key)
+	p.scrub(sec)
+	p.scrub(sessTok)
+
+	expiry := time.Now().Add(time.Hour)
+	if out.RoleCredentials.Expiration != 0 {
+		expiry = time.UnixMilli(out.RoleCredentials.Expiration)
+	}
+	p.cachedKey = key
+	p.cachedSecret = sec
+	p.cachedToken = sessTok
+	p.credExpiry = expiry
+
+	return key, sec, sessTok, nil
+}
+
+func (p *Provider) accessToken(ctx context.Context) (string, error) {
+	if time.Until(p.tokExpiry) > 5*time.Minute {
+		return p.accessTok, nil
+	}
+
+	if p.refreshTok == "" || (!p.regExpiry.IsZero() && time.Now().After(p.regExpiry)) {
+		return "", ErrSSOExpired
+	}
+
+	client := ssooidcClient(p.secret.Region, p.endpts.SSOOIDCBaseEndpoint)
+	out, err := client.CreateToken(ctx, &ssooidc.CreateTokenInput{
+		ClientId:     aws.String(p.secret.ClientId),
+		ClientSecret: aws.String(p.secret.ClientSecret),
+		GrantType:    aws.String("refresh_token"),
+		RefreshToken: aws.String(p.refreshTok),
+	})
+	if err != nil {
+		if isAuthError(err) {
+			return "", ErrSSOExpired
+		}
+		return "", ErrSSOExpired
+	}
+
+	newTok := aws.ToString(out.AccessToken)
+	p.scrub(newTok)
+	p.accessTok = newTok
+
+	exp := time.Now().Add(time.Duration(out.ExpiresIn) * time.Second)
+	p.tokExpiry = exp
+
+	if out.RefreshToken != nil {
+		newRefresh := aws.ToString(out.RefreshToken)
+		p.scrub(newRefresh)
+		p.refreshTok = newRefresh
+	}
+
+	return newTok, nil
+}
+
+func isAuthError(err error) bool {
+	msg := err.Error()
+	return strings.Contains(msg, "403") ||
+		strings.Contains(msg, "401") ||
+		strings.Contains(msg, "UnauthorizedException") ||
+		strings.Contains(msg, "AccessDeniedException") ||
+		strings.Contains(msg, "InvalidClientException") ||
+		strings.Contains(msg, "ExpiredTokenException") ||
+		strings.Contains(msg, "InvalidGrantException") ||
+		strings.Contains(msg, "ExpiredGrantException") ||
+		strings.Contains(msg, "AuthorizationPendingException")
+}
+
+func ssoClient(region, baseEndpoint string) *sso.Client {
+	opts := sso.Options{Region: region}
+	if baseEndpoint == "" {
+		baseEndpoint = os.Getenv("AWS_ENDPOINT_URL_SSO")
+	}
+	if baseEndpoint != "" {
+		opts.BaseEndpoint = aws.String(baseEndpoint)
+	}
+	return sso.New(opts)
+}
+
+func ssooidcClient(region, baseEndpoint string) *ssooidc.Client {
+	opts := ssooidc.Options{Region: region}
+	if baseEndpoint == "" {
+		baseEndpoint = os.Getenv("AWS_ENDPOINT_URL_SSO_OIDC")
+	}
+	if baseEndpoint != "" {
+		opts.BaseEndpoint = aws.String(baseEndpoint)
+	}
+	return ssooidc.New(opts)
+}

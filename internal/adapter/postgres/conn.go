@@ -29,6 +29,8 @@ const messageTooLarge = "upstream error, message exceeds 16777216 bytes"
 
 const acquireTimedOut = "timed out waiting for a connection"
 
+const depMaxConnIdleTime = 15 * time.Minute
+
 var errPoolSize = errors.New("pool_size is out of range")
 
 type pool struct {
@@ -49,6 +51,9 @@ func newPool(ctx context.Context, cc *pgx.ConnConfig, cfg core.ResourceConfig) (
 	pc.MinConns = 0
 	pc.MinIdleConns = 0
 	pc.AfterConnect = prepareConn
+	if cfg.Dial != nil {
+		pc.MaxConnIdleTime = depMaxConnIdleTime
+	}
 	p, err := pgxpool.NewWithConfig(ctx, pc)
 	if err != nil {
 		return nil, fmt.Errorf("pool: %w", err)

@@ -62,3 +62,15 @@ func RequireHTTPS() bool {
 func AWSEndpoint() string {
 	return os.Getenv("SAG_TEST_AWS_ENDPOINT")
 }
+
+func SSOEndpoint() string {
+	return os.Getenv("SAG_TEST_AWS_ENDPOINT_SSO")
+}
+
+func SSOOIDCEndpoint() string {
+	return os.Getenv("SAG_TEST_AWS_ENDPOINT_SSO_OIDC")
+}
+
+func SSMEndpoint() string {
+	return os.Getenv("SAG_TEST_AWS_ENDPOINT_SSM")
+}
