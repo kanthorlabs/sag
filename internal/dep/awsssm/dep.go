@@ -21,13 +21,14 @@ type channelRef struct {
 }
 
 type Dep struct {
-	name     string
-	target   string
-	region   string
-	document string
-	provider *awssso.Provider
-	endpoint string
-	scrubFn  func(string)
+	name      string
+	target    string
+	region    string
+	document  string
+	provider  *awssso.Provider
+	endpoint  string
+	scrubFn   func(string)
+	starterFn func(key, sec, tok string) ssm.SessionStarter
 
 	mu     sync.Mutex
 	closed bool
@@ -59,16 +60,19 @@ func newDep(cfg core.DependencyConfig) (*Dep, error) {
 		scrubFn = func(string) {}
 	}
 
+	starterFn, _ := cfg["starterFn"].(func(key, sec, tok string) ssm.SessionStarter)
+
 	provider := awssso.NewProvider(ssoSec, scrubFn, endpts)
 
 	return &Dep{
-		name:     name,
-		target:   target,
-		region:   region,
-		document: document,
-		provider: provider,
-		endpoint: endpoint,
-		scrubFn:  scrubFn,
+		name:      name,
+		target:    target,
+		region:    region,
+		document:  document,
+		provider:  provider,
+		endpoint:  endpoint,
+		scrubFn:   scrubFn,
+		starterFn: starterFn,
 	}, nil
 }
 
@@ -134,7 +138,12 @@ func (d *Dep) DialContext(ctx context.Context, network, addr string) (net.Conn, 
 		return nil, fmt.Errorf("aws-ssm: credentials: %w", err)
 	}
 
-	starter := buildSSMClient(d.region, d.endpoint, key, sec, tok)
+	var starter ssm.SessionStarter
+	if d.starterFn != nil {
+		starter = d.starterFn(key, sec, tok)
+	} else {
+		starter = buildSSMClient(d.region, d.endpoint, key, sec, tok)
+	}
 	dialer := ssm.NewDialer(starter, d.target, d.document, d.scrubFn)
 
 	conn, err := dialer.DialContext(ctx, network, addr)
