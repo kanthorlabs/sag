@@ -140,7 +140,7 @@ type GroupStorage interface {
 
 | Operation | Contract |
 |---|---|
-| `ReadGroup` | Return the current value and an opaque version token. Return `ErrNotFound` when the item does not exist. Only `GroupManager` calls it. |
+| `ReadGroup` | Return the current value and an opaque version token. Return `ErrNotFound` when the item does not exist. Only `GroupEditor` calls it. |
 | `WriteGroup` | Store `blob` only when the current version token equals `token`. Otherwise return `ErrConflict` and change nothing. Apply `labels` to the item. |
 | `InitGroup` | Create the item with the value `{}` and `labels`. Return nil when the item exists. |
 | `Metadata` | The `SecureStorage` operation on the item name. It never reads the value. |
@@ -149,15 +149,15 @@ type GroupStorage interface {
 - The `SecureStorage` interface does not change.
 - The exception of section 4.3 applies to `ReadGroup`.
 
-### 4.2 `GroupManager`
+### 4.2 `GroupEditor`
 
-`GroupManager` in `internal/secret` holds the backend-neutral logic once.
+`GroupEditor` in `internal/secret` holds the backend-neutral logic once.
 
 ```go
-type GroupManager struct{ /* storage GroupStorage, group name, clock, sleep */ }
+type GroupEditor struct{ /* storage GroupStorage, group name, clock, sleep */ }
 
-func (m *GroupManager) AddKey(ctx context.Context, item, key string, value Credential) error
-func (m *GroupManager) RemoveKey(ctx context.Context, item, key string) error
+func (m *GroupEditor) AddKey(ctx context.Context, item, key string, value Credential) error
+func (m *GroupEditor) RemoveKey(ctx context.Context, item, key string) error
 ```
 
 `AddKey`:
@@ -183,14 +183,14 @@ Common rules:
 
 - At most 5 attempts. The wait before attempt n+1 is a random value in [d/2, d], with d = 100 ms × 2^(n-1), at most 2 s.
 - After 5 conflicts, return `group <group>: concurrent update; try again`.
-- `GroupManager` sets every byte of each decoded and encoded buffer to zero before it returns.
+- `GroupEditor` sets every byte of each decoded and encoded buffer to zero before it returns.
 - The caller holds `<cfg>/lock` for the whole operation.
 
 ### 4.3 Host read exception
 
 PRD-devx 11.1 states that host commands never call `Load`. This exception applies:
 
-- `GroupManager.AddKey` and `GroupManager.RemoveKey` read the group value on the host through `ReadGroup`. No other host code path reads a value.
+- `GroupEditor.AddKey` and `GroupEditor.RemoveKey` read the group value on the host through `ReadGroup`. No other host code path reads a value.
 - A group value, a key value, and a part of either never go to a log, an error, a format call, standard output, or standard error.
 - `list` and `inspect` never call `ReadGroup` or `Load`.
 
@@ -369,7 +369,7 @@ The PRD text wins over the plan and over the tests. A test that conflicts with t
 | ID | Criterion | Environment | Layer |
 |---|---|---|---|
 | SG-AC1 | `sag config check` gives exit 1 and the exact text of section 3.3 for each rule of the table, with one `sag.yaml` fixture per rule. A valid file with one `podman` group, one `aws-sm` group, one `writable: false` group, `default_group`, and one grouped resource per group gives exit 0. | unit | 1 |
-| SG-AC2 | `GroupManager` against an in-memory fake `GroupStorage`: `AddKey` on an absent item calls `InitGroup` and stores `{"orders.conn":"v"}`. A second `AddKey` of the same key returns `ErrExists` and makes no write call. `RemoveKey` of the last key stores `{}` and never deletes the item. `RemoveKey` of an absent key makes no write call. Each write passes the label `sag.group=<group>`. | unit | 1 |
+| SG-AC2 | `GroupEditor` against an in-memory fake `GroupStorage`: `AddKey` on an absent item calls `InitGroup` and stores `{"orders.conn":"v"}`. A second `AddKey` of the same key returns `ErrExists` and makes no write call. `RemoveKey` of the last key stores `{}` and never deletes the item. `RemoveKey` of an absent key makes no write call. Each write passes the label `sag.group=<group>`. | unit | 1 |
 | SG-AC3 | `AddKey` on a group whose encoded value would be 65537 bytes returns the exact size error text and makes zero `WriteGroup` calls. At exactly 65536 bytes, the write occurs. | unit | 1 |
 | SG-AC4 | A group value `[1]`, a value `{"a":1}`, and a value `not json` each give the exact text `group item <item>: invalid JSON` from `AddKey` and `RemoveKey`. The error text holds no byte of the value. | unit | 1 |
 | SG-AC5 | Conflict retry: a fake returns `ErrConflict` on the first two `WriteGroup` calls. `AddKey` succeeds on attempt 3 and reads the group again before each attempt. A fake that always returns `ErrConflict` gives the exact text `group <group>: concurrent update; try again` after exactly 5 write attempts. The waits are inside [d/2, d] of section 4.2, observed through an injected sleep function. | unit | 1 |
@@ -401,7 +401,7 @@ The PRD text wins over the plan and over the tests. A test that conflicts with t
 
 - 7.1: add `[--group <group>] [--existing-key <key>]` to the synopsis.
 - 8: replace "No source file outside tests contains the string `--showsecret`" with "Exactly one source file outside tests contains the string `--showsecret`: the file of the Podman `ReadGroup` (PRD-groups 4.4)".
-- 11.1: add "Exception: `GroupManager` reads a group value on the host (PRD-groups 4.3)".
+- 11.1: add "Exception: `GroupEditor` reads a group value on the host (PRD-groups 4.3)".
 - DX-AC33: replace "No non-test source file contains `--showsecret`" with "Exactly one non-test source file contains `--showsecret`, the Podman `ReadGroup` file".
 
 ---
@@ -416,3 +416,4 @@ The PRD text wins over the plan and over the tests. A test that conflicts with t
 | G-D4 | `--existing-key` reads no value and runs no connection check. | SAG has no value to check. `sag resource test` proves the reference. |
 | G-D5 | The daemon reads one AWS group item at most once per 30 s. | Opens of one start run inside seconds. The open retry interval is 60 s, so a retry always reads again. |
 | G-D6 | Layer 1 holds the interface, the Podman backend, the CLI, and the daemon Podman path. Layer 2 holds the AWS backend and the daemon AWS path. | Layer 1 is usable end to end without AWS. Layer 2 builds on a verified layer 1. |
+| G-D7 | The backend-neutral add and remove logic is the type `GroupEditor`. | AGENTS.md forbids the vague word Manager in a name. The type edits the keys of one group item. |

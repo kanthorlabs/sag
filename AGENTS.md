@@ -54,7 +54,7 @@ Do not run these targets — they require Podman and build container images:
 
 ## Testing
 
-- `docs/PRD.md`, `docs/PRD-devx.md` and `docs/PRD-deps.md` are the source of truth. Fix the product when it differs from an acceptance criterion. Never weaken an assertion that an acceptance criterion demands.
+- `docs/PRD.md`, `docs/PRD-devx.md`, `docs/PRD-deps.md` and `docs/PRD-groups.md` are the source of truth. Fix the product when it differs from an acceptance criterion. Never weaken an assertion that an acceptance criterion demands.
 - A test that cannot fail does not count. For each new test, break the product, see the test fail, then restore.
 - Never print secrets, DSNs, tokens, or JWTs in test output.
 
