@@ -116,18 +116,21 @@ func resourceFromPaths(name string) (resourceTarget, error) {
 		log := slog.New(slog.NewJSONHandler(io.Discard, nil))
 		sup = daemon.NewDepSupervisor(log)
 		sup.Add(depName, dep)
-		depCtx, depCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		depCtx, depCancel := context.WithCancel(context.Background())
 		readyCh := make(chan struct{}, 1)
 		sup.Start(depCtx, depName, func() { readyCh <- struct{}{} }, nil)
+		waitCtx, waitCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer waitCancel()
 		select {
 		case <-readyCh:
-			depCancel()
-		case <-depCtx.Done():
+		case <-waitCtx.Done():
 			depCancel()
 			sup.Wait()
 			return resourceTarget{}, fmt.Errorf("dependency %s: failed to start in time", depName)
 		}
 		closer = func() {
+			depCancel()
+			sup.Wait()
 			sup.Stop(depName)
 		}
 	}

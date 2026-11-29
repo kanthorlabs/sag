@@ -487,3 +487,69 @@ func TestDepSupervisorNames(t *testing.T) {
 		t.Fatalf("Names = %v; want %v", names, want)
 	}
 }
+
+type blockingStartDep struct {
+	mu         sync.Mutex
+	startedCh  chan struct{}
+	inStart    bool
+	concurrent bool
+}
+
+func (d *blockingStartDep) Kind() string { return "blocking-start" }
+
+func (d *blockingStartDep) Start(ctx context.Context) error {
+	d.mu.Lock()
+	d.inStart = true
+	d.mu.Unlock()
+	close(d.startedCh)
+	<-ctx.Done()
+	d.mu.Lock()
+	d.inStart = false
+	d.mu.Unlock()
+	return nil
+}
+
+func (d *blockingStartDep) Health(_ context.Context) error { return nil }
+
+func (d *blockingStartDep) Stop() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.inStart {
+		d.concurrent = true
+	}
+}
+
+func (d *blockingStartDep) DialContext(_ context.Context, _, _ string) (net.Conn, error) {
+	c1, _ := net.Pipe()
+	return c1, nil
+}
+
+func TestDPAC_B3B4_NoStartStopOverlap(t *testing.T) {
+	defer goleak.VerifyNone(t, goleak.IgnoreTopFunction("testing.(*T).Run"))
+
+	log, _ := newTestLog()
+	dep := &blockingStartDep{startedCh: make(chan struct{})}
+	sup := NewDepSupervisor(log)
+	sup.Add("bastion", dep)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+
+	sup.Start(ctx, "bastion", nil, nil)
+
+	select {
+	case <-dep.startedCh:
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for Start to be entered")
+	}
+
+	cancel()
+	sup.Wait()
+	sup.Stop("bastion")
+
+	dep.mu.Lock()
+	concurrent := dep.concurrent
+	dep.mu.Unlock()
+	if concurrent {
+		t.Fatal("dep.Stop was called while dep.Start was still running (violation of PRD §4.7)")
+	}
+}

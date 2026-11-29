@@ -124,8 +124,13 @@ func Run(ctx context.Context, opts Options) error {
 	})
 
 	sup := NewDepSupervisor(log)
-	defer sup.Wait()
+	defer func() {
+		for _, name := range reverseNames(sup.Names()) {
+			sup.Stop(name)
+		}
+	}()
 	ctx, cancel := context.WithCancel(ctx)
+	defer sup.Wait()
 	defer cancel()
 
 	for _, depName := range sup.startDeps(ctx, cfg, creds, log) {
@@ -133,12 +138,7 @@ func Run(ctx context.Context, opts Options) error {
 	}
 
 	opened, err := openResources(ctx, log, cfg, creds, loader, scrubber, inv, approvals, opts.WrapDialect, sched, sup)
-	defer func() {
-		closeResources(log, opened)
-		for _, name := range reverseNames(sup.Names()) {
-			sup.Stop(name)
-		}
-	}()
+	defer func() { closeResources(log, opened) }()
 	if err != nil {
 		return fatal(errResource, err)
 	}
