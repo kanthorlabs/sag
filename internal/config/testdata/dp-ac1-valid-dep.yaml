@@ -1,0 +1,16 @@
+version: 1
+server:
+  tls_cert: secret:sag-tls-cert
+  tls_key: secret:sag-tls-key
+dependencies:
+  prod-bastion:
+    kind: aws-ssm
+    target: i-0abc123def456
+    region: us-east-1
+    profile: myprofile
+resources:
+  orders:
+    kind: postgres
+    connection: secret:sag-orders
+    via: [prod-bastion]
+    agents: [agent-a]

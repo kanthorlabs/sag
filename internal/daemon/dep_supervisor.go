@@ -33,11 +33,12 @@ const (
 )
 
 type depEntry struct {
-	mu      sync.Mutex
-	name    string
-	dep     core.Dependency
-	state   depState
-	onReady []func()
+	mu         sync.Mutex
+	name       string
+	dep        core.Dependency
+	state      depState
+	onReady    []func()
+	depStopped bool
 }
 
 func (e *depEntry) setState(s depState) {
@@ -94,6 +95,11 @@ func (s *DepSupervisor) Start(ctx context.Context, name string, onReady func(), 
 }
 
 func (s *DepSupervisor) runLifecycle(ctx context.Context, e *depEntry, onUnavailable func()) {
+	defer func() {
+		e.mu.Lock()
+		e.setState(depStateStopped)
+		e.mu.Unlock()
+	}()
 	delay := depInitialDelay
 	for {
 		e.mu.Lock()
@@ -212,11 +218,12 @@ func (s *DepSupervisor) Stop(name string) {
 		return
 	}
 	e.mu.Lock()
-	if e.state == depStateStopped {
+	if e.depStopped {
 		e.mu.Unlock()
 		return
 	}
 	e.setState(depStateStopping)
+	e.depStopped = true
 	e.mu.Unlock()
 
 	start := time.Now()
