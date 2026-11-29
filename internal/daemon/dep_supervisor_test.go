@@ -101,33 +101,72 @@ func newTestLog() (*slog.Logger, *strings.Builder) {
 	return log, buf
 }
 
-func TestDPAC17_StartOrderDepBeforeResource(t *testing.T) {
-	defer goleak.VerifyNone(t, goleak.IgnoreTopFunction("testing.(*T).Run"))
+const slowDepKind = "daemon-slow-dep"
 
-	log, buf := newTestLog()
-	sup := NewDepSupervisor(log)
-	dep := &fakeDep{}
-	sup.Add("bastion", dep)
+const slowDepStartDelay = 200 * time.Millisecond
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+func init() {
+	core.RegisterDep(slowDepFactory{})
+}
 
-	readyCh := make(chan struct{}, 1)
-	sup.Start(ctx, "bastion", func() { readyCh <- struct{}{} }, nil)
+type slowDepFactory struct{}
 
+func (slowDepFactory) Kind() string { return slowDepKind }
+
+func (slowDepFactory) Open(core.DependencyConfig, core.DialFunc) (core.Dependency, error) {
+	return &slowDep{}, nil
+}
+
+type slowDep struct{ fakeDep }
+
+func (d *slowDep) Kind() string { return slowDepKind }
+
+func (d *slowDep) Start(ctx context.Context) error {
 	select {
-	case <-readyCh:
+	case <-time.After(slowDepStartDelay):
 	case <-ctx.Done():
-		t.Fatal("dependency did not become ready in time")
+		return ctx.Err()
+	}
+	return d.fakeDep.Start(ctx)
+}
+
+func TestDPAC17_StartOrderDepBeforeResource(t *testing.T) {
+	resetFake(t)
+	logBuf := &syncBuffer{}
+	log := slog.New(slog.NewJSONHandler(logBuf, nil))
+	sup := NewDepSupervisor(log)
+
+	depSection := "dependencies:\n  bastion:\n    kind: " + slowDepKind + "\n    target: i-0abc\n    region: us-east-1\n    profile: test\n"
+	text := depSection + strings.Replace(testConfig, "kind: postgres", "kind: "+fakeKind, 1) + "    via: [bastion]\n"
+	cfg, err := config.Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	logStr := buf.String()
-	if !strings.Contains(logStr, `"dep_event":"ready"`) {
-		t.Fatalf("expected dep_event=ready in log; got: %s", logStr)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer sup.Shutdown(cancel)
+
+	sup.startDeps(ctx, cfg, map[string]secret.Credential{}, log, scrub.New(nil))
+	if !sup.IsReady("bastion") {
+		t.Fatal("startDeps returned before the dependency finished its first Start")
 	}
 
-	cancel()
-	sup.Wait()
+	creds := map[string]secret.Credential{"sag-main": secret.NewCredential("sag-main", []byte(testDSN))}
+	set, err := openResources(ctx, log, cfg, creds, nil, scrub.New(nil), inventory.New(), fakeApprovals{}, nil, &fakeScheduler{}, sup)
+	if err != nil {
+		t.Fatalf("openResources: %v", err)
+	}
+	defer closeResources(log, set)
+
+	logStr := logBuf.String()
+	readyAt := strings.Index(logStr, `"dep_event":"ready"`)
+	openAt := strings.Index(logStr, `"msg":"resource open"`)
+	if readyAt < 0 || openAt < 0 {
+		t.Fatalf("log lacks dep_event=ready or resource open; got: %s", logStr)
+	}
+	if readyAt > openAt {
+		t.Fatalf("resource open logged before dep_event=ready; got: %s", logStr)
+	}
 }
 
 func TestDPAC18_StopOrderResourceBeforeDep(t *testing.T) {

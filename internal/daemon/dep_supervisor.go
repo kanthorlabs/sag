@@ -366,10 +366,28 @@ func (s *DepSupervisor) startDeps(ctx context.Context, cfg *config.Config, creds
 			continue
 		}
 		s.Add(name, dep)
-		s.Start(ctx, name, nil, nil)
+		outcome := make(chan struct{}, 1)
+		signal := func() {
+			select {
+			case outcome <- struct{}{}:
+			default:
+			}
+		}
+		s.Start(ctx, name, signal, signal)
+		awaitFirstOutcome(ctx, outcome, cfg.Defaults.Limits.ConnectTimeout)
 		started = append(started, name)
 	}
 	return started
+}
+
+func awaitFirstOutcome(ctx context.Context, outcome <-chan struct{}, timeout time.Duration) {
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-outcome:
+	case <-timer.C:
+	case <-ctx.Done():
+	}
 }
 
 func reverseNames(names []string) []string {

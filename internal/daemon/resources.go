@@ -84,6 +84,7 @@ func openResources(ctx context.Context, log *slog.Logger, cfg *config.Config, cr
 			}, timeout)
 			continue
 		}
+		log.Info("resource open", "resource", name)
 		opened.add(res)
 		entry.Resource = res
 		if err := inv.Add(entry); err != nil {
@@ -141,6 +142,7 @@ func reopen(ctx context.Context, log *slog.Logger, inv *inventory.Inventory, ope
 		_ = res.Close()
 		return nil, err
 	}
+	log.Info("resource open", "resource", name)
 	opened.add(res)
 	return res, nil
 }

@@ -113,6 +113,7 @@ func awsOpenFunc(log *slog.Logger, loader AWSLoader, scrubber scrub.Scrubber, in
 			_ = res.Close()
 			return nil, err
 		}
+		log.Info("resource open", "resource", name)
 		opened.add(res)
 		return res, nil
 	}
