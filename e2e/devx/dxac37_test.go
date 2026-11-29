@@ -164,7 +164,7 @@ func DXAC37_CreateTLSCA(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC37: sag resource test mydb-37: %v\n%s", testErr, testOut)
 		}
 
-		caLabel := ac37SecretLabel(ctx, t, "sag-res-mydb-37.ca", "sag.role")
+		caLabel := podmanSecretLabel(ctx, t, "sag-res-mydb-37.ca", "sag.role")
 		if caLabel != "tls_ca" {
 			t.Fatalf("DXAC37: CA secret sag.role label = %q; want %q", caLabel, "tls_ca")
 		}
@@ -202,7 +202,7 @@ func parseTLSPort(line string) string {
 	return line
 }
 
-func ac37SecretLabel(ctx context.Context, t *testing.T, name, label string) string {
+func podmanSecretLabel(ctx context.Context, t *testing.T, name, label string) string {
 	t.Helper()
 	r := dxh.NewRunner()
 	out, err := r.Output(ctx, "podman", "secret", "inspect", name,

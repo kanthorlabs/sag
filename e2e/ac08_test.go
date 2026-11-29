@@ -16,18 +16,18 @@ import (
 )
 
 const (
-	rollbackSub      = "ac08"
-	rollbackResource = "ac08"
-	rollbackDatabase = "sag_ac08"
-	ac08Rows         = 5
+	rollbackSub       = "ac08"
+	rollbackResource  = "ac08"
+	rollbackDatabase  = "sag_ac08"
+	pglogTestRowCount = 5
 )
 
 var (
-	ac08Statement = regexp.MustCompile(`(?m)LOG:\s+(?:statement|execute [^:]*):\s?(.*)$`)
-	ac08Begin     = regexp.MustCompile(`(?i)^\s*(BEGIN|START\s+TRANSACTION)\b`)
-	ac08ReadOnly  = regexp.MustCompile(`(?i)\bREAD\s+ONLY\b`)
-	ac08Rollback  = regexp.MustCompile(`(?i)^\s*ROLLBACK\s*;?\s*$`)
-	ac08Commit    = regexp.MustCompile(`(?i)\bCOMMIT\b|^\s*END\b`)
+	pglogStatementRE = regexp.MustCompile(`(?m)LOG:\s+(?:statement|execute [^:]*):\s?(.*)$`)
+	pglogBeginRE     = regexp.MustCompile(`(?i)^\s*(BEGIN|START\s+TRANSACTION)\b`)
+	pglogReadOnlyRE  = regexp.MustCompile(`(?i)\bREAD\s+ONLY\b`)
+	pglogRollbackRE  = regexp.MustCompile(`(?i)^\s*ROLLBACK\s*;?\s*$`)
+	pglogCommitRE    = regexp.MustCompile(`(?i)\bCOMMIT\b|^\s*END\b`)
 )
 
 func init() {
@@ -78,8 +78,8 @@ func runAC08(t *testing.T, env harness.Env) {
 	if err != nil {
 		t.Fatalf("count: %v", err)
 	}
-	if n != ac08Rows {
-		t.Fatalf("ac08_t has %d rows, want %d", n, ac08Rows)
+	if n != pglogTestRowCount {
+		t.Fatalf("ac08_t has %d rows, want %d", n, pglogTestRowCount)
 	}
 
 	var begins, rollbacks int
@@ -139,18 +139,18 @@ func extractToolText(res *mcp.CallToolResult) string {
 
 func countRollbackLogs(t *testing.T, logs string) (begins, rollbacks int) {
 	t.Helper()
-	for _, m := range ac08Statement.FindAllStringSubmatch(logs, -1) {
+	for _, m := range pglogStatementRE.FindAllStringSubmatch(logs, -1) {
 		stmt := m[1]
-		if ac08Commit.MatchString(stmt) {
+		if pglogCommitRE.MatchString(stmt) {
 			t.Fatalf("server log holds COMMIT: %q", stmt)
 		}
 		switch {
-		case ac08Begin.MatchString(stmt):
-			if !ac08ReadOnly.MatchString(stmt) {
+		case pglogBeginRE.MatchString(stmt):
+			if !pglogReadOnlyRE.MatchString(stmt) {
 				t.Fatalf("transaction is not READ ONLY: %q", stmt)
 			}
 			begins++
-		case ac08Rollback.MatchString(stmt):
+		case pglogRollbackRE.MatchString(stmt):
 			rollbacks++
 		}
 	}

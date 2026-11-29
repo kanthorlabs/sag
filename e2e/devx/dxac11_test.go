@@ -43,9 +43,9 @@ func DXAC11_CreateRejectsForm(t *testing.T, ctx context.Context) {
 		Path:   "/" + canary.Database,
 	}
 
-	ac11Case := func(t *testing.T, name, dsn, wantMsg string) {
+	testCase := func(t *testing.T, name, dsn, wantMsg string) {
 		t.Helper()
-		secretsBefore := ac11SecretNames(ctx, t, r)
+		secretsBefore := podmanSecretNames(ctx, t, r)
 		code, combined := runSAG(t, ctx, []byte(dsn),
 			"credential", "create", name,
 			"--kind", "postgres",
@@ -64,7 +64,7 @@ func DXAC11_CreateRejectsForm(t *testing.T, ctx context.Context) {
 				t.Fatalf("%s: output contains canary part", t.Name())
 			}
 		}
-		secretsAfter := ac11SecretNames(ctx, t, r)
+		secretsAfter := podmanSecretNames(ctx, t, r)
 		for _, sn := range secretsAfter {
 			found := false
 			for _, sb := range secretsBefore {
@@ -82,20 +82,20 @@ func DXAC11_CreateRejectsForm(t *testing.T, ctx context.Context) {
 	t.Run("sslmode_query", func(t *testing.T) {
 		u := *baseURL
 		u.RawQuery = "sslmode=disable"
-		ac11Case(t, "dxac11a", u.String(), "query parameters")
+		testCase(t, "dxac11a", u.String(), "query parameters")
 	})
 
 	t.Run("two_hosts", func(t *testing.T) {
 		u := *baseURL
 		twoHostDSN := u.Scheme + "://" + url.UserPassword(canary.User, canary.Password).String() +
 			"@host.containers.internal:" + port + ",127.0.0.1:" + port + "/" + canary.Database
-		ac11Case(t, "dxac11b", twoHostDSN, "more than one host")
+		testCase(t, "dxac11b", twoHostDSN, "more than one host")
 	})
 
 	t.Run("no_database", func(t *testing.T) {
 		u := *baseURL
 		u.Path = "/"
-		ac11Case(t, "dxac11c", u.String(), "postgres URL")
+		testCase(t, "dxac11c", u.String(), "postgres URL")
 	})
 
 	t.Run("invalid_name", func(t *testing.T) {
@@ -115,15 +115,15 @@ func DXAC11_CreateRejectsForm(t *testing.T, ctx context.Context) {
 	})
 
 	t.Run("name_in_use", func(t *testing.T) {
-		ac11Case(t, "canary", baseURL.String(), "resource canary exists; delete it first")
+		testCase(t, "canary", baseURL.String(), "resource canary exists; delete it first")
 	})
 }
 
-func ac11SecretNames(ctx context.Context, t *testing.T, r dxh.Runner) []string {
+func podmanSecretNames(ctx context.Context, t *testing.T, r dxh.Runner) []string {
 	t.Helper()
 	out, err := r.Output(ctx, "podman", "secret", "ls", "--format", "{{.Name}}")
 	if err != nil {
-		t.Fatalf("ac11SecretNames: podman secret ls: %v", err)
+		t.Fatalf("podmanSecretNames: podman secret ls: %v", err)
 	}
 	var names []string
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {

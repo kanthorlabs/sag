@@ -27,20 +27,20 @@ func init() {
 }
 
 const (
-	ac32LocalAgent = "dxac32-agent"
-	ac32LocalRes   = "dxac32-local"
-	ac32LocalCred  = "sag-res-dxac32-local"
+	awsTestLocalAgent    = "dxac32-agent"
+	awsTestLocalResource = "dxac32-local"
+	awsTestLocalSecret   = "sag-res-dxac32-local"
 
-	ac32AWSCred     = "sag-aws-credentials"
-	ac32LSContainer = "sag-localstack"
+	awsCredentialsSecret = "sag-aws-credentials"
+	localStackContainer  = "sag-localstack"
 
-	ac32AWSRes1 = "dxac32-aws-db1"
-	ac32AWSRes2 = "dxac32-aws-db2"
-	ac32AWSRes3 = "dxac32-aws-db3"
+	awsTestResource1 = "dxac32-aws-db1"
+	awsTestResource2 = "dxac32-aws-db2"
+	awsTestResource3 = "dxac32-aws-db3"
 
-	ac32Secret1 = "dxac32/db1/conn"
-	ac32Secret2 = "dxac32/db2/conn"
-	ac32Secret3 = "dxac32/db3/conn"
+	awsSSMPath1 = "dxac32/db1/conn"
+	awsSSMPath2 = "dxac32/db2/conn"
+	awsSSMPath3 = "dxac32/db3/conn"
 )
 
 func DXAC32_AWSUnavailable(t *testing.T, ctx context.Context) {
@@ -75,15 +75,15 @@ func DXAC32_AWSUnavailable(t *testing.T, ctx context.Context) {
 	if _, err := r.Output(ctx, "podman", "secret", "create",
 		"--label", "sag.devx-e2e=1",
 		"--label", "sag.resource=dxac32-local",
-		ac32LocalCred, connFile); err != nil {
-		t.Fatalf("DXAC32: podman secret create %s: %v", ac32LocalCred, err)
+		awsTestLocalSecret, connFile); err != nil {
+		t.Fatalf("DXAC32: podman secret create %s: %v", awsTestLocalSecret, err)
 	}
 	t.Cleanup(func() {
 		cctx := context.Background()
-		_, _ = r.Output(cctx, "podman", "secret", "rm", ac32LocalCred)
+		_, _ = r.Output(cctx, "podman", "secret", "rm", awsTestLocalSecret)
 	})
 
-	for _, name := range []string{ac32Secret1, ac32Secret2, ac32Secret3} {
+	for _, name := range []string{awsSSMPath1, awsSSMPath2, awsSSMPath3} {
 		if err := dxh.LocalStackCreateSecret(ctx, name, pgDSN); err != nil {
 			t.Fatalf("DXAC32: create AWS secret %s: %v", name, err)
 		}
@@ -119,10 +119,10 @@ func DXAC32_AWSUnavailable(t *testing.T, ctx context.Context) {
     connection: aws-sm:%s
     tls: disable
     agents: [%s]`,
-		ac32LocalRes, ac32LocalCred, ac32LocalAgent,
-		ac32AWSRes1, ac32Secret1, ac32LocalAgent,
-		ac32AWSRes2, ac32Secret2, ac32LocalAgent,
-		ac32AWSRes3, ac32Secret3, ac32LocalAgent)
+		awsTestLocalResource, awsTestLocalSecret, awsTestLocalAgent,
+		awsTestResource1, awsSSMPath1, awsTestLocalAgent,
+		awsTestResource2, awsSSMPath2, awsTestLocalAgent,
+		awsTestResource3, awsSSMPath3, awsTestLocalAgent)
 	modified := strings.Replace(string(sagYAML), "resources: {}", resourceBlock, 1)
 	if modified == string(sagYAML) {
 		t.Fatal("DXAC32: sag.yaml does not contain 'resources: {}'; cannot add ac32 resources")
@@ -140,12 +140,12 @@ func DXAC32_AWSUnavailable(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC32: service stop before pause: %v", err)
 	}
 
-	if _, err := r.Output(ctx, "podman", "pause", ac32LSContainer); err != nil {
-		t.Fatalf("DXAC32: podman pause %s: %v", ac32LSContainer, err)
+	if _, err := r.Output(ctx, "podman", "pause", localStackContainer); err != nil {
+		t.Fatalf("DXAC32: podman pause %s: %v", localStackContainer, err)
 	}
 	t.Cleanup(func() {
 		cctx := context.Background()
-		_, _ = r.Output(cctx, "podman", "unpause", ac32LSContainer)
+		_, _ = r.Output(cctx, "podman", "unpause", localStackContainer)
 	})
 
 	if _, err := runSAGOutput(t, ctx, "service", "start"); err != nil {
@@ -157,41 +157,41 @@ func DXAC32_AWSUnavailable(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC32: healthz with LocalStack paused: %v", err)
 	}
 
-	jwt := ac32GetJWT(t, ctx, ac32LocalAgent)
-	caPool := ac32CAPool(t, caPath)
+	jwt := readAgentJWT(t, ctx, awsTestLocalAgent)
+	caPool := buildCAPool(t, caPath)
 	mcpClient := &http.Client{
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: caPool}},
 		Timeout:   15 * time.Second,
 	}
 
-	ac32WaitServed(t, ctx, mcpClient, jwt, ac32LocalRes, time.Now().Add(60*time.Second), "after service start")
+	waitAWSResourceServed(t, ctx, mcpClient, jwt, awsTestLocalResource, time.Now().Add(60*time.Second), "after service start")
 
-	for _, res := range []string{ac32AWSRes1, ac32AWSRes2, ac32AWSRes3} {
-		if state := ac32ResourceState(ctx, mcpClient, jwt, res); state != ac32Unavailable {
-			t.Errorf("DXAC32: resource %s while LocalStack paused: %s; want %s", res, state, ac32Unavailable)
+	for _, res := range []string{awsTestResource1, awsTestResource2, awsTestResource3} {
+		if state := queryAWSResourceState(ctx, mcpClient, jwt, res); state != resourceStateUnavailable {
+			t.Errorf("DXAC32: resource %s while LocalStack paused: %s; want %s", res, state, resourceStateUnavailable)
 		}
 	}
 
-	if _, err := r.Output(ctx, "podman", "unpause", ac32LSContainer); err != nil {
-		t.Fatalf("DXAC32: podman unpause %s: %v", ac32LSContainer, err)
+	if _, err := r.Output(ctx, "podman", "unpause", localStackContainer); err != nil {
+		t.Fatalf("DXAC32: podman unpause %s: %v", localStackContainer, err)
 	}
 
 	deadline := time.Now().Add(120 * time.Second)
-	for _, res := range []string{ac32AWSRes1, ac32AWSRes2, ac32AWSRes3} {
-		ac32WaitServed(t, ctx, mcpClient, jwt, res, deadline, "within 120s after LocalStack unpause")
+	for _, res := range []string{awsTestResource1, awsTestResource2, awsTestResource3} {
+		waitAWSResourceServed(t, ctx, mcpClient, jwt, res, deadline, "within 120s after LocalStack unpause")
 	}
 }
 
 const (
-	ac32Served      = "served"
-	ac32Unavailable = "resource_unavailable"
+	resourceStateServed      = "served"
+	resourceStateUnavailable = "resource_unavailable"
 )
 
-func ac32WaitServed(t *testing.T, ctx context.Context, client *http.Client, jwt, res string, deadline time.Time, when string) {
+func waitAWSResourceServed(t *testing.T, ctx context.Context, client *http.Client, jwt, res string, deadline time.Time, when string) {
 	t.Helper()
 	for {
-		state := ac32ResourceState(ctx, client, jwt, res)
-		if state == ac32Served {
+		state := queryAWSResourceState(ctx, client, jwt, res)
+		if state == resourceStateServed {
 			return
 		}
 		if time.Now().After(deadline) {
@@ -205,7 +205,7 @@ func ac32WaitServed(t *testing.T, ctx context.Context, client *http.Client, jwt,
 	}
 }
 
-func ac32GetJWT(t *testing.T, ctx context.Context, agent string) string {
+func readAgentJWT(t *testing.T, ctx context.Context, agent string) string {
 	t.Helper()
 	gd := t.TempDir()
 	bd := t.TempDir()
@@ -233,7 +233,7 @@ func ac32GetJWT(t *testing.T, ctx context.Context, agent string) string {
 	return jwt
 }
 
-func ac32CAPool(t *testing.T, caPath string) *x509.CertPool {
+func buildCAPool(t *testing.T, caPath string) *x509.CertPool {
 	t.Helper()
 	pem, err := os.ReadFile(caPath)
 	if err != nil {
@@ -246,7 +246,7 @@ func ac32CAPool(t *testing.T, caPath string) *x509.CertPool {
 	return pool
 }
 
-func ac32ResourceState(ctx context.Context, client *http.Client, jwt, resource string) string {
+func queryAWSResourceState(ctx context.Context, client *http.Client, jwt, resource string) string {
 	body, err := json.Marshal(map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
 		"params": map[string]any{
@@ -277,10 +277,10 @@ func ac32ResourceState(ctx context.Context, client *http.Client, jwt, resource s
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Sprintf("http status %d", resp.StatusCode)
 	}
-	return ac32ParseState(raw)
+	return parseAWSResourceState(raw)
 }
 
-func ac32ParseState(raw []byte) string {
+func parseAWSResourceState(raw []byte) string {
 	payload := raw
 	for _, line := range bytes.Split(raw, []byte("\n")) {
 		if data, ok := bytes.CutPrefix(bytes.TrimSpace(line), []byte("data:")); ok {
@@ -308,7 +308,7 @@ func ac32ParseState(raw []byte) string {
 		return "no result"
 	}
 	if !msg.Result.IsError {
-		return ac32Served
+		return resourceStateServed
 	}
 	if len(msg.Result.Content) != 1 {
 		return "tool error without one content item"
@@ -319,8 +319,8 @@ func ac32ParseState(raw []byte) string {
 	if err := json.Unmarshal([]byte(msg.Result.Content[0].Text), &te); err != nil {
 		return "unparsed tool error"
 	}
-	if te.Code == ac32Unavailable {
-		return ac32Unavailable
+	if te.Code == resourceStateUnavailable {
+		return resourceStateUnavailable
 	}
 	return "tool error " + te.Code
 }

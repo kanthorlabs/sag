@@ -59,8 +59,8 @@ func DXAC15_CreateSecretExists(t *testing.T, ctx context.Context) {
 		r2.Output(context.Background(), "podman", "secret", "rm", connSecretName)
 	})
 
-	idBefore := ac15SecretField(ctx, t, connSecretName, "{{.ID}}")
-	updBefore := ac15SecretField(ctx, t, connSecretName, "{{.UpdatedAt}}")
+	idBefore := podmanSecretField(ctx, t, connSecretName, "{{.ID}}")
+	updBefore := podmanSecretField(ctx, t, connSecretName, "{{.UpdatedAt}}")
 
 	code, combined := runSAG(t, ctx, []byte(dsn),
 		"credential", "create", name,
@@ -78,8 +78,8 @@ func DXAC15_CreateSecretExists(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC15: output does not contain %q; output: %s", wantMsg, combined)
 	}
 
-	idAfter := ac15SecretField(ctx, t, connSecretName, "{{.ID}}")
-	updAfter := ac15SecretField(ctx, t, connSecretName, "{{.UpdatedAt}}")
+	idAfter := podmanSecretField(ctx, t, connSecretName, "{{.ID}}")
+	updAfter := podmanSecretField(ctx, t, connSecretName, "{{.UpdatedAt}}")
 
 	if idBefore != idAfter {
 		t.Fatalf("DXAC15: secret ID changed: %q → %q", idBefore, idAfter)
@@ -89,7 +89,7 @@ func DXAC15_CreateSecretExists(t *testing.T, ctx context.Context) {
 	}
 }
 
-func ac15SecretField(ctx context.Context, t *testing.T, name, format string) string {
+func podmanSecretField(ctx context.Context, t *testing.T, name, format string) string {
 	t.Helper()
 	r := dxh.NewRunner()
 	out, err := r.Output(ctx, "podman", "secret", "inspect", name, "--format", format)

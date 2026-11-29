@@ -33,13 +33,13 @@ import (
 )
 
 const (
-	ac16PGContName  = "sag-test-ac16-pg"
-	ac16PGContLabel = "sag.devx-e2e=1"
-	ac16PGImage     = "docker.io/library/postgres:16-alpine"
-	ac16PGReadyWait = 30 * time.Second
-	ac16PGDB        = "postgres"
-	ac16PGUser      = "postgres"
-	ac16PGPass      = "testpassword"
+	testPGContainerName  = "sag-test-ac16-pg"
+	testPGContainerLabel = "sag.devx-e2e=1"
+	testPGImage          = "docker.io/library/postgres:16-alpine"
+	testPGReadyTimeout   = 30 * time.Second
+	testPGDatabase       = "postgres"
+	testPGUser           = "postgres"
+	testPGPassword       = "testpassword"
 )
 
 type pgProxyAgent struct {
@@ -143,8 +143,8 @@ func runPodman(args ...string) (string, error) {
 
 func waitPGReady(t *testing.T, host, port string) {
 	t.Helper()
-	dsn := fmt.Sprintf("postgres://%s:%s@%s:%s/%s", ac16PGUser, ac16PGPass, host, port, ac16PGDB)
-	deadline := time.Now().Add(ac16PGReadyWait)
+	dsn := fmt.Sprintf("postgres://%s:%s@%s:%s/%s", testPGUser, testPGPassword, host, port, testPGDatabase)
+	deadline := time.Now().Add(testPGReadyTimeout)
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		conn, err := pgx.Connect(ctx, dsn)
@@ -154,7 +154,7 @@ func waitPGReady(t *testing.T, host, port string) {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("postgres not ready after %s: %v", ac16PGReadyWait, err)
+			t.Fatalf("postgres not ready after %s: %v", testPGReadyTimeout, err)
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
@@ -168,22 +168,22 @@ func TestPostgresQueryThroughFakeSSMAgent(t *testing.T) {
 		)
 	})
 
-	_, _ = runPodman("rm", "-f", ac16PGContName)
+	_, _ = runPodman("rm", "-f", testPGContainerName)
 
 	_, err := runPodman("run", "-d",
-		"--name", ac16PGContName,
-		"--label", ac16PGContLabel,
+		"--name", testPGContainerName,
+		"--label", testPGContainerLabel,
 		"-p", "127.0.0.1::5432",
-		"-e", "POSTGRES_PASSWORD="+ac16PGPass,
+		"-e", "POSTGRES_PASSWORD="+testPGPassword,
 		"--rm",
-		ac16PGImage,
+		testPGImage,
 	)
 	if err != nil {
 		t.Fatalf("start postgres container: %v", err)
 	}
-	t.Cleanup(func() { _, _ = runPodman("rm", "-f", ac16PGContName) })
+	t.Cleanup(func() { _, _ = runPodman("rm", "-f", testPGContainerName) })
 
-	portOut, err := runPodman("port", ac16PGContName, "5432")
+	portOut, err := runPodman("port", testPGContainerName, "5432")
 	if err != nil {
 		t.Fatalf("get postgres port: %v", err)
 	}
@@ -265,7 +265,7 @@ func TestPostgresQueryThroughFakeSSMAgent(t *testing.T) {
 	}
 	defer dep.Stop()
 
-	dsn := fmt.Sprintf("postgres://%s:%s@db.vpc-only.invalid:5432/%s", ac16PGUser, ac16PGPass, ac16PGDB)
+	dsn := fmt.Sprintf("postgres://%s:%s@db.vpc-only.invalid:5432/%s", testPGUser, testPGPassword, testPGDatabase)
 
 	resCfg := core.ResourceConfig{
 		Name:           "orders",
