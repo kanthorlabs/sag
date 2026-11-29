@@ -35,7 +35,7 @@ func runConfigCheckRejects(t *testing.T, env harness.Env) {
 	defer cancel()
 
 	fixtures := filepath.Join(env.RepoRoot(), "internal", "config", "testdata")
-	t.Run("ac01-valid", func(t *testing.T) {
+	t.Run("valid", func(t *testing.T) {
 		if _, err := os.Stat(secret.Dir); !errors.Is(err, fs.ErrNotExist) {
 			t.Fatalf("host %s must not exist for the valid case: stat error %v", secret.Dir, err)
 		}
@@ -45,7 +45,7 @@ func runConfigCheckRejects(t *testing.T, env harness.Env) {
 		if out, err := build.CombinedOutput(); err != nil {
 			t.Fatalf("go build: %v: %s", err, out)
 		}
-		check := exec.CommandContext(ctx, bin, "config", "check", "--config", filepath.Join(fixtures, "ac01-valid.yaml"))
+		check := exec.CommandContext(ctx, bin, "config", "check", "--config", filepath.Join(fixtures, "valid.yaml"))
 		out, err := check.CombinedOutput()
 		if err != nil {
 			t.Fatalf("config check: %v; output %q", err, out)
@@ -55,7 +55,7 @@ func runConfigCheckRejects(t *testing.T, env harness.Env) {
 		}
 	})
 
-	t.Run("ac01-valid-in-image", func(t *testing.T) {
+	t.Run("valid-in-image", func(t *testing.T) {
 		suffix := make([]byte, 4)
 		if _, err := rand.Read(suffix); err != nil {
 			t.Fatal(err)
@@ -63,7 +63,7 @@ func runConfigCheckRejects(t *testing.T, env harness.Env) {
 		args := []string{"run", "--rm", "--network", "none"}
 		args = append(args, harness.ContainerFlags.Product.SecurityArgs()...)
 		for _, name := range requiredSecretNames {
-			source := "sag-e2e-ac01-" + hex.EncodeToString(suffix) + "-" + name
+			source := "sag-e2e-config-check-" + hex.EncodeToString(suffix) + "-" + name
 			res, err := testenv.Podman(ctx, strings.NewReader("x"), "secret", "create", source, "-")
 			if err != nil || res.ExitCode != 0 {
 				t.Fatalf("podman secret create %s: %v %s", source, err, res.Stderr)
@@ -71,7 +71,7 @@ func runConfigCheckRejects(t *testing.T, env harness.Env) {
 			t.Cleanup(func() { testenv.Podman(context.Background(), nil, "secret", "rm", source) })
 			args = append(args, "--secret", harness.SecretFlag(source, name, harness.DefaultSecretMode))
 		}
-		args = append(args, "-v", fixtures+":/fixtures:ro", env.Image(), "config", "check", "--config", "/fixtures/ac01-valid.yaml")
+		args = append(args, "-v", fixtures+":/fixtures:ro", env.Image(), "config", "check", "--config", "/fixtures/valid.yaml")
 		res, err := env.Podman(ctx, args...)
 		if err != nil {
 			t.Fatalf("podman run: %v", err)
@@ -85,10 +85,10 @@ func runConfigCheckRejects(t *testing.T, env harness.Env) {
 		fixture string
 		cause   string
 	}{
-		{"ac01-inline-dsn", "resources.orders.connection: must be a secret reference"},
-		{"ac01-unknown-key", "line 27: unknown key"},
-		{"ac01-max-rows", "defaults.limits.max_rows: 1001 exceeds the hard maximum 1000"},
-		{"ac01-recheck-5s", "preflight.recheck_interval: must be from 10s to 10m0s"},
+		{"inline-dsn", "resources.orders.connection: must be a secret reference"},
+		{"unknown-key", "line 27: unknown key"},
+		{"max-rows-over-limit", "defaults.limits.max_rows: 1001 exceeds the hard maximum 1000"},
+		{"recheck-interval-5s", "preflight.recheck_interval: must be from 10s to 10m0s"},
 	}
 	for _, c := range invalid {
 		t.Run(c.fixture, func(t *testing.T) {

@@ -54,7 +54,7 @@ Layer 1 brings a minimal MCP endpoint and the container forward from PRD steps 5
 ## T1.1 Config
 
 - Goal: Load and validate `sag.yaml` per PRD section 13.4. Implement `sag config check`.
-- Owns: `internal/config/*`, `internal/config/testdata/ac01-inline-dsn.yaml`, `ac01-unknown-key.yaml`, `ac01-max-rows.yaml`, `ac01-recheck-5s.yaml`, `ac01-valid.yaml`, `internal/cli/config_check.go`, `e2e/config_check_rejects_test.go`.
+- Owns: `internal/config/*`, `internal/config/testdata/inline-dsn.yaml`, `unknown-key.yaml`, `max-rows-over-limit.yaml`, `recheck-interval-5s.yaml`, `valid.yaml`, `internal/cli/config_check.go`, `e2e/config_check_rejects_test.go`.
 - Reads: `internal/core`, `internal/secret` signatures.
 - Depends on: `T1.0`.
 - Tests first: `config_test.go`: `TestAC01_ConfigCheckRejects` (4 fixtures exit non-zero), `TestAC01_ValidWithoutSecretsDir` (exit 0 when `/run/secrets` is absent), `TestDefaults` (`max_concurrent_per_agent` 20), `TestHardMaximums`, `TestLimitKeysUnderLimits`, `TestMaxConcurrentOnlyInDefaults` (rejected under `resources.<name>.limits`).

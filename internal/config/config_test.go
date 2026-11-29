@@ -58,7 +58,7 @@ func mustReject(t *testing.T, text, want string) {
 }
 
 func TestConfigCheckRejects(t *testing.T) {
-	for _, name := range []string{"ac01-inline-dsn", "ac01-unknown-key", "ac01-max-rows", "ac01-recheck-5s"} {
+	for _, name := range []string{"inline-dsn", "unknown-key", "max-rows-over-limit", "recheck-interval-5s"} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Load(filepath.Join("testdata", name+".yaml"))
 			if err == nil {
@@ -72,7 +72,7 @@ func TestConfigCheckRejects(t *testing.T) {
 }
 
 func TestConfigValidWithoutSecretsDir(t *testing.T) {
-	cfg, err := Load(filepath.Join("testdata", "ac01-valid.yaml"))
+	cfg, err := Load(filepath.Join("testdata", "valid.yaml"))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
