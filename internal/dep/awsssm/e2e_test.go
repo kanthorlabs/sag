@@ -22,11 +22,14 @@ import (
 
 	awsssmsdk "github.com/aws/aws-sdk-go-v2/service/ssm"
 
+	pgadapter "github.com/kanthorlabs/sag/internal/adapter/postgres"
 	"github.com/kanthorlabs/sag/internal/core"
 	"github.com/kanthorlabs/sag/internal/dep/awsssm"
 	"github.com/kanthorlabs/sag/internal/dep/ssm"
 	"github.com/kanthorlabs/sag/internal/dep/ssm/ssmfake"
+	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
+	"github.com/kanthorlabs/sag/internal/sql"
 )
 
 const (
@@ -158,10 +161,12 @@ func waitPGReady(t *testing.T, host, port string) {
 }
 
 func TestDPAC16_PostgresQueryThroughFakeSSMAgent(t *testing.T) {
-	defer goleak.VerifyNone(t,
-		goleak.IgnoreTopFunction("github.com/coder/websocket.(*Conn).reader"),
-		goleak.IgnoreTopFunction("github.com/coder/websocket.(*Conn).writeLoop"),
-	)
+	t.Cleanup(func() {
+		goleak.VerifyNone(t,
+			goleak.IgnoreTopFunction("github.com/coder/websocket.(*Conn).reader"),
+			goleak.IgnoreTopFunction("github.com/coder/websocket.(*Conn).writeLoop"),
+		)
+	})
 
 	_, _ = runPodman("rm", "-f", ac16PGContName)
 
@@ -260,31 +265,34 @@ func TestDPAC16_PostgresQueryThroughFakeSSMAgent(t *testing.T) {
 	}
 	defer dep.Stop()
 
-	tunnelConn, err := dep.DialContext(ctx, "tcp", pgAddr)
-	if err != nil {
-		t.Fatalf("dep.DialContext: %v", err)
-	}
-	defer tunnelConn.Close()
+	dsn := fmt.Sprintf("postgres://%s:%s@db.vpc-only.invalid:5432/%s", ac16PGUser, ac16PGPass, ac16PGDB)
 
-	pgCfg, err := pgx.ParseConfig(fmt.Sprintf("postgres://%s:%s@ignored:5432/%s", ac16PGUser, ac16PGPass, ac16PGDB))
-	if err != nil {
-		t.Fatalf("parse pgx config: %v", err)
-	}
-	pgCfg.DialFunc = func(_ context.Context, _, _ string) (net.Conn, error) {
-		return tunnelConn, nil
+	resCfg := core.ResourceConfig{
+		Name:           "orders",
+		Kind:           pgadapter.Kind,
+		TLS:            core.TLSDisable,
+		PoolSize:       1,
+		ConnectTimeout: 10 * time.Second,
+		Dial:           dep.DialContext,
 	}
 
-	pgxConn, err := pgx.ConnectConfig(ctx, pgCfg)
+	res, err := pgadapter.Adapter{}.Open(ctx, resCfg, secret.NewCredential("sag-orders", []byte(dsn)))
 	if err != nil {
-		t.Fatalf("pgx connect via tunnel: %v", err)
+		t.Fatalf("adapter.Open: %v", err)
 	}
-	defer pgxConn.Close(ctx)
+	defer res.Close()
 
-	var result int
-	if err := pgxConn.QueryRow(ctx, "SELECT 1").Scan(&result); err != nil {
-		t.Fatalf("SELECT 1: %v", err)
+	raw, _ := json.Marshal(map[string]string{"resource": "orders", "sql": "SELECT 1"})
+	qCtx, qCancel := context.WithTimeout(ctx, 15*time.Second)
+	defer qCancel()
+	out, err := res.Execute(qCtx, sql.CapabilityName, sql.OperationQuery, raw, core.Limits{MaxRows: 1, Timeout: 15 * time.Second, IdleTimeout: 15 * time.Second})
+	if err != nil {
+		t.Fatalf("Execute SELECT 1: %v", err)
 	}
-	if result != 1 {
-		t.Errorf("SELECT 1 = %d; want 1", result)
+	if len(out.Rows) != 1 || len(out.Rows[0]) != 1 {
+		t.Fatalf("SELECT 1 result shape unexpected: %+v", out.Rows)
+	}
+	if fmt.Sprint(out.Rows[0][0]) != "1" {
+		t.Errorf("SELECT 1 = %v; want 1", out.Rows[0][0])
 	}
 }
