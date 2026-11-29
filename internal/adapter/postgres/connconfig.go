@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kanthorlabs/sag/internal/core"
 	"github.com/kanthorlabs/sag/internal/secret"
@@ -57,6 +58,9 @@ func connConfig(cfg core.ResourceConfig, cred secret.Credential) (*pgx.ConnConfi
 	cc.RuntimeParams = map[string]string{"client_encoding": "UTF8"}
 	cc.ConnectTimeout = cfg.ConnectTimeout
 	cc.DefaultQueryExecMode = pgx.QueryExecModeExec
+	if cfg.Dial != nil {
+		cc.DialFunc = pgconn.DialFunc(cfg.Dial)
+	}
 	return cc, nil
 }
 
