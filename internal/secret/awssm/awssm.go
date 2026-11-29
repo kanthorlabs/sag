@@ -17,6 +17,8 @@ const callTimeout = 10 * time.Second
 type smClient interface {
 	CreateSecret(ctx context.Context, params *awssm.CreateSecretInput, optFns ...func(*awssm.Options)) (*awssm.CreateSecretOutput, error)
 	GetSecretValue(ctx context.Context, params *awssm.GetSecretValueInput, optFns ...func(*awssm.Options)) (*awssm.GetSecretValueOutput, error)
+	PutSecretValue(ctx context.Context, params *awssm.PutSecretValueInput, optFns ...func(*awssm.Options)) (*awssm.PutSecretValueOutput, error)
+	UpdateSecretVersionStage(ctx context.Context, params *awssm.UpdateSecretVersionStageInput, optFns ...func(*awssm.Options)) (*awssm.UpdateSecretVersionStageOutput, error)
 	DeleteSecret(ctx context.Context, params *awssm.DeleteSecretInput, optFns ...func(*awssm.Options)) (*awssm.DeleteSecretOutput, error)
 	DescribeSecret(ctx context.Context, params *awssm.DescribeSecretInput, optFns ...func(*awssm.Options)) (*awssm.DescribeSecretOutput, error)
 	ListSecrets(ctx context.Context, params *awssm.ListSecretsInput, optFns ...func(*awssm.Options)) (*awssm.ListSecretsOutput, error)

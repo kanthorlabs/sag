@@ -30,6 +30,9 @@ func Teardown(ctx context.Context, r Runner, cfg TeardownConfig) error {
 	if err := removeGroupSecrets(ctx, r); err != nil {
 		errs = append(errs, fmt.Sprintf("group secrets: %s", err))
 	}
+	if err := removeLocalStackGroupSecrets(ctx); err != nil {
+		errs = append(errs, fmt.Sprintf("localstack group secrets: %s", err))
+	}
 	if err := removeLabeledObjects(ctx, r); err != nil {
 		errs = append(errs, fmt.Sprintf("labeled objects: %s", err))
 	}

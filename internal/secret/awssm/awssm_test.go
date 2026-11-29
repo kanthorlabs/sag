@@ -133,6 +133,14 @@ func (f *fakeClient) ListSecrets(ctx context.Context, params *awssm.ListSecretsI
 	return f.listOut, nil
 }
 
+func (f *fakeClient) PutSecretValue(_ context.Context, _ *awssm.PutSecretValueInput, _ ...func(*awssm.Options)) (*awssm.PutSecretValueOutput, error) {
+	return &awssm.PutSecretValueOutput{}, nil
+}
+
+func (f *fakeClient) UpdateSecretVersionStage(_ context.Context, _ *awssm.UpdateSecretVersionStageInput, _ ...func(*awssm.Options)) (*awssm.UpdateSecretVersionStageOutput, error) {
+	return &awssm.UpdateSecretVersionStageOutput{}, nil
+}
+
 func newBackend(c smClient) *Backend {
 	return &Backend{client: c}
 }

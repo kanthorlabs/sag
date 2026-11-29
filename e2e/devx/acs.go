@@ -365,4 +365,16 @@ var ACTable = []ACRow{
 		RunBy: "agent",
 		Tests: []ACTest{{Name: "SGAC17_TeardownGroupSecrets", Layer: 10}},
 	},
+	{
+		ID:    "SG-AC21",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "SGAC21_AWSGroupCredential", Layer: 10}},
+	},
+	{
+		ID:    "SG-AC24",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "SGAC24_AWSGroupContainerE2E", Layer: 10}},
+	},
 }
