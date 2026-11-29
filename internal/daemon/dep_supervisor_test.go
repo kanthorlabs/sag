@@ -19,6 +19,7 @@ import (
 	"github.com/kanthorlabs/sag/internal/inventory"
 	"github.com/kanthorlabs/sag/internal/scrub"
 	"github.com/kanthorlabs/sag/internal/secret"
+	"github.com/kanthorlabs/sag/internal/secret/awssso"
 )
 
 const fakeDep1Kind = "daemon-fake-dep"
@@ -589,4 +590,128 @@ func TestDepStartStopNoOverlap(t *testing.T) {
 	if concurrent {
 		t.Fatal("dep.Stop was called while dep.Start was still running (violation of PRD §4.7)")
 	}
+}
+
+type reloadableBlockDep struct {
+	mu         sync.Mutex
+	startedCh  chan struct{}
+	inStart    bool
+	startCalls int
+	stopDuring bool
+	key        [4]string
+}
+
+func (d *reloadableBlockDep) Kind() string { return "test-reload-block" }
+
+func (d *reloadableBlockDep) Start(ctx context.Context) error {
+	d.mu.Lock()
+	d.startCalls++
+	d.inStart = true
+	ch := d.startedCh
+	d.mu.Unlock()
+	defer func() {
+		d.mu.Lock()
+		d.inStart = false
+		d.mu.Unlock()
+	}()
+	if ch != nil {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(200 * time.Millisecond):
+		return nil
+	}
+}
+
+func (d *reloadableBlockDep) Health(_ context.Context) error { return nil }
+
+func (d *reloadableBlockDep) Stop() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.inStart {
+		d.stopDuring = true
+	}
+}
+
+func (d *reloadableBlockDep) DialContext(_ context.Context, _, _ string) (net.Conn, error) {
+	c1, _ := net.Pipe()
+	return c1, nil
+}
+
+func (d *reloadableBlockDep) IdentityKey() [4]string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.key
+}
+
+func (d *reloadableBlockDep) ReplaceSecret(sec awssso.SSOSecret) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.key = [4]string{sec.AccountId, sec.RoleName, sec.Region, sec.StartUrl}
+}
+
+func TestReloadDuringSlowStart(t *testing.T) {
+	defer goleak.VerifyNone(t, goleak.IgnoreTopFunction("testing.(*T).Run"))
+
+	log, _ := newTestLog()
+	startedCh := make(chan struct{}, 1)
+	dep := &reloadableBlockDep{
+		startedCh: startedCh,
+		key:       [4]string{"123456789012", "MyRole", "us-east-1", "https://example.awsapps.com/start"},
+	}
+	sup := NewDepSupervisor(log)
+	sup.Add("bastion", dep)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	sup.Start(ctx, "bastion", nil, nil)
+
+	select {
+	case <-startedCh:
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for Start to be entered")
+	}
+
+	sec := awssso.SSOSecret{
+		AccountId: "123456789012",
+		RoleName:  "MyRole",
+		Region:    "us-east-1",
+		StartUrl:  "https://example.awsapps.com/start",
+		ExpiresAt: "2099-01-01T00:00:00Z",
+	}
+
+	reloadDone := make(chan error, 1)
+	go func() {
+		reloadDone <- sup.Reload(ctx, "bastion", sec)
+	}()
+
+	select {
+	case err := <-reloadDone:
+		if err != nil {
+			t.Fatalf("Reload = %v; want nil", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("Reload did not complete in time")
+	}
+
+	dep.mu.Lock()
+	calls := dep.startCalls
+	stopped := dep.stopDuring
+	dep.mu.Unlock()
+
+	if calls < 2 {
+		t.Fatalf("startCalls = %d; want >= 2 (initial + reload restart)", calls)
+	}
+	if stopped {
+		t.Fatal("dep.Stop was called while dep.Start was running during reload")
+	}
+
+	cancel()
+	sup.Wait()
 }

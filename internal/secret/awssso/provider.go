@@ -156,6 +156,40 @@ func (p *Provider) accessToken(ctx context.Context) (string, error) {
 	return newTok, nil
 }
 
+func (p *Provider) IdentityKey() [4]string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return [4]string{p.secret.AccountId, p.secret.RoleName, p.secret.Region, p.secret.StartUrl}
+}
+
+func (p *Provider) ReplaceSecret(sec SSOSecret, scrub func(string)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.secret = sec
+	p.accessTok = sec.AccessToken
+	p.refreshTok = sec.RefreshToken
+	p.cachedKey = ""
+	p.cachedSecret = ""
+	p.cachedToken = ""
+	scrub(sec.AccessToken)
+	if sec.RefreshToken != "" {
+		scrub(sec.RefreshToken)
+	}
+	if sec.ClientSecret != "" {
+		scrub(sec.ClientSecret)
+	}
+	if sec.ExpiresAt != "" {
+		if t, err := time.Parse(time.RFC3339, sec.ExpiresAt); err == nil {
+			p.tokExpiry = t
+		}
+	}
+	if sec.RegistrationExpiresAt != "" {
+		if t, err := time.Parse(time.RFC3339, sec.RegistrationExpiresAt); err == nil {
+			p.regExpiry = t
+		}
+	}
+}
+
 func isAuthError(err error) bool {
 	msg := err.Error()
 	return strings.Contains(msg, "403") ||

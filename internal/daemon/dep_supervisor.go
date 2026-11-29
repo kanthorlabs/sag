@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"maps"
 	"math/rand/v2"
@@ -35,14 +36,22 @@ const (
 	depJitterFactor   = 0.25
 )
 
+type secretReloader interface {
+	IdentityKey() [4]string
+	ReplaceSecret(sec awssso.SSOSecret)
+}
+
 type depEntry struct {
-	mu            sync.Mutex
-	name          string
-	dep           core.Dependency
-	state         depState
-	onReady       []func()
-	onUnavailable []func()
-	depStopped    bool
+	mu              sync.Mutex
+	name            string
+	dep             core.Dependency
+	state           depState
+	onReady         []func()
+	onUnavailable   []func()
+	depStopped      bool
+	parentCtx       context.Context
+	lifecycleCancel context.CancelFunc
+	lifecycleDone   chan struct{}
 }
 
 func (e *depEntry) setState(s depState) {
@@ -101,14 +110,25 @@ func (s *DepSupervisor) Start(ctx context.Context, name string, onReady func(), 
 	if !ok {
 		return
 	}
+	depCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
 	e.mu.Lock()
 	e.onReady = append(e.onReady, onReady)
 	e.onUnavailable = append(e.onUnavailable, onUnavailable)
+	e.parentCtx = ctx
+	e.lifecycleCancel = cancel
+	e.lifecycleDone = done
 	e.mu.Unlock()
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
-		s.runLifecycle(ctx, e)
+		defer close(done)
+		s.runLifecycle(depCtx, e)
+		e.mu.Lock()
+		if e.lifecycleDone == done {
+			e.state = depStateStopped
+		}
+		e.mu.Unlock()
 	}()
 }
 
@@ -126,7 +146,6 @@ func (s *DepSupervisor) AddCallbacks(name string, onReady func(), onUnavailable 
 }
 
 func (s *DepSupervisor) runLifecycle(ctx context.Context, e *depEntry) {
-	defer e.setState(depStateStopped)
 	delay := depInitialDelay
 	for {
 		e.setState(depStateStarting)
@@ -298,6 +317,56 @@ func (s *DepSupervisor) IsReady(name string) bool {
 		return false
 	}
 	return e.getState() == depStateReady
+}
+
+func (s *DepSupervisor) Reload(ctx context.Context, name string, sec awssso.SSOSecret) error {
+	s.mu.Lock()
+	e, ok := s.entries[name]
+	s.mu.Unlock()
+	if !ok {
+		return fmt.Errorf("dependency %s: unknown", name)
+	}
+	reloader, ok := e.dep.(secretReloader)
+	if !ok {
+		return fmt.Errorf("dependency %s: reload not supported", name)
+	}
+	current := reloader.IdentityKey()
+	newKey := [4]string{sec.AccountId, sec.RoleName, sec.Region, sec.StartUrl}
+	if current != newKey {
+		return fmt.Errorf("dependency %s: secret identity mismatch", name)
+	}
+	e.mu.Lock()
+	cancel := e.lifecycleCancel
+	done := e.lifecycleDone
+	parentCtx := e.parentCtx
+	e.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if done != nil {
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	reloader.ReplaceSecret(sec)
+	if parentCtx == nil {
+		parentCtx = ctx
+	}
+	readyCh := make(chan struct{}, 1)
+	s.Start(parentCtx, name, func() {
+		select {
+		case readyCh <- struct{}{}:
+		default:
+		}
+	}, nil)
+	select {
+	case <-readyCh:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func (s *DepSupervisor) startDeps(ctx context.Context, cfg *config.Config, creds map[string]secret.Credential, log *slog.Logger, scrubber scrub.Scrubber) []string {
