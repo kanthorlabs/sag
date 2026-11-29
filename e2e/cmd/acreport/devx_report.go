@@ -70,7 +70,7 @@ type devxReport struct {
 	Gate        devxGate       `json:"gate"`
 }
 
-func runDevx(args []string, stderr io.Writer, probe func() buildInfo) int {
+func runDevx(args []string, stderr io.Writer, probe func() reportVersion) int {
 	fs := flag.NewFlagSet("acreport devx", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	layer := fs.Int("layer", 0, "gate layer, 1 to 10")
@@ -167,7 +167,7 @@ func readCommitFile(dir string) string {
 	return strings.TrimSpace(string(data))
 }
 
-func buildDevxReport(layer int, phase, runFilter string, runs []suiteRun, table []devx.ACRow, info buildInfo) devxReport {
+func buildDevxReport(layer int, phase, runFilter string, runs []suiteRun, table []devx.ACRow, info reportVersion) devxReport {
 	r := devxReport{
 		Schema:      devxSchema,
 		GeneratedAt: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),

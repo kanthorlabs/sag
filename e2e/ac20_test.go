@@ -14,30 +14,30 @@ import (
 )
 
 const (
-	ac20Sub         = "ac20"
-	ac20Resource    = "ac20"
-	ac20Database    = "sag_ac20"
-	ac20Select      = "SELECT id FROM t10k ORDER BY id"
-	ac20ServeWindow = 70 * time.Second
+	maxRowsSub         = "ac20"
+	maxRowsResource    = "ac20"
+	maxRowsDatabase    = "sag_ac20"
+	maxRowsQuery       = "SELECT id FROM t10k ORDER BY id"
+	maxRowsServeWindow = 70 * time.Second
 )
 
 func init() {
 	harness.Register(harness.AC{
 		ID:     "AC20",
 		Phase:  harness.PhaseParallel,
-		Agents: []harness.AgentSpec{{Sub: ac20Sub, Name: "AC20"}},
+		Agents: []harness.AgentSpec{{Sub: maxRowsSub, Name: "AC20"}},
 		Resources: []harness.ResourceSpec{{
-			Name:       ac20Resource,
+			Name:       maxRowsResource,
 			Containers: []string{harness.ContainerSAG},
-			Database:   ac20Database,
-			Agents:     []string{ac20Sub},
+			Database:   maxRowsDatabase,
+			Agents:     []string{maxRowsSub},
 		}},
 		Fixture: "CREATE TABLE IF NOT EXISTS t10k AS SELECT g AS id FROM generate_series(1, 10000) AS g",
 		Run:     runAC20,
 	})
 }
 
-type ac20Output struct {
+type maxRowsOutput struct {
 	Code            string  `json:"code"`
 	Message         string  `json:"message"`
 	Rows            [][]any `json:"rows"`
@@ -46,9 +46,9 @@ type ac20Output struct {
 	TruncatedReason string  `json:"truncated_reason"`
 }
 
-func ac20Query(ctx context.Context, t *testing.T, session *mcp.ClientSession, extra map[string]any) (ac20Output, bool) {
+func queryWithMaxRows(ctx context.Context, t *testing.T, session *mcp.ClientSession, extra map[string]any) (maxRowsOutput, bool) {
 	t.Helper()
-	args := map[string]any{"resource": ac20Resource, "sql": ac20Select}
+	args := map[string]any{"resource": maxRowsResource, "sql": maxRowsQuery}
 	for k, v := range extra {
 		args[k] = v
 	}
@@ -63,14 +63,14 @@ func ac20Query(ctx context.Context, t *testing.T, session *mcp.ClientSession, ex
 	if !ok {
 		t.Fatalf("sql_query %v content is %T", extra, res.Content[0])
 	}
-	var out ac20Output
+	var out maxRowsOutput
 	if err := json.Unmarshal([]byte(tc.Text), &out); err != nil {
 		t.Fatalf("sql_query %v content %q: %v", extra, tc.Text, err)
 	}
 	return out, res.IsError
 }
 
-func ac20Rows(t *testing.T, out ac20Output, isError bool, want int) {
+func assertRowCount(t *testing.T, out maxRowsOutput, isError bool, want int) {
 	t.Helper()
 	if isError {
 		t.Fatalf("sql_query = %s %q; want %d rows", out.Code, out.Message, want)
@@ -91,34 +91,34 @@ func ac20Rows(t *testing.T, out ac20Output, isError bool, want int) {
 func runAC20(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	session, err := env.Client(ctx, harness.ContainerSAG, ac20Sub)
+	session, err := env.Client(ctx, harness.ContainerSAG, maxRowsSub)
 	if err != nil {
 		t.Fatalf("MCP client: %v", err)
 	}
 	defer session.Close()
 
-	deadline := time.Now().Add(ac20ServeWindow)
+	deadline := time.Now().Add(maxRowsServeWindow)
 	for {
-		out, isError := ac20Query(ctx, t, session, nil)
+		out, isError := queryWithMaxRows(ctx, t, session, nil)
 		if !isError || out.Code != "resource_unavailable" {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("resource %s is not served after %v", ac20Resource, ac20ServeWindow)
+			t.Fatalf("resource %s is not served after %v", maxRowsResource, maxRowsServeWindow)
 		}
 		time.Sleep(2 * time.Second)
 	}
 
 	t.Run("default max_rows", func(t *testing.T) {
-		out, isError := ac20Query(ctx, t, session, nil)
-		ac20Rows(t, out, isError, 100)
+		out, isError := queryWithMaxRows(ctx, t, session, nil)
+		assertRowCount(t, out, isError, 100)
 	})
 	t.Run("max_rows 1000", func(t *testing.T) {
-		out, isError := ac20Query(ctx, t, session, map[string]any{"max_rows": 1000})
-		ac20Rows(t, out, isError, 1000)
+		out, isError := queryWithMaxRows(ctx, t, session, map[string]any{"max_rows": 1000})
+		assertRowCount(t, out, isError, 1000)
 	})
 	t.Run("max_rows 1001", func(t *testing.T) {
-		out, isError := ac20Query(ctx, t, session, map[string]any{"max_rows": 1001})
+		out, isError := queryWithMaxRows(ctx, t, session, map[string]any{"max_rows": 1001})
 		if !isError || out.Code != "invalid_argument" {
 			t.Fatalf("sql_query max_rows 1001 = %+v; want invalid_argument", out)
 		}

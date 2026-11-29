@@ -45,7 +45,7 @@ func DXAC21_DeleteStopped(t *testing.T, ctx context.Context) {
 
 	const name = "dxac21-pg"
 
-	code, _ := runSAGWithInput(t, ctx, []byte(dsn),
+	code, _ := runSAG(t, ctx, []byte(dsn),
 		"credential", "create", name,
 		"--kind", "postgres",
 		"--agent", "pi",
@@ -60,13 +60,13 @@ func DXAC21_DeleteStopped(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC21: wait launch agent idle after create: %v", err)
 	}
 
-	out, err := runSAG(t, ctx, "service", "stop")
+	out, err := runSAGOutput(t, ctx, "service", "stop")
 	if err != nil {
 		t.Fatalf("DXAC21: service stop: %v\n%s", err, out)
 	}
 
 	t.Cleanup(func() {
-		if _, err := runSAG(t, ctx, "service", "start"); err != nil {
+		if _, err := runSAGOutput(t, ctx, "service", "start"); err != nil {
 			t.Logf("DXAC21: cleanup service start: %v", err)
 		}
 	})
@@ -89,7 +89,7 @@ func DXAC21_DeleteStopped(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC21: sag.yaml still has %s after delete", name)
 	}
 
-	if _, err := runSAG(t, ctx, "service", "start"); err != nil {
+	if _, err := runSAGOutput(t, ctx, "service", "start"); err != nil {
 		t.Fatalf("DXAC21: service start for tombstone check: %v", err)
 	}
 	if _, err := r.Output(ctx, "podman", "cp", "sag:/var/lib/sag/approvals/"+name+".revoked.json", "-"); err != nil {

@@ -17,13 +17,13 @@ import (
 )
 
 const (
-	ac19Sub          = "ac19"
-	ac19Resource     = "ac19"
-	ac19Database     = "sag_e2e"
-	ac19ControlTable = "public.ac19_t"
+	integritySub      = "ac19"
+	integrityResource = "ac19"
+	integrityDatabase = "sag_e2e"
+	controlTableName  = "public.ac19_t"
 )
 
-const ac19ObjectQuery = `SELECT o.type AS kind, o.identity AS identity, d.detail AS detail
+const objectStateQuery = `SELECT o.type AS kind, o.identity AS identity, d.detail AS detail
 FROM (
   SELECT 'pg_namespace'::regclass AS classid, n.oid AS objid, coalesce(n.nspacl::text, '') AS detail FROM pg_namespace n
   UNION ALL SELECT 'pg_class'::regclass, c.oid, md5(concat_ws('|', c.relkind, c.relpersistence, c.relacl, c.reloptions,
@@ -47,7 +47,7 @@ FROM (
 CROSS JOIN LATERAL pg_identify_object(d.classid, d.objid, 0) o
 WHERE o.schema IS DISTINCT FROM 'pg_toast'`
 
-const ac19DataQuery = `SELECT 'data' AS kind, format('%I.%I', n.nspname, c.relname) AS identity,
+const dataStateQuery = `SELECT 'data' AS kind, format('%I.%I', n.nspname, c.relname) AS identity,
   (xpath('/row/d/text()', query_to_xml(format(
     CASE WHEN c.relkind = 'S'
       THEN 'SELECT count(*) || '':'' || md5(string_agg(concat_ws(''|'', t.last_value, t.log_cnt, t.is_called), '''')) AS d FROM %I.%I t'
@@ -58,38 +58,38 @@ FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.oid >= 16384 AND n.nspname <> 'pg_toast' AND c.relpersistence <> 't'
   AND (c.relkind IN ('r', 'p', 'S') OR (c.relkind = 'm' AND c.relispopulated))`
 
-const ac19StateQuery = ac19ObjectQuery + "\nUNION ALL\n" + ac19DataQuery
+const fullStateQuery = objectStateQuery + "\nUNION ALL\n" + dataStateQuery
 
 var (
-	ac19StatementRecord = regexp.MustCompile(`(?s)LOG:\s+(?:statement|execute [^:]*):\s?(.*)$`)
-	ac19CommitStatement = regexp.MustCompile(`(?i)\bCOMMIT\b|^\s*END\b`)
+	pglogStatementRecord   = regexp.MustCompile(`(?s)LOG:\s+(?:statement|execute [^:]*):\s?(.*)$`)
+	commitStatementPattern = regexp.MustCompile(`(?i)\bCOMMIT\b|^\s*END\b`)
 )
 
 func init() {
 	harness.Register(harness.AC{
 		ID:     "AC19",
 		Phase:  harness.PhaseSequential,
-		Agents: []harness.AgentSpec{{Sub: ac19Sub, Name: "AC19"}},
+		Agents: []harness.AgentSpec{{Sub: integritySub, Name: "AC19"}},
 		Resources: []harness.ResourceSpec{{
-			Name:       ac19Resource,
+			Name:       integrityResource,
 			Containers: []string{harness.ContainerSAG},
-			Database:   ac19Database,
-			Agents:     []string{ac19Sub},
+			Database:   integrityDatabase,
+			Agents:     []string{integritySub},
 		}},
-		Fixture: "CREATE TABLE " + ac19ControlTable + " (id int PRIMARY KEY, v text); " +
-			"INSERT INTO " + ac19ControlTable + " VALUES (1, 'ac19_a'), (2, 'ac19_b'), (3, 'ac19_c')",
-		Snapshot: ac19StateQuery,
+		Fixture: "CREATE TABLE " + controlTableName + " (id int PRIMARY KEY, v text); " +
+			"INSERT INTO " + controlTableName + " VALUES (1, 'ac19_a'), (2, 'ac19_b'), (3, 'ac19_c')",
+		Snapshot: fullStateQuery,
 		Run:      runAC19,
 	})
 }
 
-type ac19Entry struct {
+type stateEntry struct {
 	Kind     string
 	Identity string
 	Detail   string
 }
 
-func ac19Compare(a, b ac19Entry) int {
+func compareEntries(a, b stateEntry) int {
 	if c := strings.Compare(a.Kind, b.Kind); c != 0 {
 		return c
 	}
@@ -99,34 +99,34 @@ func ac19Compare(a, b ac19Entry) int {
 	return strings.Compare(a.Detail, b.Detail)
 }
 
-func ac19Entries(t *testing.T, rows [][]string) []ac19Entry {
+func parseStateEntries(t *testing.T, rows [][]string) []stateEntry {
 	t.Helper()
-	entries := make([]ac19Entry, 0, len(rows))
+	entries := make([]stateEntry, 0, len(rows))
 	for _, r := range rows {
 		if len(r) != 3 {
 			t.Fatalf("state row has %d columns, want 3: %q", len(r), r)
 		}
-		entries = append(entries, ac19Entry{Kind: r[0], Identity: r[1], Detail: r[2]})
+		entries = append(entries, stateEntry{Kind: r[0], Identity: r[1], Detail: r[2]})
 	}
-	slices.SortFunc(entries, ac19Compare)
+	slices.SortFunc(entries, compareEntries)
 	return entries
 }
 
-func ac19Read(ctx context.Context, t *testing.T, pg *testenv.Postgres, database string) []ac19Entry {
+func readStateEntries(ctx context.Context, t *testing.T, pg *testenv.Postgres, database string) []stateEntry {
 	t.Helper()
 	conn, err := harness.ConnectDB(ctx, pg, database)
 	if err != nil {
 		t.Fatalf("connect PostgreSQL %d database %s: %v", pg.Major, database, err)
 	}
 	defer conn.Close(context.WithoutCancel(ctx))
-	rows, err := harness.QueryText(ctx, conn, ac19StateQuery)
+	rows, err := harness.QueryText(ctx, conn, fullStateQuery)
 	if err != nil {
 		t.Fatalf("state query in PostgreSQL %d database %s: %v", pg.Major, database, err)
 	}
-	return ac19Entries(t, rows)
+	return parseStateEntries(t, rows)
 }
 
-func ac19CheckDatabases(ctx context.Context, t *testing.T, env harness.Env, snapshots []harness.DatabaseSnapshot) {
+func verifyDatabaseIntegrity(ctx context.Context, t *testing.T, env harness.Env, snapshots []harness.DatabaseSnapshot) {
 	t.Helper()
 	before := map[int][]string{}
 	for _, s := range snapshots {
@@ -150,26 +150,26 @@ func ac19CheckDatabases(ctx context.Context, t *testing.T, env harness.Env, snap
 	}
 }
 
-func ac19ControlEntry() ac19Entry {
+func controlTableEntry() stateEntry {
 	sum := md5.Sum([]byte("(1,ac19_a)|(2,ac19_b)|(3,ac19_c)"))
-	return ac19Entry{Kind: "data", Identity: "public.ac19_t", Detail: "3:" + hex.EncodeToString(sum[:])}
+	return stateEntry{Kind: "data", Identity: "public.ac19_t", Detail: "3:" + hex.EncodeToString(sum[:])}
 }
 
-func ac19Diff(before, after []ac19Entry) (missing, added []ac19Entry) {
+func diffStateEntries(before, after []stateEntry) (missing, added []stateEntry) {
 	for _, e := range before {
-		if _, found := slices.BinarySearchFunc(after, e, ac19Compare); !found {
+		if _, found := slices.BinarySearchFunc(after, e, compareEntries); !found {
 			missing = append(missing, e)
 		}
 	}
 	for _, e := range after {
-		if _, found := slices.BinarySearchFunc(before, e, ac19Compare); !found {
+		if _, found := slices.BinarySearchFunc(before, e, compareEntries); !found {
 			added = append(added, e)
 		}
 	}
 	return missing, added
 }
 
-func ac19Statements(logs string) []string {
+func parsePGStatements(logs string) []string {
 	var records []string
 	for _, line := range strings.Split(logs, "\n") {
 		if strings.HasPrefix(line, "\t") && len(records) > 0 {
@@ -180,7 +180,7 @@ func ac19Statements(logs string) []string {
 	}
 	var statements []string
 	for _, r := range records {
-		if m := ac19StatementRecord.FindStringSubmatch(r); m != nil {
+		if m := pglogStatementRecord.FindStringSubmatch(r); m != nil {
 			statements = append(statements, m[1])
 		}
 	}
@@ -192,32 +192,32 @@ func runAC19(t *testing.T, env harness.Env) {
 	defer cancel()
 
 	snapshots := env.Snapshots("AC19")
-	control := ac19ControlEntry()
+	control := controlTableEntry()
 	var controlFound bool
 	for _, s := range snapshots {
-		before := ac19Entries(t, s.Rows)
-		if !slices.ContainsFunc(before, func(e ac19Entry) bool { return e.Kind == "schema" && e.Identity == "public" }) {
+		before := parseStateEntries(t, s.Rows)
+		if !slices.ContainsFunc(before, func(e stateEntry) bool { return e.Kind == "schema" && e.Identity == "public" }) {
 			t.Fatalf("snapshot of PostgreSQL %d database %s has no entry for schema public: %+v", s.Major, s.Database, before)
 		}
-		if s.Major == env.Major() && s.Database == ac19Database {
-			if _, found := slices.BinarySearchFunc(before, control, ac19Compare); !found {
+		if s.Major == env.Major() && s.Database == integrityDatabase {
+			if _, found := slices.BinarySearchFunc(before, control, compareEntries); !found {
 				t.Fatalf("snapshot has no entry %+v; the snapshot query does not see the fixture tables: %+v", control, before)
 			}
-			if !slices.ContainsFunc(before, func(e ac19Entry) bool { return e.Kind == "table" && e.Identity == ac19ControlTable }) {
-				t.Fatalf("snapshot has no object entry for table %s: %+v", ac19ControlTable, before)
+			if !slices.ContainsFunc(before, func(e stateEntry) bool { return e.Kind == "table" && e.Identity == controlTableName }) {
+				t.Fatalf("snapshot has no object entry for table %s: %+v", controlTableName, before)
 			}
 			controlFound = true
 		}
 	}
 	if !controlFound {
-		t.Fatalf("no snapshot of PostgreSQL %d database %s; snapshots: %d", env.Major(), ac19Database, len(snapshots))
+		t.Fatalf("no snapshot of PostgreSQL %d database %s; snapshots: %d", env.Major(), integrityDatabase, len(snapshots))
 	}
 
-	ac19CheckDatabases(ctx, t, env, snapshots)
+	verifyDatabaseIntegrity(ctx, t, env, snapshots)
 	for _, s := range snapshots {
-		before := ac19Entries(t, s.Rows)
-		after := ac19Read(ctx, t, env.Postgres(s.Major), s.Database)
-		missing, added := ac19Diff(before, after)
+		before := parseStateEntries(t, s.Rows)
+		after := readStateEntries(ctx, t, env.Postgres(s.Major), s.Database)
+		missing, added := diffStateEntries(before, after)
 		for _, e := range missing {
 			t.Errorf("PostgreSQL %d database %s: entry changed or removed after the suite: %+v", s.Major, s.Database, e)
 		}
@@ -231,12 +231,12 @@ func runAC19(t *testing.T, env harness.Env) {
 	if err != nil {
 		t.Fatalf("PostgreSQL logs: %v", err)
 	}
-	statements := ac19Statements(logs)
-	if !slices.ContainsFunc(statements, func(s string) bool { return strings.Contains(s, ac19ControlTable) }) {
-		t.Fatalf("PostgreSQL log parse found no statement with %s; the log check cannot see statements", ac19ControlTable)
+	statements := parsePGStatements(logs)
+	if !slices.ContainsFunc(statements, func(s string) bool { return strings.Contains(s, controlTableName) }) {
+		t.Fatalf("PostgreSQL log parse found no statement with %s; the log check cannot see statements", controlTableName)
 	}
 	for _, s := range statements {
-		if ac19CommitStatement.MatchString(s) {
+		if commitStatementPattern.MatchString(s) {
 			t.Errorf("PostgreSQL log holds a commit: %q", s)
 		}
 	}

@@ -202,7 +202,7 @@ PRD-devx 11.1 states that host commands never call `Load`. This exception applie
 | `WriteGroup` | `podman secret inspect <item>` without `--showsecret`. When `UpdatedAt` differs from `token`, return `ErrConflict`. Otherwise run `podman secret create --replace --label <k>=<v> ... <item> -` with the value on standard input. Pass every label on every call. |
 | `InitGroup` | `podman secret create --label sag.group=<group> <item> -` with `{}` on standard input. The error "secret name in use" gives nil. |
 
-- The struct that decodes `SecretData` is used only in `ReadGroup`. The struct `rawSecretInfo` does not change.
+- The struct that decodes `SecretData` is used only in `ReadGroup`. The struct `rawSecret` does not change.
 - `--showsecret` occurs in exactly one non-test source file: the file of the Podman `ReadGroup`. This changes DX-AC33 (section 11).
 - A running container keeps the old value of a replaced secret. `podman restart` also keeps it. SAG never uses `podman restart`. Every group write by `create` or `delete` is followed by `sag service start`, which creates a new container.
 

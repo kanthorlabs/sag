@@ -56,7 +56,7 @@ func newAgentServer(t *testing.T, cfg ssmfake.AgentConfig) (*ssmfake.Agent, stri
 	return agent, srv.URL
 }
 
-func TestB1_TextFrame(t *testing.T) {
+func TestSSMChannelTextFrame(t *testing.T) {
 	agent, srvURL := newAgentServer(t, ssmfake.AgentConfig{})
 	conn := dialAgent(t, agent, srvURL)
 	_ = conn
@@ -66,7 +66,7 @@ func TestB1_TextFrame(t *testing.T) {
 	}
 }
 
-func TestB2_OpenDataChannelFields(t *testing.T) {
+func TestSSMChannelOpenDataChannelFields(t *testing.T) {
 	agent, srvURL := newAgentServer(t, ssmfake.AgentConfig{})
 	conn := dialAgent(t, agent, srvURL)
 	_ = conn
@@ -86,7 +86,7 @@ func TestB2_OpenDataChannelFields(t *testing.T) {
 	}
 }
 
-func TestB3_HandshakeResponseActionStatusInt(t *testing.T) {
+func TestSSMChannelHandshakeResponseActionStatusInt(t *testing.T) {
 	agent, srvURL := newAgentServer(t, ssmfake.AgentConfig{HandshakeAction: "SessionType"})
 	conn := dialAgent(t, agent, srvURL)
 	_ = conn
@@ -105,7 +105,7 @@ func TestB3_HandshakeResponseActionStatusInt(t *testing.T) {
 	}
 }
 
-func TestB4_AckBeforeData(t *testing.T) {
+func TestSSMChannelAckBeforeData(t *testing.T) {
 	agent, srvURL := newAgentServer(t, ssmfake.AgentConfig{})
 	starter := &fakeStarter{url: wsURL(srvURL), token: "tok"}
 	d := ssm.NewDialer(starter, "i-test", "", nil)
@@ -137,7 +137,7 @@ func TestB4_AckBeforeData(t *testing.T) {
 	}
 }
 
-func TestB5_FlagTerminateSessionCausesEOF(t *testing.T) {
+func TestSSMChannelTerminateSessionCausesEOF(t *testing.T) {
 	agent, srvURL := newAgentServer(t, ssmfake.AgentConfig{})
 	conn := dialAgent(t, agent, srvURL)
 

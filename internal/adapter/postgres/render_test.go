@@ -58,12 +58,12 @@ func hostileLexerCases() []struct{ text, rendered string } {
 func TestDeparseIndependentOfSCS(t *testing.T) {
 	for _, c := range hostileLexerCases() {
 		tree := markedTree(t, c.text)
-		rendered, again, err := renderAndReparse(tree.Result)
+		rendered, again, err := renderVerified(tree.Result)
 		if err != nil {
-			t.Fatalf("renderAndReparse(%q): %v", c.text, err)
+			t.Fatalf("renderVerified(%q): %v", c.text, err)
 		}
 		if rendered != c.rendered {
-			t.Fatalf("renderAndReparse(%q) = %q; want %q", c.text, rendered, c.rendered)
+			t.Fatalf("renderVerified(%q) = %q; want %q", c.text, rendered, c.rendered)
 		}
 		if err := checkLexerIndependent(rendered); err != nil {
 			t.Fatalf("checkLexerIndependent(%q): %v", rendered, err)
@@ -78,7 +78,7 @@ func TestDeparseIndependentOfSCS(t *testing.T) {
 			}
 		}
 		if again.Validated {
-			t.Fatalf("renderAndReparse(%q) returned a validated tree", c.text)
+			t.Fatalf("renderVerified(%q) returned a validated tree", c.text)
 		}
 	}
 }
@@ -116,12 +116,12 @@ func TestRenderNormalizesWhitespace(t *testing.T) {
 		{"select  a ,b from   t /* note */ where c = 'it''s' -- tail", "SELECT a, b FROM t WHERE c = 'it''s'"},
 		{"SELECT CAST(x AS integer) FROM t", "SELECT x::int FROM t"},
 	} {
-		rendered, _, err := renderAndReparse(markedTree(t, c.text).Result)
+		rendered, _, err := renderVerified(markedTree(t, c.text).Result)
 		if err != nil {
-			t.Fatalf("renderAndReparse(%q): %v", c.text, err)
+			t.Fatalf("renderVerified(%q): %v", c.text, err)
 		}
 		if rendered != c.rendered {
-			t.Fatalf("renderAndReparse(%q) = %q; want %q", c.text, rendered, c.rendered)
+			t.Fatalf("renderVerified(%q) = %q; want %q", c.text, rendered, c.rendered)
 		}
 	}
 }
@@ -170,11 +170,11 @@ func TestRenderRoundTripCorpus(t *testing.T) {
 		"SELECT 'it''s', E'a\\\\b', $$x$$, U&'d\\0061t'",
 	} {
 		tree := markedTree(t, text)
-		rendered, again, err := renderAndReparse(tree.Result)
+		rendered, again, err := renderVerified(tree.Result)
 		if err != nil {
-			t.Fatalf("renderAndReparse(%q): %v", text, err)
+			t.Fatalf("renderVerified(%q): %v", text, err)
 		}
-		second, _, err := renderAndReparse(again.Result)
+		second, _, err := renderVerified(again.Result)
 		if err != nil || second != rendered {
 			t.Fatalf("render of %q is not a fixed point: %q then %q, %v", text, rendered, second, err)
 		}
@@ -184,23 +184,23 @@ func TestRenderRoundTripCorpus(t *testing.T) {
 func TestRenderRejectsTreeMismatch(t *testing.T) {
 	nul := markedTree(t, "SELECT 'ab'")
 	nul.Result.Stmts[0].Stmt.GetSelectStmt().TargetList[0].GetResTarget().Val.GetAConst().GetSval().Sval = "a\x00b"
-	_, _, err := renderAndReparse(nul.Result)
+	_, _, err := renderVerified(nul.Result)
 	assertReason(t, err, "render:tree_mismatch")
 
 	ignored := markedTree(t, "SELECT 1")
 	other := mustParseTree(t, "SELECT 2")
 	ignored.Result.Stmts[0].Stmt.GetSelectStmt().Larg = other.Result.Stmts[0].Stmt.GetSelectStmt()
-	_, _, err = renderAndReparse(ignored.Result)
+	_, _, err = renderVerified(ignored.Result)
 	assertReason(t, err, "render:tree_mismatch")
 
-	_, err = deparseAndRevalidate(ignored)
+	_, err = renderValidated(ignored)
 	assertReason(t, err, "render:tree_mismatch")
 }
 
 func TestRenderRejectsInvalidUTF8(t *testing.T) {
 	tree := markedTree(t, "SELECT 'ab'")
 	tree.Result.Stmts[0].Stmt.GetSelectStmt().TargetList[0].GetResTarget().Val.GetAConst().GetSval().Sval = "a\xffb"
-	_, _, err := renderAndReparse(tree.Result)
+	_, _, err := renderVerified(tree.Result)
 	assertQueryRejected(t, err)
 	for _, text := range []string{"SELECT '\xff'", "SELECT 'a\xc3'", "SELECT \"\xfe\"", "SELECT '\x83\x5c'"} {
 		_, err := emptyDialect().Parse(text)
@@ -210,36 +210,36 @@ func TestRenderRejectsInvalidUTF8(t *testing.T) {
 
 func TestRenderRevalidates(t *testing.T) {
 	insert := markedTree(t, "INSERT INTO t VALUES (1)")
-	_, err := deparseAndRevalidate(insert)
+	_, err := renderValidated(insert)
 	assertReason(t, err, "statement:InsertStmt")
 
 	multi := markedTree(t, "SELECT 1; SELECT 2")
-	_, err = deparseAndRevalidate(multi)
+	_, err = renderValidated(multi)
 	assertReason(t, err, "statement_count:2")
 
 	for _, text := range []string{"select   1", "SELECT 'a\\', ' , pg_sleep(2) -- '", "SELECT a FROM t"} {
 		tree := markedTree(t, text)
-		rendered, _, err := renderAndReparse(tree.Result)
+		rendered, _, err := renderVerified(tree.Result)
 		if err != nil {
-			t.Fatalf("renderAndReparse(%q): %v", text, err)
+			t.Fatalf("renderVerified(%q): %v", text, err)
 		}
 		want := validateStaticTree(mustParseTree(t, rendered))
-		got, err := deparseAndRevalidate(tree)
+		got, err := renderValidated(tree)
 		if (err == nil) != (want == nil) || (err != nil && err.Error() != want.Error()) {
-			t.Fatalf("deparseAndRevalidate(%q) error = %v; want the static result of the rendered text %v", text, err, want)
+			t.Fatalf("renderValidated(%q) error = %v; want the static result of the rendered text %v", text, err, want)
 		}
 		if err == nil && got != rendered {
-			t.Fatalf("deparseAndRevalidate(%q) = %q; want %q", text, got, rendered)
+			t.Fatalf("renderValidated(%q) = %q; want %q", text, got, rendered)
 		}
 		if !tree.Validated {
-			t.Fatalf("deparseAndRevalidate(%q) changed the original tree", text)
+			t.Fatalf("renderValidated(%q) changed the original tree", text)
 		}
 	}
 }
 
 func TestRenderRequiresValidatedTree(t *testing.T) {
 	for _, tree := range []*pgTree{nil, {}, mustParseTree(t, "SELECT 1")} {
-		_, err := deparseAndRevalidate(tree)
+		_, err := renderValidated(tree)
 		assertQueryRejected(t, err)
 	}
 }

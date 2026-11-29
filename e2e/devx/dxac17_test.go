@@ -33,7 +33,7 @@ func DXAC17_ListInspect(t *testing.T, ctx context.Context) {
 	}
 
 	t.Log("text list")
-	listOut, listErr, listRunErr := runSAGWithStderr(t, ctx, "credential", "list")
+	listOut, listErr, listRunErr := runSAGSeparate(t, ctx, "credential", "list")
 	if listRunErr != nil {
 		t.Fatalf("credential list (text): %v", listRunErr)
 	}
@@ -45,7 +45,7 @@ func DXAC17_ListInspect(t *testing.T, ctx context.Context) {
 	if err := dxh.WaitLaunchAgentIdle(ctx, dxh.NewRunner(), uid); err != nil {
 		t.Fatalf("waitLaunchAgentIdle: %v", err)
 	}
-	inspectOut, inspectErr, inspectRunErr := runSAGWithStderr(t, ctx, "credential", "inspect", "canary")
+	inspectOut, inspectErr, inspectRunErr := runSAGSeparate(t, ctx, "credential", "inspect", "canary")
 	if inspectRunErr != nil {
 		t.Fatalf("credential inspect canary (text): %v", inspectRunErr)
 	}
@@ -57,7 +57,7 @@ func DXAC17_ListInspect(t *testing.T, ctx context.Context) {
 	if err := dxh.WaitLaunchAgentIdle(ctx, dxh.NewRunner(), uid); err != nil {
 		t.Fatalf("waitLaunchAgentIdle: %v", err)
 	}
-	jsonListOut, jsonListErr, jsonListRunErr := runSAGWithStderr(t, ctx, "credential", "list", "--json")
+	jsonListOut, jsonListErr, jsonListRunErr := runSAGSeparate(t, ctx, "credential", "list", "--json")
 	if jsonListRunErr != nil {
 		t.Fatalf("credential list --json: %v", jsonListRunErr)
 	}
@@ -91,7 +91,7 @@ func DXAC17_ListInspect(t *testing.T, ctx context.Context) {
 	if err := dxh.WaitLaunchAgentIdle(ctx, dxh.NewRunner(), uid); err != nil {
 		t.Fatalf("waitLaunchAgentIdle: %v", err)
 	}
-	jsonInspectOut, jsonInspectErr, jsonInspectRunErr := runSAGWithStderr(t, ctx, "credential", "inspect", "canary", "--json")
+	jsonInspectOut, jsonInspectErr, jsonInspectRunErr := runSAGSeparate(t, ctx, "credential", "inspect", "canary", "--json")
 	if jsonInspectRunErr != nil {
 		t.Fatalf("credential inspect --json: %v", jsonInspectRunErr)
 	}
@@ -113,15 +113,6 @@ func DXAC17_ListInspect(t *testing.T, ctx context.Context) {
 			}
 		}
 	}
-}
-
-func findEntryByName(entries []map[string]any, name string) map[string]any {
-	for _, e := range entries {
-		if n, ok := e["name"].(string); ok && n == name {
-			return e
-		}
-	}
-	return nil
 }
 
 func assertNoCanaryPart(t *testing.T, label, text string, canary dxh.CanaryParts) {

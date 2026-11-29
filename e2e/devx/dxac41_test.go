@@ -4,7 +4,6 @@ package devx_test
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -12,7 +11,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -58,29 +56,29 @@ func DXAC41_PiSetup(t *testing.T, ctx context.Context) {
 	cfgDir := dxh.CfgDir(home)
 
 	t.Run("bash_case", func(t *testing.T) {
-		dxac41BashCase(t, ctx, bin, binDir, fakeBinDir, cfgDir)
+		bashAgentSetupCase(t, ctx, bin, binDir, fakeBinDir, cfgDir)
 	})
 
 	t.Run("zsh_case", func(t *testing.T) {
-		dxac41ZshCase(t, ctx, bin, binDir, fakeBinDir, cfgDir)
+		zshAgentSetupCase(t, ctx, bin, binDir, fakeBinDir, cfgDir)
 	})
 
 	t.Run("second_run_ok_only", func(t *testing.T) {
-		dxac41SecondRunOkOnly(t, ctx, bin, binDir, cfgDir)
+		assertSecondRunOkOnly(t, ctx, bin, binDir, cfgDir)
 	})
 }
 
-func dxac41BashCase(t *testing.T, ctx context.Context, bin, binDir, fakeBinDir, cfgDir string) {
+func bashAgentSetupCase(t *testing.T, ctx context.Context, bin, binDir, fakeBinDir, cfgDir string) {
 	t.Helper()
 
-	testHome := dxac41BuildTestHome(t, cfgDir)
+	testHome := buildTestHome(t, cfgDir)
 	piDir := t.TempDir()
 
-	env := dxac41BaseEnvForHome(t, testHome, piDir, binDir)
+	env := baseEnvWithHome(t, testHome, piDir, binDir)
 	env = append(env, "SHELL=/bin/bash")
 
-	stubsBefore := dxac41CountStubRecords(fakeBinDir)
-	code, out := dxac41RunSetsid(ctx, bin, env, "agent", "setup", "pi",
+	stubsBefore := countStubRecords(fakeBinDir)
+	code, out := runSetsid(ctx, bin, env, "agent", "setup", "pi",
 		"--shell-profile", "yes", "--guard", "yes")
 	if code != 0 {
 		t.Fatalf("DXAC41 bash: agent setup pi: exit %d\n%s", code, out)
@@ -106,26 +104,26 @@ func dxac41BashCase(t *testing.T, ctx context.Context, bin, binDir, fakeBinDir, 
 	}
 
 	mcpPath := filepath.Join(piDir, "mcp.json")
-	dxac41AssertMCPMode(t, mcpPath)
-	mcp := dxac41ReadMCP(t, mcpPath)
-	dxac41AssertPiMCP(t, "bash", mcp)
-	dxac41AssertSkill(t, piDir, "bash")
-	dxac41AssertGuardMarker(t, filepath.Join(piDir, "extensions", "sag-guard.ts"))
-	dxac41AssertStubReceived(t, fakeBinDir, testCfgDir, "bash", stubsBefore)
+	assertMCPMode(t, mcpPath)
+	mcp := readMCPFile(t, mcpPath)
+	assertPiMCPConfig(t, "bash", mcp)
+	assertPiSkillPresent(t, piDir, "bash")
+	assertGuardMarkerPresent(t, filepath.Join(piDir, "extensions", "sag-guard.ts"))
+	assertStubReceived(t, fakeBinDir, testCfgDir, "bash", stubsBefore)
 
-	stubsAfterFirst := dxac41CountStubRecords(fakeBinDir)
-	code2, out2 := dxac41RunSetsid(ctx, bin, env, "agent", "setup", "pi")
+	stubsAfterFirst := countStubRecords(fakeBinDir)
+	code2, out2 := runSetsid(ctx, bin, env, "agent", "setup", "pi")
 	if code2 != 0 {
 		t.Fatalf("DXAC41 bash: second run: exit %d\n%s", code2, out2)
 	}
-	dxac41AssertOnlyOkLines(t, "bash second run", out2)
-	stubsAfterSecond := dxac41CountStubRecords(fakeBinDir)
+	assertOnlyOkLines(t, "bash second run", out2)
+	stubsAfterSecond := countStubRecords(fakeBinDir)
 	if stubsAfterSecond <= stubsAfterFirst {
 		t.Errorf("DXAC41 bash: second run did not call stub pi; records before=%d after=%d", stubsAfterFirst, stubsAfterSecond)
 	}
 }
 
-func dxac41BuildTestHome(t *testing.T, cfgDir string) string {
+func buildTestHome(t *testing.T, cfgDir string) string {
 	t.Helper()
 	testHome := t.TempDir()
 
@@ -176,17 +174,17 @@ func dxac41BuildTestHome(t *testing.T, cfgDir string) string {
 	return testHome
 }
 
-func dxac41ZshCase(t *testing.T, ctx context.Context, bin, binDir, fakeBinDir, cfgDir string) {
+func zshAgentSetupCase(t *testing.T, ctx context.Context, bin, binDir, fakeBinDir, cfgDir string) {
 	t.Helper()
 	piDir := t.TempDir()
 	zdotdir := t.TempDir()
 
-	env := dxac41BaseEnv(t, piDir, binDir)
+	env := shellInstallBaseEnv(t, piDir, binDir)
 	env = append(env, "SHELL=/bin/zsh")
 	env = append(env, "ZDOTDIR="+zdotdir)
 
-	stubsBefore := dxac41CountStubRecords(fakeBinDir)
-	code, out := dxac41RunSetsid(ctx, bin, env, "agent", "setup", "pi",
+	stubsBefore := countStubRecords(fakeBinDir)
+	code, out := runSetsid(ctx, bin, env, "agent", "setup", "pi",
 		"--shell-profile", "yes", "--guard", "yes")
 	if code != 0 {
 		t.Fatalf("DXAC41 zsh: agent setup pi: exit %d\n%s", code, out)
@@ -207,43 +205,43 @@ func dxac41ZshCase(t *testing.T, ctx context.Context, bin, binDir, fakeBinDir, c
 	}
 
 	mcpPath := filepath.Join(piDir, "mcp.json")
-	dxac41AssertMCPMode(t, mcpPath)
-	mcp := dxac41ReadMCP(t, mcpPath)
-	dxac41AssertPiMCP(t, "zsh", mcp)
-	dxac41AssertSkill(t, piDir, "zsh")
-	dxac41AssertGuardMarker(t, filepath.Join(piDir, "extensions", "sag-guard.ts"))
-	dxac41AssertStubReceived(t, fakeBinDir, cfgDir, "zsh", stubsBefore)
+	assertMCPMode(t, mcpPath)
+	mcp := readMCPFile(t, mcpPath)
+	assertPiMCPConfig(t, "zsh", mcp)
+	assertPiSkillPresent(t, piDir, "zsh")
+	assertGuardMarkerPresent(t, filepath.Join(piDir, "extensions", "sag-guard.ts"))
+	assertStubReceived(t, fakeBinDir, cfgDir, "zsh", stubsBefore)
 
-	code2, out2 := dxac41RunSetsid(ctx, bin, env, "agent", "setup", "pi")
+	code2, out2 := runSetsid(ctx, bin, env, "agent", "setup", "pi")
 	if code2 != 0 {
 		t.Fatalf("DXAC41 zsh: second run: exit %d\n%s", code2, out2)
 	}
-	dxac41AssertOnlyOkLines(t, "zsh second run", out2)
+	assertOnlyOkLines(t, "zsh second run", out2)
 }
 
-func dxac41SecondRunOkOnly(t *testing.T, ctx context.Context, bin, binDir, cfgDir string) {
+func assertSecondRunOkOnly(t *testing.T, ctx context.Context, bin, binDir, cfgDir string) {
 	t.Helper()
 	piDir := t.TempDir()
 	zdotdir := t.TempDir()
 
-	env := dxac41BaseEnv(t, piDir, binDir)
+	env := shellInstallBaseEnv(t, piDir, binDir)
 	env = append(env, "SHELL=/bin/zsh")
 	env = append(env, "ZDOTDIR="+zdotdir)
 
-	code, out := dxac41RunSetsid(ctx, bin, env, "agent", "setup", "pi",
+	code, out := runSetsid(ctx, bin, env, "agent", "setup", "pi",
 		"--shell-profile", "yes", "--guard", "yes")
 	if code != 0 {
 		t.Fatalf("DXAC41 second-run: first run: exit %d\n%s", code, out)
 	}
 
-	code2, out2 := dxac41RunSetsid(ctx, bin, env, "agent", "setup", "pi")
+	code2, out2 := runSetsid(ctx, bin, env, "agent", "setup", "pi")
 	if code2 != 0 {
 		t.Fatalf("DXAC41 second-run: second run: exit %d\n%s", code2, out2)
 	}
-	dxac41AssertOnlyOkLines(t, "second run", out2)
+	assertOnlyOkLines(t, "second run", out2)
 }
 
-func dxac41AssertOnlyOkLines(t *testing.T, label, output string) {
+func assertOnlyOkLines(t *testing.T, label, output string) {
 	t.Helper()
 	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
 		line = strings.TrimSpace(line)
@@ -256,7 +254,7 @@ func dxac41AssertOnlyOkLines(t *testing.T, label, output string) {
 	}
 }
 
-func dxac41AssertMCPMode(t *testing.T, mcpPath string) {
+func assertMCPMode(t *testing.T, mcpPath string) {
 	t.Helper()
 	info, err := os.Stat(mcpPath)
 	if err != nil {
@@ -267,7 +265,7 @@ func dxac41AssertMCPMode(t *testing.T, mcpPath string) {
 	}
 }
 
-func dxac41AssertPiMCP(t *testing.T, label string, top map[string]interface{}) {
+func assertPiMCPConfig(t *testing.T, label string, top map[string]interface{}) {
 	t.Helper()
 	servers, ok := top["mcpServers"].(map[string]interface{})
 	if !ok {
@@ -298,7 +296,7 @@ func dxac41AssertPiMCP(t *testing.T, label string, top map[string]interface{}) {
 	}
 }
 
-func dxac41AssertSkill(t *testing.T, piDir, label string) {
+func assertPiSkillPresent(t *testing.T, piDir, label string) {
 	t.Helper()
 	skillPath := filepath.Join(piDir, "skills", "sag", "SKILL.md")
 	data, err := os.ReadFile(skillPath)
@@ -314,7 +312,7 @@ func dxac41AssertSkill(t *testing.T, piDir, label string) {
 	}
 }
 
-func dxac41AssertGuardMarker(t *testing.T, guardPath string) {
+func assertGuardMarkerPresent(t *testing.T, guardPath string) {
 	t.Helper()
 	f, err := os.Open(guardPath)
 	if err != nil {
@@ -331,7 +329,7 @@ func dxac41AssertGuardMarker(t *testing.T, guardPath string) {
 	}
 }
 
-func dxac41CountStubRecords(fakeBinDir string) int {
+func countStubRecords(fakeBinDir string) int {
 	data, err := os.ReadFile(filepath.Join(fakeBinDir, "stub_records.json"))
 	if err != nil {
 		return 0
@@ -345,7 +343,7 @@ func dxac41CountStubRecords(fakeBinDir string) int {
 	return n
 }
 
-func dxac41AssertStubReceived(t *testing.T, fakeBinDir, cfgDir, label string, skipFirst int) {
+func assertStubReceived(t *testing.T, fakeBinDir, cfgDir, label string, skipFirst int) {
 	t.Helper()
 	recordPath := filepath.Join(fakeBinDir, "stub_records.json")
 	data, err := os.ReadFile(recordPath)
@@ -384,7 +382,7 @@ func dxac41AssertStubReceived(t *testing.T, fakeBinDir, cfgDir, label string, sk
 	}
 }
 
-func dxac41BaseEnvForHome(t *testing.T, home, piDir, binDir string) []string {
+func baseEnvWithHome(t *testing.T, home, piDir, binDir string) []string {
 	t.Helper()
 	var env []string
 	for _, e := range os.Environ() {
@@ -409,7 +407,7 @@ func dxac41BaseEnvForHome(t *testing.T, home, piDir, binDir string) []string {
 	return env
 }
 
-func dxac41BaseEnv(t *testing.T, piDir, binDir string) []string {
+func shellInstallBaseEnv(t *testing.T, piDir, binDir string) []string {
 	t.Helper()
 	var env []string
 	for _, e := range os.Environ() {
@@ -429,24 +427,7 @@ func dxac41BaseEnv(t *testing.T, piDir, binDir string) []string {
 	return env
 }
 
-func dxac41RunSetsid(ctx context.Context, bin string, env []string, args ...string) (int, string) {
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Env = env
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-	runErr := cmd.Run()
-	code := 0
-	if runErr != nil {
-		if exitErr, ok := runErr.(*exec.ExitError); ok {
-			code = exitErr.ExitCode()
-		}
-	}
-	return code, out.String()
-}
-
-func dxac41ReadMCP(t *testing.T, mcpFile string) map[string]interface{} {
+func readMCPFile(t *testing.T, mcpFile string) map[string]interface{} {
 	t.Helper()
 	data, err := os.ReadFile(mcpFile)
 	if err != nil {

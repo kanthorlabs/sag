@@ -47,7 +47,7 @@ func caTrustConflictFixture(t *testing.T) (Options, string) {
 	return opts, want
 }
 
-func TestB105PlanPrintsCATrustLineOnce(t *testing.T) {
+func TestPlanPrintsCATrustLineOnce(t *testing.T) {
 	opts, want := caTrustConflictFixture(t)
 	var buf bytes.Buffer
 	prev := agentOut
@@ -73,7 +73,7 @@ func TestB105PlanPrintsCATrustLineOnce(t *testing.T) {
 	}
 }
 
-func TestB90FishForeignEnvIsConflict(t *testing.T) {
+func TestFishForeignEnvIsConflict(t *testing.T) {
 	dir := t.TempDir()
 	caPath := filepath.Join(dir, "ca.pem")
 	otherPath := filepath.Join(dir, "other.pem")

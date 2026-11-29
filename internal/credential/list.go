@@ -49,7 +49,7 @@ type Entry struct {
 }
 
 type podmanInspector interface {
-	ContainerInspect(ctx context.Context, name string) (podman.ContainerInfo, error)
+	ContainerInspect(ctx context.Context, name string) (podman.Container, error)
 	Run(ctx context.Context, stdin io.Reader, args ...string) ([]byte, error)
 }
 

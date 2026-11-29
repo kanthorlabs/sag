@@ -47,7 +47,7 @@ func TestDevxOtherPhase(t *testing.T) {
 	main := devxParsed(t, "Main",
 		devxSkeletonPass("Main"),
 	)
-	r := buildDevxReport(1, "A", "", []suiteRun{main}, devx.ACTable, buildInfo{})
+	r := buildDevxReport(1, "A", "", []suiteRun{main}, devx.ACTable, reportVersion{})
 
 	for _, ac := range r.ACs {
 		if ac.Run == "B" && ac.Status != statusOtherPhase {
@@ -63,7 +63,7 @@ func TestDevxOtherPhase(t *testing.T) {
 
 func TestDevxEnvBlockHasNoIP(t *testing.T) {
 	main := devxParsed(t, "Main", devxSkeletonPass("Main"))
-	r := buildDevxReport(1, "A", "", []suiteRun{main}, devx.ACTable, buildInfo{})
+	r := buildDevxReport(1, "A", "", []suiteRun{main}, devx.ACTable, reportVersion{})
 
 	var md bytes.Buffer
 	if err := writeDevxMarkdown(&md, r); err != nil {
@@ -79,7 +79,7 @@ func TestDevxEnvBlockHasNoIP(t *testing.T) {
 
 func TestDevxGateRule(t *testing.T) {
 	main := devxParsed(t, "Main", devxSkeletonPass("Main"))
-	r := buildDevxReport(1, "A", "", []suiteRun{main}, devx.ACTable, buildInfo{Commit: "abc123"})
+	r := buildDevxReport(1, "A", "", []suiteRun{main}, devx.ACTable, reportVersion{Commit: "abc123"})
 	if !r.Gate.Passed {
 		t.Errorf("gate should pass with no layer-1 DX-ACs required: failing=%v", r.Gate.Failing)
 	}
@@ -88,7 +88,7 @@ func TestDevxGateRule(t *testing.T) {
 		devxSkeletonPass("Main"),
 		devxFinished("Main", "DXAC01_Bootstrap", "fail"),
 	)
-	r2 := buildDevxReport(2, "A", "", []suiteRun{main2}, devx.ACTable, buildInfo{Commit: "abc123"})
+	r2 := buildDevxReport(2, "A", "", []suiteRun{main2}, devx.ACTable, reportVersion{Commit: "abc123"})
 	if r2.Gate.Passed {
 		t.Error("gate should fail when a layer-2 AC fails at layer 2")
 	}
@@ -105,7 +105,7 @@ func TestDevxGateRule(t *testing.T) {
 	main3 := devxParsed(t, "Main",
 		devxSkeletonPass("Main"),
 	)
-	r3 := buildDevxReport(2, "A", "", []suiteRun{main3}, devx.ACTable, buildInfo{Commit: "abc123"})
+	r3 := buildDevxReport(2, "A", "", []suiteRun{main3}, devx.ACTable, reportVersion{Commit: "abc123"})
 	for _, ac := range r3.ACs {
 		if ac.Status == statusOtherPhase || ac.Status == statusNotImplemented {
 			continue
@@ -132,7 +132,7 @@ func TestDevxCommitMismatchFails(t *testing.T) {
 	pins := devxParsed(t, "Pins", devxSkeletonPass("Pins"))
 	pins.Commit = "def456"
 
-	r := buildDevxReport(1, "A", "", []suiteRun{main, pins}, devx.ACTable, buildInfo{Commit: "abc123"})
+	r := buildDevxReport(1, "A", "", []suiteRun{main, pins}, devx.ACTable, reportVersion{Commit: "abc123"})
 	if r.Gate.Passed {
 		t.Error("gate should fail on commit mismatch between suites")
 	}
@@ -149,7 +149,7 @@ func TestDevxCommitMismatchFails(t *testing.T) {
 
 func TestDevxTestLayers(t *testing.T) {
 	main := devxParsed(t, "Main", devxSkeletonPass("Main"))
-	r := buildDevxReport(1, "A", "", []suiteRun{main}, devx.ACTable, buildInfo{Commit: "abc123"})
+	r := buildDevxReport(1, "A", "", []suiteRun{main}, devx.ACTable, reportVersion{Commit: "abc123"})
 
 	for _, ac := range r.ACs {
 		if ac.Status == statusOtherPhase {
@@ -168,7 +168,7 @@ func TestDevxRunFilterPass(t *testing.T) {
 		devxFinished("Main", "DXAC01_Bootstrap", "pass"),
 	)
 	main.Commit = "abc"
-	r := buildDevxReport(2, "A", "DXAC01_Bootstrap", []suiteRun{main}, devx.ACTable, buildInfo{Commit: "abc"})
+	r := buildDevxReport(2, "A", "DXAC01_Bootstrap", []suiteRun{main}, devx.ACTable, reportVersion{Commit: "abc"})
 	if !r.Gate.Passed {
 		t.Errorf("run filter PASS: gate.Passed=false, failing=%v", r.Gate.Failing)
 	}
@@ -182,7 +182,7 @@ func TestDevxRunFilterNoMatchFails(t *testing.T) {
 		devxFinished("Main", "DXAC01_Bootstrap", "pass"),
 	)
 	main.Commit = "abc"
-	r := buildDevxReport(2, "A", "NOMATCH_XYZ", []suiteRun{main}, devx.ACTable, buildInfo{Commit: "abc"})
+	r := buildDevxReport(2, "A", "NOMATCH_XYZ", []suiteRun{main}, devx.ACTable, reportVersion{Commit: "abc"})
 	if r.Gate.Passed {
 		t.Error("run filter with no match: gate should fail")
 	}
@@ -202,7 +202,7 @@ func TestDevxRunFilterAbsentTestFails(t *testing.T) {
 		devxFinished("Main", "DXAC02_ContainerAndCert", "pass"),
 	)
 	main.Commit = "abc"
-	r := buildDevxReport(2, "A", "DXAC01_Bootstrap", []suiteRun{main}, devx.ACTable, buildInfo{Commit: "abc"})
+	r := buildDevxReport(2, "A", "DXAC01_Bootstrap", []suiteRun{main}, devx.ACTable, reportVersion{Commit: "abc"})
 	if r.Gate.Passed {
 		t.Error("run filter with absent test: gate should fail")
 	}
@@ -272,7 +272,7 @@ func TestDevxTestPhaseA(t *testing.T) {
 		devxSkeletonPass("Main"),
 		devxFinished("Main", "DXAC39_ClaudeCodeSetup", "pass"),
 	)
-	rB := buildDevxReport(9, "B", "", []suiteRun{main}, devx.ACTable, buildInfo{Commit: "abc123"})
+	rB := buildDevxReport(9, "B", "", []suiteRun{main}, devx.ACTable, reportVersion{Commit: "abc123"})
 	if ac := findAC(rB); ac.Status != statusPass {
 		t.Errorf("phase B DX-AC39 status = %s, want %s; tests=%v", ac.Status, statusPass, ac.Tests)
 	}
@@ -280,7 +280,7 @@ func TestDevxTestPhaseA(t *testing.T) {
 		t.Errorf("phase B gate failing = %v; DXAC39_DefaultPath runs in phase A only", rB.Gate.Failing)
 	}
 
-	rA := buildDevxReport(9, "A", "", []suiteRun{main}, devx.ACTable, buildInfo{Commit: "abc123"})
+	rA := buildDevxReport(9, "A", "", []suiteRun{main}, devx.ACTable, reportVersion{Commit: "abc123"})
 	if ac := findAC(rA); ac.Status != statusFail {
 		t.Errorf("phase A DX-AC39 status = %s, want %s without DXAC39_DefaultPath", ac.Status, statusFail)
 	}

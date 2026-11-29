@@ -241,8 +241,8 @@ func TestInstallRunsOnVerifiedPath(t *testing.T) {
 		PodmanVersion: func(_ context.Context, _ string) (string, error) {
 			return "5.0.0", nil
 		},
-		MachineList: func(_ context.Context, _ string) ([]deps.MachineInfo, error) {
-			return []deps.MachineInfo{{Name: "default", Running: true}}, nil
+		MachineList: func(_ context.Context, _ string) ([]deps.Machine, error) {
+			return []deps.Machine{{Name: "default", Running: true}}, nil
 		},
 	}
 
@@ -295,8 +295,8 @@ func TestSudoNonInteractive(t *testing.T) {
 		PodmanVersion: func(_ context.Context, _ string) (string, error) {
 			return "5.0.0", nil
 		},
-		MachineList: func(_ context.Context, _ string) ([]deps.MachineInfo, error) {
-			return []deps.MachineInfo{{Name: "default", Running: true}}, nil
+		MachineList: func(_ context.Context, _ string) ([]deps.Machine, error) {
+			return []deps.Machine{{Name: "default", Running: true}}, nil
 		},
 	}
 
@@ -331,8 +331,8 @@ func TestNoMachineCommandWhenRunning(t *testing.T) {
 	var initCalled, startCalled bool
 	d := deps.Deps{
 		Out: newOut(io.Discard),
-		MachineList: func(_ context.Context, _ string) ([]deps.MachineInfo, error) {
-			return []deps.MachineInfo{{Name: "default", Running: true}}, nil
+		MachineList: func(_ context.Context, _ string) ([]deps.Machine, error) {
+			return []deps.Machine{{Name: "default", Running: true}}, nil
 		},
 		MachineInit: func(_ context.Context, _ string) error {
 			initCalled = true
@@ -364,8 +364,8 @@ func TestNoSecondMachine(t *testing.T) {
 	var startCalled bool
 	d := deps.Deps{
 		Out: newOut(io.Discard),
-		MachineList: func(_ context.Context, _ string) ([]deps.MachineInfo, error) {
-			return []deps.MachineInfo{{Name: "default", Running: false}}, nil
+		MachineList: func(_ context.Context, _ string) ([]deps.Machine, error) {
+			return []deps.Machine{{Name: "default", Running: false}}, nil
 		},
 		MachineInit: func(_ context.Context, _ string) error {
 			initCalled = true
@@ -462,8 +462,8 @@ func TestVersionCheckFailsWhenInstalledOlder(t *testing.T) {
 		Install:           func(_ context.Context, _ string, _ bool) error { return nil },
 		FindPodman:        func(_ string) (string, error) { return "/usr/bin/podman", nil },
 		PodmanVersion:     func(_ context.Context, _ string) (string, error) { return "4.0.0", nil },
-		MachineList: func(_ context.Context, _ string) ([]deps.MachineInfo, error) {
-			return []deps.MachineInfo{{Name: "default", Running: true}}, nil
+		MachineList: func(_ context.Context, _ string) ([]deps.Machine, error) {
+			return []deps.Machine{{Name: "default", Running: true}}, nil
 		},
 	}
 

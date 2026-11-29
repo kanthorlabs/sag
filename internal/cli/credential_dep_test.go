@@ -53,7 +53,7 @@ func withFakeLockCfg(t *testing.T, cfg service.Config) {
 	t.Cleanup(func() { buildCfgFn = old })
 }
 
-func TestB1_CreateDepAWSSSMFlagRouting(t *testing.T) {
+func TestCreateDepAWSSSMFlagRouting(t *testing.T) {
 	cfgDir, homeDir := setupDepTestHome(t)
 	t.Setenv("HOME", homeDir)
 	withFakeLockCfg(t, service.Config{

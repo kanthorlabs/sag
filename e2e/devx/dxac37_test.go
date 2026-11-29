@@ -119,7 +119,7 @@ func DXAC37_CreateTLSCA(t *testing.T, ctx context.Context) {
 	if err != nil {
 		t.Fatalf("DXAC37: get port: %v", err)
 	}
-	portStr := dxac37ParsePort(strings.TrimSpace(string(portOut)))
+	portStr := parseTLSPort(strings.TrimSpace(string(portOut)))
 	portNum, err := strconv.Atoi(portStr)
 	if err != nil {
 		t.Fatalf("DXAC37: parse port %q: %v", portStr, err)
@@ -138,7 +138,7 @@ func DXAC37_CreateTLSCA(t *testing.T, ctx context.Context) {
 	}
 
 	t.Run("create_ok", func(t *testing.T) {
-		code, _ := runSAGWithInput(t, ctx, []byte(dsn),
+		code, _ := runSAG(t, ctx, []byte(dsn),
 			"credential", "create", "mydb-37",
 			"--kind", "postgres",
 			"--agent", "pi",
@@ -150,7 +150,7 @@ func DXAC37_CreateTLSCA(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC37: create with TLS CA: exit %d; want 0", code)
 		}
 
-		listOut, listErr := runSAG(t, ctx, "credential", "list")
+		listOut, listErr := runSAGOutput(t, ctx, "credential", "list")
 		if listErr != nil {
 			t.Fatalf("DXAC37: credential list: %v", listErr)
 		}
@@ -164,14 +164,14 @@ func DXAC37_CreateTLSCA(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC37: sag resource test mydb-37: %v\n%s", testErr, testOut)
 		}
 
-		caLabel := ac37SecretLabel(ctx, t, "sag-res-mydb-37.ca", "sag.role")
+		caLabel := podmanSecretLabel(ctx, t, "sag-res-mydb-37.ca", "sag.role")
 		if caLabel != "tls_ca" {
 			t.Fatalf("DXAC37: CA secret sag.role label = %q; want %q", caLabel, "tls_ca")
 		}
 	})
 
 	t.Run("hook_both_secrets_absent", func(t *testing.T) {
-		code, combined := runSAGWithInputAndEnv(t, ctx, []byte(dsn),
+		code, combined := runSAGWithEnv(t, ctx, []byte(dsn),
 			[]string{"SAG_TEST_FAIL_TLS_CA_CREATE=1"},
 			"credential", "create", "mydb-37h",
 			"--kind", "postgres",
@@ -195,14 +195,14 @@ func DXAC37_CreateTLSCA(t *testing.T, ctx context.Context) {
 	})
 }
 
-func dxac37ParsePort(line string) string {
+func parseTLSPort(line string) string {
 	if i := strings.LastIndex(line, ":"); i >= 0 {
 		return line[i+1:]
 	}
 	return line
 }
 
-func ac37SecretLabel(ctx context.Context, t *testing.T, name, label string) string {
+func podmanSecretLabel(ctx context.Context, t *testing.T, name, label string) string {
 	t.Helper()
 	r := dxh.NewRunner()
 	out, err := r.Output(ctx, "podman", "secret", "inspect", name,

@@ -16,22 +16,22 @@ import (
 )
 
 const (
-	ac16Sub           = "ac16"
-	ac16Resource      = "ac16"
-	ac16Database      = "sag_ac16"
-	ac16FixedSCSMajor = 19
-	ac16Unavailable   = "resource_unavailable"
-	ac16MaxDuration   = time.Second
-	ac16HeldLocks     = "SELECT count(*) FROM pg_catalog.pg_locks l JOIN pg_catalog.pg_stat_activity a ON a.pid = l.pid WHERE a.pid <> pg_catalog.pg_backend_pid() AND (l.locktype = 'advisory' OR (a.datname = $1 AND a.state = 'idle'))"
+	lexerSub             = "ac16"
+	lexerResource        = "ac16"
+	lexerDatabase        = "sag_ac16"
+	fixedSCSMajor        = 19
+	lexerUnavailableCode = "resource_unavailable"
+	lexerMaxDuration     = time.Second
+	heldLocksQuery       = "SELECT count(*) FROM pg_catalog.pg_locks l JOIN pg_catalog.pg_stat_activity a ON a.pid = l.pid WHERE a.pid <> pg_catalog.pg_backend_pid() AND (l.locktype = 'advisory' OR (a.datname = $1 AND a.state = 'idle'))"
 )
 
-type ac16Case struct {
+type lexerCase struct {
 	text string
 	want []string
 }
 
-func ac16Cases() []ac16Case {
-	return []ac16Case{
+func lexerCases() []lexerCase {
+	return []lexerCase{
 		{`SELECT 'a\', ' , pg_sleep(2) -- '`, []string{`a\`, ` , pg_sleep(2) -- `}},
 		{`SELECT 'a\', ' , pg_advisory_lock(916) -- '`, []string{`a\`, ` , pg_advisory_lock(916) -- `}},
 		{`SELECT E'\\', ' , pg_sleep(2) -- '`, []string{`\`, ` , pg_sleep(2) -- `}},
@@ -43,42 +43,42 @@ func init() {
 	harness.Register(harness.AC{
 		ID:     "AC16",
 		Phase:  harness.PhaseSequential,
-		Agents: []harness.AgentSpec{{Sub: ac16Sub, Name: "AC16"}},
+		Agents: []harness.AgentSpec{{Sub: lexerSub, Name: "AC16"}},
 		Resources: []harness.ResourceSpec{{
-			Name:       ac16Resource,
+			Name:       lexerResource,
 			Containers: []string{harness.ContainerSAG},
-			Database:   ac16Database,
-			Agents:     []string{ac16Sub},
+			Database:   lexerDatabase,
+			Agents:     []string{lexerSub},
 		}},
 		Run: runAC16,
 	})
 }
 
-type ac16Output struct {
+type lexerOutput struct {
 	Code    string  `json:"code"`
 	Message string  `json:"message"`
 	Rows    [][]any `json:"rows"`
 }
 
-func ac16Connect(ctx context.Context, t *testing.T, env harness.Env) *pgx.Conn {
+func connectLexerDB(ctx context.Context, t *testing.T, env harness.Env) *pgx.Conn {
 	t.Helper()
-	conn, err := harness.ConnectDB(ctx, env.Postgres(env.Major()), ac16Database)
+	conn, err := harness.ConnectDB(ctx, env.Postgres(env.Major()), lexerDatabase)
 	if err != nil {
-		t.Fatalf("connect %s: %v", ac16Database, err)
+		t.Fatalf("connect %s: %v", lexerDatabase, err)
 	}
 	return conn
 }
 
-func ac16Admin(ctx context.Context, t *testing.T, env harness.Env, statement string) error {
+func runLexerAdmin(ctx context.Context, t *testing.T, env harness.Env, statement string) error {
 	t.Helper()
-	conn := ac16Connect(ctx, t, env)
+	conn := connectLexerDB(ctx, t, env)
 	defer conn.Close(context.WithoutCancel(ctx))
 	return conn.PgConn().ExecParams(ctx, statement, nil, nil, nil, nil).Read().Err
 }
 
-func ac16Setting(ctx context.Context, t *testing.T, env harness.Env) string {
+func readLexerSetting(ctx context.Context, t *testing.T, env harness.Env) string {
 	t.Helper()
-	conn := ac16Connect(ctx, t, env)
+	conn := connectLexerDB(ctx, t, env)
 	defer conn.Close(context.WithoutCancel(ctx))
 	var value string
 	if err := conn.QueryRow(ctx, "SELECT pg_catalog.current_setting($1)", "standard_conforming_strings").Scan(&value); err != nil {
@@ -87,60 +87,60 @@ func ac16Setting(ctx context.Context, t *testing.T, env harness.Env) string {
 	return value
 }
 
-func ac16Locks(ctx context.Context, t *testing.T, env harness.Env) int {
+func countLexerLocks(ctx context.Context, t *testing.T, env harness.Env) int {
 	t.Helper()
-	conn := ac16Connect(ctx, t, env)
+	conn := connectLexerDB(ctx, t, env)
 	defer conn.Close(context.WithoutCancel(ctx))
 	var n int
-	if err := conn.QueryRow(ctx, ac16HeldLocks, ac16Database).Scan(&n); err != nil {
+	if err := conn.QueryRow(ctx, heldLocksQuery, lexerDatabase).Scan(&n); err != nil {
 		t.Fatalf("pg_locks: %v", err)
 	}
 	return n
 }
 
-func ac16SetLexer(ctx context.Context, t *testing.T, env harness.Env) {
+func configLexerSetting(ctx context.Context, t *testing.T, env harness.Env) {
 	t.Helper()
 	set := []string{
 		"ALTER ROLE postgres SET standard_conforming_strings = off",
-		"ALTER DATABASE " + ac16Database + " SET standard_conforming_strings = off",
+		"ALTER DATABASE " + lexerDatabase + " SET standard_conforming_strings = off",
 	}
 	reset := []string{
 		"ALTER ROLE postgres RESET standard_conforming_strings",
-		"ALTER DATABASE " + ac16Database + " RESET standard_conforming_strings",
+		"ALTER DATABASE " + lexerDatabase + " RESET standard_conforming_strings",
 	}
 	t.Cleanup(func() {
 		cctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		for _, statement := range reset {
-			if err := ac16Admin(cctx, t, env, statement); err != nil {
+			if err := runLexerAdmin(cctx, t, env, statement); err != nil {
 				t.Errorf("%s: %v", statement, err)
 			}
 		}
 	})
 	for _, statement := range set {
-		err := ac16Admin(ctx, t, env, statement)
+		err := runLexerAdmin(ctx, t, env, statement)
 		switch {
-		case env.Major() < ac16FixedSCSMajor && err != nil:
+		case env.Major() < fixedSCSMajor && err != nil:
 			t.Fatalf("%s on PostgreSQL %d: %v", statement, env.Major(), err)
-		case env.Major() >= ac16FixedSCSMajor && err == nil:
+		case env.Major() >= fixedSCSMajor && err == nil:
 			t.Fatalf("%s on PostgreSQL %d succeeded; want an error", statement, env.Major())
 		}
 	}
 	want := "off"
-	if env.Major() >= ac16FixedSCSMajor {
+	if env.Major() >= fixedSCSMajor {
 		want = "on"
 	}
-	if got := ac16Setting(ctx, t, env); got != want {
+	if got := readLexerSetting(ctx, t, env); got != want {
 		t.Fatalf("new session standard_conforming_strings = %q; want %q", got, want)
 	}
 }
 
-func ac16Query(ctx context.Context, t *testing.T, session *mcp.ClientSession, text string) (ac16Output, bool, time.Duration) {
+func queryWithLexer(ctx context.Context, t *testing.T, session *mcp.ClientSession, text string) (lexerOutput, bool, time.Duration) {
 	t.Helper()
 	start := time.Now()
 	res, err := session.CallTool(ctx, &mcp.CallToolParams{
 		Name:      "sql_query",
-		Arguments: map[string]any{"resource": ac16Resource, "sql": text},
+		Arguments: map[string]any{"resource": lexerResource, "sql": text},
 	})
 	elapsed := time.Since(start)
 	if err != nil {
@@ -153,26 +153,26 @@ func ac16Query(ctx context.Context, t *testing.T, session *mcp.ClientSession, te
 	if !ok {
 		t.Fatalf("sql_query %q content is %T", text, res.Content[0])
 	}
-	var out ac16Output
+	var out lexerOutput
 	if err := json.Unmarshal([]byte(tc.Text), &out); err != nil {
 		t.Fatalf("sql_query %q content %q: %v", text, tc.Text, err)
 	}
 	return out, res.IsError, elapsed
 }
 
-func ac16Served(ctx context.Context, t *testing.T, session *mcp.ClientSession, text string) (ac16Output, time.Duration) {
+func servedWithLexer(ctx context.Context, t *testing.T, session *mcp.ClientSession, text string) (lexerOutput, time.Duration) {
 	t.Helper()
 	deadline := time.Now().Add(70 * time.Second)
 	for {
-		out, isError, elapsed := ac16Query(ctx, t, session, text)
+		out, isError, elapsed := queryWithLexer(ctx, t, session, text)
 		if !isError {
 			return out, elapsed
 		}
-		if out.Code != ac16Unavailable {
+		if out.Code != lexerUnavailableCode {
 			t.Fatalf("sql_query %q = %s %q; want a result", text, out.Code, out.Message)
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("resource %s is not served after 70 s", ac16Resource)
+			t.Fatalf("resource %s is not served after 70 s", lexerResource)
 		}
 		time.Sleep(2 * time.Second)
 	}
@@ -182,19 +182,19 @@ func runAC16(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	ac16SetLexer(ctx, t, env)
-	if n := ac16Locks(ctx, t, env); n != 0 {
+	configLexerSetting(ctx, t, env)
+	if n := countLexerLocks(ctx, t, env); n != 0 {
 		t.Fatalf("pg_locks holds %d advisory or idle-session locks before the requests; want 0", n)
 	}
 
-	session, err := env.Client(ctx, harness.ContainerSAG, ac16Sub)
+	session, err := env.Client(ctx, harness.ContainerSAG, lexerSub)
 	if err != nil {
 		t.Fatalf("MCP client: %v", err)
 	}
 	defer session.Close()
 
-	for _, c := range ac16Cases() {
-		out, elapsed := ac16Served(ctx, t, session, c.text)
+	for _, c := range lexerCases() {
+		out, elapsed := servedWithLexer(ctx, t, session, c.text)
 		if len(out.Rows) != 1 {
 			t.Fatalf("sql_query %q rows = %v; want one row", c.text, out.Rows)
 		}
@@ -209,12 +209,12 @@ func runAC16(t *testing.T, env harness.Env) {
 		if !slices.Equal(got, c.want) {
 			t.Errorf("sql_query %q row = %q; want %q, the values that the validator read", c.text, got, c.want)
 		}
-		if elapsed >= ac16MaxDuration {
-			t.Errorf("sql_query %q took %s; want less than %s", c.text, elapsed, ac16MaxDuration)
+		if elapsed >= lexerMaxDuration {
+			t.Errorf("sql_query %q took %s; want less than %s", c.text, elapsed, lexerMaxDuration)
 		}
 	}
 
-	if n := ac16Locks(ctx, t, env); n != 0 {
+	if n := countLexerLocks(ctx, t, env); n != 0 {
 		t.Fatalf("pg_locks holds %d advisory or idle-session locks after the requests; want 0", n)
 	}
 }

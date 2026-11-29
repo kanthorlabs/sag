@@ -11,13 +11,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
 )
 
-func dxac26CompactJSON(raw json.RawMessage) []byte {
+func compactJSON(raw json.RawMessage) []byte {
 	var buf bytes.Buffer
 	if err := json.Compact(&buf, raw); err != nil {
 		return raw
@@ -56,28 +55,28 @@ func DXAC26_DenyRules(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC26: write settings: %v", err)
 		}
 
-		env := dxac26Env(t, claudeDir, binDir)
-		code, out := dxac26RunSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "yes")
+		env := agentTestEnv(t, claudeDir, binDir)
+		code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "yes")
 		if code != 0 {
 			t.Fatalf("DXAC26: agent setup claude-code --deny-rules yes: exit %d\n%s", code, out)
 		}
 
-		dxac26AssertDenyRules(t, settings)
+		assertDenyRulesWritten(t, settings)
 
 		var origTop map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(initial), &origTop); err != nil {
 			t.Fatalf("DXAC26: parse initial: %v", err)
 		}
 		var top map[string]json.RawMessage
-		if err := json.Unmarshal(dxac26ReadFile(t, settings), &top); err != nil {
+		if err := json.Unmarshal(readFileBytes(t, settings), &top); err != nil {
 			t.Fatalf("DXAC26: parse settings: %v", err)
 		}
 		if _, ok := top["other"]; !ok {
 			t.Error("DXAC26: 'other' key was removed from settings.json")
 		}
-		if !bytes.Equal(dxac26CompactJSON(origTop["other"]), dxac26CompactJSON(top["other"])) {
+		if !bytes.Equal(compactJSON(origTop["other"]), compactJSON(top["other"])) {
 			t.Errorf("DXAC26: 'other' value changed: got %s; want %s",
-				dxac26CompactJSON(top["other"]), dxac26CompactJSON(origTop["other"]))
+				compactJSON(top["other"]), compactJSON(origTop["other"]))
 		}
 		if origAllow, ok := origTop["permissions"]; ok {
 			var origPerm, gotPerm struct {
@@ -107,15 +106,15 @@ func DXAC26_DenyRules(t *testing.T, ctx context.Context) {
 			t.Fatal(err)
 		}
 
-		env := dxac26Env(t, claudeDir, binDir)
+		env := agentTestEnv(t, claudeDir, binDir)
 		for i := 0; i < 2; i++ {
-			code, out := dxac26RunSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "yes")
+			code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "yes")
 			if code != 0 {
 				t.Fatalf("DXAC26: run %d: exit %d\n%s", i+1, code, out)
 			}
 		}
 		settings := filepath.Join(claudeDir, "settings.json")
-		rules := dxac26ReadDenyRules(t, settings)
+		rules := readDenyRules(t, settings)
 		if count := countOccurrences(rules, "Bash(sag credential delete:*)"); count != 1 {
 			t.Errorf("DXAC26: 'Bash(sag credential delete:*)' appears %d times; want 1", count)
 		}
@@ -139,8 +138,8 @@ func DXAC26_DenyRules(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC26: write settings: %v", err)
 		}
 
-		env := dxac26Env(t, claudeDir, binDir)
-		code, out := dxac26RunSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "no")
+		env := agentTestEnv(t, claudeDir, binDir)
+		code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "no")
 		if code != 0 {
 			t.Fatalf("DXAC26: agent setup --deny-rules no: exit %d\n%s", code, out)
 		}
@@ -157,9 +156,9 @@ func DXAC26_DenyRules(t *testing.T, ctx context.Context) {
 		if err := json.Unmarshal([]byte(initial), &orig); err != nil {
 			t.Fatalf("DXAC26: parse initial: %v", err)
 		}
-		if !bytes.Equal(dxac26CompactJSON(orig["permissions"]), dxac26CompactJSON(got["permissions"])) {
+		if !bytes.Equal(compactJSON(orig["permissions"]), compactJSON(got["permissions"])) {
 			t.Errorf("DXAC26: permissions changed after --deny-rules no; got %s; want %s",
-				dxac26CompactJSON(got["permissions"]), dxac26CompactJSON(orig["permissions"]))
+				compactJSON(got["permissions"]), compactJSON(orig["permissions"]))
 		}
 	})
 
@@ -174,20 +173,20 @@ func DXAC26_DenyRules(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC26: write settings: %v", err)
 		}
 
-		env := dxac26Env(t, claudeDir, binDir)
-		code, out := dxac26RunSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "no")
+		env := agentTestEnv(t, claudeDir, binDir)
+		code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "no")
 		if code != 0 {
 			t.Fatalf("DXAC26: agent setup --deny-rules no: exit %d\n%s", code, out)
 		}
 
-		rules := dxac26ReadDenyRules(t, settings)
+		rules := readDenyRules(t, settings)
 		if len(rules) != 0 {
 			t.Errorf("DXAC26: deny rules added when answer was 'no'; got %v", rules)
 		}
 	})
 }
 
-func dxac26Env(t *testing.T, claudeDir, binDir string) []string {
+func agentTestEnv(t *testing.T, claudeDir, binDir string) []string {
 	t.Helper()
 	if fakeBinDir := dxh.ActiveAgentBinDir; fakeBinDir != "" {
 		if err := dxh.AddRealProgramLink(binDir, "claude", filepath.Join(fakeBinDir, "claude")); err != nil {
@@ -212,26 +211,9 @@ func dxac26Env(t *testing.T, claudeDir, binDir string) []string {
 	return env
 }
 
-func dxac26RunSetsid(ctx context.Context, bin string, env []string, args ...string) (int, string) {
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Env = env
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-	runErr := cmd.Run()
-	code := 0
-	if runErr != nil {
-		if exitErr, ok := runErr.(*exec.ExitError); ok {
-			code = exitErr.ExitCode()
-		}
-	}
-	return code, out.String()
-}
-
-func dxac26AssertDenyRules(t *testing.T, settingsPath string) {
+func assertDenyRulesWritten(t *testing.T, settingsPath string) {
 	t.Helper()
-	rules := dxac26ReadDenyRules(t, settingsPath)
+	rules := readDenyRules(t, settingsPath)
 	want := []string{"Bash(sag credential delete:*)", "Bash(podman secret rm:*)", "Bash(script:*)"}
 	for _, rule := range want {
 		if !slices.Contains(rules, rule) {
@@ -240,21 +222,21 @@ func dxac26AssertDenyRules(t *testing.T, settingsPath string) {
 	}
 }
 
-func dxac26ReadDenyRules(t *testing.T, settingsPath string) []string {
+func readDenyRules(t *testing.T, settingsPath string) []string {
 	t.Helper()
 	var top struct {
 		Permissions struct {
 			Deny []string `json:"deny"`
 		} `json:"permissions"`
 	}
-	data := dxac26ReadFile(t, settingsPath)
+	data := readFileBytes(t, settingsPath)
 	if err := json.Unmarshal(data, &top); err != nil {
 		t.Fatalf("DXAC26: parse settings.json: %v", err)
 	}
 	return top.Permissions.Deny
 }
 
-func dxac26ReadFile(t *testing.T, path string) []byte {
+func readFileBytes(t *testing.T, path string) []byte {
 	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {

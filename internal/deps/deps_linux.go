@@ -25,6 +25,6 @@ func DefaultPodmanVersion(ctx context.Context, path string) (string, error) {
 	return parts[2], nil
 }
 
-var DefaultMachineList func(context.Context, string) ([]MachineInfo, error) = nil
+var DefaultMachineList func(context.Context, string) ([]Machine, error) = nil
 var DefaultMachineInit func(context.Context, string) error = nil
 var DefaultMachineStart func(context.Context, string) error = nil

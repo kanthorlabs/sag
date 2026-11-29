@@ -34,7 +34,7 @@ func assertNoValue(t *testing.T, err error, values ...string) {
 	}
 }
 
-func TestAC02_RefusesMode0444(t *testing.T) {
+func TestSecretLoadRefusesMode0444(t *testing.T) {
 	dir := t.TempDir()
 	writeSecret(t, dir, "sag-main", []byte(testValue), 0o444)
 
@@ -61,7 +61,7 @@ func TestRefusesModeOtherThan0400(t *testing.T) {
 	}
 }
 
-func TestAC02_RefusesShortMasterKey(t *testing.T) {
+func TestSecretLoadRefusesShortMasterKey(t *testing.T) {
 	for _, n := range []int{0, 16, 31, 33, 64} {
 		raw := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0xa5}, n))
 		dir := t.TempDir()

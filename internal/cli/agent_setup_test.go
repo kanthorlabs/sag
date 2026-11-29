@@ -139,7 +139,7 @@ func newTestIO() IO {
 	}
 }
 
-func TestB102ContainerModeExit1(t *testing.T) {
+func TestAgentSetupContainerModeExit1(t *testing.T) {
 	std := newTestIO()
 	std.Mode = ModeContainer
 	code := agentSetup([]string{"claude-code"}, std)
@@ -148,7 +148,7 @@ func TestB102ContainerModeExit1(t *testing.T) {
 	}
 }
 
-func TestB91PiDenyRulesExit2(t *testing.T) {
+func TestPiDenyRulesSetupExit2(t *testing.T) {
 	std := newTestIO()
 	code := agentSetup([]string{"pi", "--deny-rules", "yes"}, std)
 	if code != ExitUsage {
@@ -156,7 +156,7 @@ func TestB91PiDenyRulesExit2(t *testing.T) {
 	}
 }
 
-func TestB91ClaudeCodeGuardExit2(t *testing.T) {
+func TestClaudeCodeGuardSetupExit2(t *testing.T) {
 	std := newTestIO()
 	code := agentSetup([]string{"claude-code", "--guard", "yes"}, std)
 	if code != ExitUsage {
@@ -164,7 +164,7 @@ func TestB91ClaudeCodeGuardExit2(t *testing.T) {
 	}
 }
 
-func TestB91ClaudeCodeShellProfileExit2(t *testing.T) {
+func TestClaudeCodeShellProfileSetupExit2(t *testing.T) {
 	std := newTestIO()
 	code := agentSetup([]string{"claude-code", "--shell-profile", "yes"}, std)
 	if code != ExitUsage {
@@ -172,7 +172,7 @@ func TestB91ClaudeCodeShellProfileExit2(t *testing.T) {
 	}
 }
 
-func TestB85RemoteModeNoPodmanInPath(t *testing.T) {
+func TestRemoteModeNoPodmanInPath(t *testing.T) {
 	std := newTestIO()
 	errBuf := std.Err.(*bytes.Buffer)
 

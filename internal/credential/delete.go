@@ -76,7 +76,7 @@ type ownedGroupKey struct {
 	group string
 }
 
-type deleteInfo struct {
+type deleteState struct {
 	hasEntry      bool
 	kind          string
 	agents        []string
@@ -128,8 +128,8 @@ func secretRef(backend, name string) string {
 	return name
 }
 
-func collectDeleteState(ctx context.Context, name, cfgDir string, opts DeleteOptions) (deleteInfo, error) {
-	var info deleteInfo
+func collectDeleteState(ctx context.Context, name, cfgDir string, opts DeleteOptions) (deleteState, error) {
+	var info deleteState
 
 	cfg, err := loadSAGConfig(cfgDir)
 	if err != nil {
@@ -197,7 +197,7 @@ func collectDeleteState(ctx context.Context, name, cfgDir string, opts DeleteOpt
 	return info, nil
 }
 
-func printDeleteInfo(tty *os.File, name string, info deleteInfo) {
+func printDeleteInfo(tty *os.File, name string, info deleteState) {
 	fmt.Fprintf(tty, "resource: %s\n", name)
 	if info.hasEntry {
 		fmt.Fprintf(tty, "kind: %s\n", info.kind)

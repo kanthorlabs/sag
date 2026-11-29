@@ -44,7 +44,7 @@ func fakeSSoServer(t *testing.T) *httptest.Server {
 	}))
 }
 
-func TestDPAC28_InMemoryTokenRenewal(t *testing.T) {
+func TestSSOTokenRenewal(t *testing.T) {
 	oidcSrv := fakeOIDCServer(t)
 	defer oidcSrv.Close()
 
@@ -98,7 +98,7 @@ func TestDPAC28_InMemoryTokenRenewal(t *testing.T) {
 	}
 }
 
-func TestDPAC28_ExpiredNoRefreshToken(t *testing.T) {
+func TestSSOExpiredNoRefreshToken(t *testing.T) {
 	sec := SSOSecret{
 		AccessToken: "expired-tok",
 		ExpiresAt:   "2020-01-01T00:00:00Z",
@@ -113,7 +113,7 @@ func TestDPAC28_ExpiredNoRefreshToken(t *testing.T) {
 	}
 }
 
-func TestDPAC28_ValidTokenNoRenewalNeeded(t *testing.T) {
+func TestSSOValidTokenNoRenewal(t *testing.T) {
 	callCount := 0
 	oidcSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		callCount++

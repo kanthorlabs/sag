@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-type SecretInfo struct {
+type Secret struct {
 	ID        string
 	Spec      SecretSpec
 	CreatedAt time.Time
@@ -18,7 +18,7 @@ type SecretSpec struct {
 	Labels map[string]string
 }
 
-type ContainerInfo struct {
+type Container struct {
 	ID      string
 	Name    string
 	Secrets []ContainerSecret

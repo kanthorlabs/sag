@@ -174,7 +174,7 @@ func yesAsker() prompt.Asker {
 	}}
 }
 
-func TestB82NeededAnswerNoTerminalGivesRefusal(t *testing.T) {
+func TestNeededAnswerNoTerminalGivesRefusal(t *testing.T) {
 	opts := baseOpts(t)
 	opts.Asker = noTerminalAsker()
 	opts.AnswersPath = filepath.Join(t.TempDir(), "answers.json")
@@ -192,7 +192,7 @@ func TestB82NeededAnswerNoTerminalGivesRefusal(t *testing.T) {
 	}
 }
 
-func TestB82AnswerSavedToAnswersJSON(t *testing.T) {
+func TestAnswerSavedToAnswersJSON(t *testing.T) {
 	opts := baseOpts(t)
 	answersPath := filepath.Join(t.TempDir(), "answers.json")
 	opts.AnswersPath = answersPath
@@ -219,7 +219,7 @@ func TestB82AnswerSavedToAnswersJSON(t *testing.T) {
 	}
 }
 
-func TestB82StoredAnswerNoRePrompt(t *testing.T) {
+func TestStoredAnswerNoRePrompt(t *testing.T) {
 	opts := baseOpts(t)
 	answersPath := filepath.Join(t.TempDir(), "answers.json")
 	opts.AnswersPath = answersPath
@@ -244,7 +244,7 @@ func TestB82StoredAnswerNoRePrompt(t *testing.T) {
 	}
 }
 
-func TestB82GuardAnswerResolvedForPi(t *testing.T) {
+func TestGuardAnswerResolvedForPi(t *testing.T) {
 	opts := baseOpts(t)
 	opts.Harness = HarnessPi
 	piDir := t.TempDir()
@@ -267,7 +267,7 @@ func TestB82GuardAnswerResolvedForPi(t *testing.T) {
 	}
 }
 
-func TestB82PromptTextsDenyRules(t *testing.T) {
+func TestPromptTextsDenyRules(t *testing.T) {
 	opts := baseOpts(t)
 	paths := harnessPathsFromOpts(opts)
 	wantQ := "Add 3 deny rules to " + paths.SettingsFile + "? [y/N] "
@@ -277,7 +277,7 @@ func TestB82PromptTextsDenyRules(t *testing.T) {
 	}
 }
 
-func TestB86KeptRemoteEntryPlanPasses(t *testing.T) {
+func TestKeptRemoteEntryPlanPasses(t *testing.T) {
 	dir := t.TempDir()
 	mcpFile := filepath.Join(dir, ".claude.json")
 	keptJWT := makeTestJWT("claude-code")
@@ -340,7 +340,7 @@ func TestB86KeptRemoteEntryPlanPasses(t *testing.T) {
 	_ = plan
 }
 
-func TestB88EnvAcceptedSettingsKeyAbsent(t *testing.T) {
+func TestEnvAcceptedSettingsKeyAbsent(t *testing.T) {
 	opts := baseOpts(t)
 	caPath := caFilePath(opts)
 	os.WriteFile(caPath, []byte("fake-ca"), 0o600)
@@ -362,7 +362,7 @@ func TestB88EnvAcceptedSettingsKeyAbsent(t *testing.T) {
 	}
 }
 
-func TestB89AnotherURLConflict(t *testing.T) {
+func TestAnotherURLConflict(t *testing.T) {
 	dir := t.TempDir()
 	mcpFile := filepath.Join(dir, ".claude.json")
 	entry := map[string]any{
@@ -388,7 +388,7 @@ func TestB89AnotherURLConflict(t *testing.T) {
 	}
 }
 
-func TestB89BearerNotJWT(t *testing.T) {
+func TestBearerNotJWTConflict(t *testing.T) {
 	dir := t.TempDir()
 	mcpFile := filepath.Join(dir, ".claude.json")
 	entry := map[string]any{
@@ -414,7 +414,7 @@ func TestB89BearerNotJWT(t *testing.T) {
 	}
 }
 
-func TestB90FishNoShellProfileNoError(t *testing.T) {
+func TestFishNoShellProfileNoError(t *testing.T) {
 	opts := baseOpts(t)
 	opts.Harness = HarnessPi
 	opts.ShellProfile = "no"
@@ -432,7 +432,7 @@ func TestB90FishNoShellProfileNoError(t *testing.T) {
 	}
 }
 
-func TestB93UnreadableFile(t *testing.T) {
+func TestUnreadableMCPFileConflict(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("root bypasses mode 0000")
 	}
@@ -450,7 +450,7 @@ func TestB93UnreadableFile(t *testing.T) {
 	}
 }
 
-func TestB93TopLevelNull(t *testing.T) {
+func TestMCPFileTopLevelNull(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "settings.json")
 	os.WriteFile(path, []byte("null"), 0o600)
@@ -461,7 +461,7 @@ func TestB93TopLevelNull(t *testing.T) {
 	}
 }
 
-func TestB93TopLevelArray(t *testing.T) {
+func TestMCPFileTopLevelArray(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "settings.json")
 	os.WriteFile(path, []byte("[]"), 0o600)
@@ -472,7 +472,7 @@ func TestB93TopLevelArray(t *testing.T) {
 	}
 }
 
-func TestB93MCPFileNullTopLevel(t *testing.T) {
+func TestMCPFileNullTopLevel(t *testing.T) {
 	dir := t.TempDir()
 	mcpFile := filepath.Join(dir, ".claude.json")
 	os.WriteFile(mcpFile, []byte("null"), 0o600)

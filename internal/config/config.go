@@ -534,8 +534,8 @@ func buildResource(name string, raw rawResource, defaults rawLimits, redact []st
 		path = "resources.<invalid name>"
 		p.add(path, "name must match "+namePattern.String())
 	}
-	connRef := secretOrAWSRef(p, path+".connection", raw.Connection, true)
-	tlscaRef := secretOrAWSRef(p, path+".tls_ca", raw.TLSCA, false)
+	connRef := parseSecretRef(p, path+".connection", raw.Connection, true)
+	tlscaRef := parseSecretRef(p, path+".tls_ca", raw.TLSCA, false)
 	if isGroupedRef(tlscaRef) {
 		p.add(path+".tls_ca", "a group reference is allowed only in connection")
 		tlscaRef = ""
@@ -602,7 +602,7 @@ func secretRef(p *problems, path, value string, required bool) SecretRef {
 	return SecretRef(name)
 }
 
-func secretOrAWSRef(p *problems, path, value string, required bool) SecretRef {
+func parseSecretRef(p *problems, path, value string, required bool) SecretRef {
 	if value == "" {
 		if required {
 			p.add(path, "is required")

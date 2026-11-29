@@ -62,10 +62,10 @@ func DXAC03_BootstrapIdempotent(t *testing.T, ctx context.Context) {
 	if err := dxh.WaitLaunchAgentIdle(ctx, dxh.NewRunner(), strconv.Itoa(os.Getuid())); err != nil {
 		t.Fatalf("wait launch agent idle: %v", err)
 	}
-	if out, err := runSAG(t, ctx, "service", "stop"); err != nil {
+	if out, err := runSAGOutput(t, ctx, "service", "stop"); err != nil {
 		t.Fatalf("service stop: %v\n%s", err, out)
 	}
-	if out, err := runSAG(t, ctx, "service", "start"); err != nil {
+	if out, err := runSAGOutput(t, ctx, "service", "start"); err != nil {
 		t.Fatalf("service start after resource add: %v\n%s", err, out)
 	}
 

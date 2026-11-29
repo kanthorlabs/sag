@@ -45,7 +45,7 @@ func DXAC34_MacBootstrap(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC34: stat podman before bootstrap: %v", err)
 	}
 
-	out, err := runSAG(t, ctx, "bootstrap",
+	out, err := runSAGOutput(t, ctx, "bootstrap",
 		"--autostart", "yes",
 		"--agent-setup", "claude-code=no",
 		"--agent-setup", "pi=no")
@@ -122,7 +122,7 @@ func DXAC34_MacBootstrap(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC34: wait launch agent idle before service stop: %v", err)
 	}
 
-	stopOut, stopErr := runSAG(t, ctx, "service", "stop")
+	stopOut, stopErr := runSAGOutput(t, ctx, "service", "stop")
 	if stopErr != nil {
 		t.Fatalf("DXAC34: service stop: %v\n%s", stopErr, stopOut)
 	}

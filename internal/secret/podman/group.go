@@ -11,7 +11,7 @@ import (
 	"github.com/kanthorlabs/sag/internal/secret"
 )
 
-type rawSecretWithData struct {
+type rawSecretWithValue struct {
 	Spec struct {
 		Name   string            `json:"Name"`
 		Labels map[string]string `json:"Labels"`
@@ -39,7 +39,7 @@ func (b *GroupBackend) ReadGroup(ctx context.Context, item string) ([]byte, stri
 		}
 		return nil, "", err
 	}
-	var infos []rawSecretWithData
+	var infos []rawSecretWithValue
 	if err := json.Unmarshal(out, &infos); err != nil || len(infos) == 0 {
 		return nil, "", fmt.Errorf("group item %s: invalid JSON", item)
 	}

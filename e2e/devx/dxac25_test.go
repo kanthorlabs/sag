@@ -31,7 +31,7 @@ func DXAC25_Logs(t *testing.T, ctx context.Context) {
 
 	home := os.Getenv("HOME")
 	cfgDir := dxh.CfgDir(home)
-	uid := dxac25UID()
+	uid := currentUID()
 
 	r := dxh.NewRunner()
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
@@ -59,7 +59,7 @@ func DXAC25_Logs(t *testing.T, ctx context.Context) {
 	dsn := fmt.Sprintf("postgres://dxu%016x:dxp%016x@127.0.0.1:1/dxdb%016x",
 		n, n^0x5a5a5a5a5a5a5a5a, n^0x2b2b2b2b2b2b2b2b)
 
-	code25, out25 := runSAGWithInput(t, ctx, []byte(dsn),
+	code25, out25 := runSAG(t, ctx, []byte(dsn),
 		"credential", "create", "dxac25r",
 		"--kind", "postgres",
 		"--agent", "dxac25pi",
@@ -85,10 +85,10 @@ func DXAC25_Logs(t *testing.T, ctx context.Context) {
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("DXAC25: wait idle after create: %v", err)
 	}
-	if out, err := runSAG(t, ctx, "service", "stop"); err != nil {
+	if out, err := runSAGOutput(t, ctx, "service", "stop"); err != nil {
 		t.Fatalf("DXAC25: service stop: %v\n%s", err, out)
 	}
-	if out, err := runSAG(t, ctx, "service", "start"); err != nil {
+	if out, err := runSAGOutput(t, ctx, "service", "start"); err != nil {
 		t.Fatalf("DXAC25: service start: %v\n%s", err, out)
 	}
 
@@ -157,7 +157,7 @@ func DXAC25_Logs(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC25: tools/call: HTTP %d; want 200", resp.StatusCode)
 	}
 
-	requestID := dxac25ExtractRequestID(t, respBody)
+	requestID := extractRequestID(t, respBody)
 	if requestID == "" {
 		t.Fatal("DXAC25: tools/call response has no request_id")
 	}
@@ -186,11 +186,11 @@ func DXAC25_Logs(t *testing.T, ctx context.Context) {
 	}
 }
 
-func dxac25UID() string {
+func currentUID() string {
 	return fmt.Sprintf("%d", os.Getuid())
 }
 
-func dxac25ExtractRequestID(t *testing.T, body []byte) string {
+func extractRequestID(t *testing.T, body []byte) string {
 	t.Helper()
 	bodyStr := string(body)
 	var mcpJSON string

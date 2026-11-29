@@ -53,7 +53,7 @@ func main() {
 
 const devxSuite = "devx"
 
-func run(args []string, stderr io.Writer, probe func() buildInfo) int {
+func run(args []string, stderr io.Writer, probe func() reportVersion) int {
 	if len(args) > 0 && args[0] == mergeCommand {
 		return runMerge(args[1:], stderr)
 	}
@@ -190,8 +190,8 @@ func writeReport(dir string, r report) error {
 	return os.WriteFile(filepath.Join(dir, mdFileName), md.Bytes(), 0o644)
 }
 
-func probe() buildInfo {
-	return buildInfo{
+func probe() reportVersion {
+	return reportVersion{
 		GeneratedAt:   time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
 		Commit:        commandOutput("git", "rev-parse", "HEAD"),
 		Dirty:         commandOutput("git", "status", "--porcelain") != "",
@@ -202,8 +202,8 @@ func probe() buildInfo {
 	}
 }
 
-func probeDevx() buildInfo {
-	return buildInfo{
+func probeDevx() reportVersion {
+	return reportVersion{
 		GeneratedAt:   time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
 		Commit:        commandOutput("git", "rev-parse", "HEAD"),
 		OSVersion:     commandOutput("sw_vers", "-productVersion"),

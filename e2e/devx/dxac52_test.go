@@ -135,11 +135,11 @@ func DXAC52_MacTailscale(t *testing.T, ctx context.Context) {
 		t.Fatal("DXAC52: SAG rule absent in tailscale serve status after bootstrap")
 	}
 
-	if err := dxac52CurlHealthz(ctx, cfgDir, tsIP); err != nil {
+	if err := curlHealthz(ctx, cfgDir, tsIP); err != nil {
 		t.Fatalf("DXAC52: curl https://<tailscale IP>:8443/healthz: %s", mask(err.Error()))
 	}
 
-	if err := dxac52CheckNoWildcardListener(ctx); err != nil {
+	if err := assertNoWildcardListener(ctx); err != nil {
 		t.Fatalf("DXAC52: lsof: %s", mask(err.Error()))
 	}
 
@@ -159,7 +159,7 @@ func DXAC52_MacTailscale(t *testing.T, ctx context.Context) {
 		t.Fatal("DXAC52: TCP 8443 entry still in serve status after tailscale serve --tcp 8443 off")
 	}
 
-	curlErr := dxac52CurlHealthz(ctx, cfgDir, tsIP)
+	curlErr := curlHealthz(ctx, cfgDir, tsIP)
 	if curlErr == nil {
 		t.Fatal("DXAC52: curl succeeded after tailscale serve --tcp 8443 off; want failure")
 	}
@@ -169,7 +169,7 @@ func DXAC52_MacTailscale(t *testing.T, ctx context.Context) {
 	}
 }
 
-func dxac52CurlHealthz(ctx context.Context, cfgDir, tsIP string) error {
+func curlHealthz(ctx context.Context, cfgDir, tsIP string) error {
 	caPEM, err := os.ReadFile(filepath.Join(cfgDir, "ca.pem"))
 	if err != nil {
 		return fmt.Errorf("read ca.pem: %w", err)
@@ -202,7 +202,7 @@ func dxac52CurlHealthz(ctx context.Context, cfgDir, tsIP string) error {
 	return nil
 }
 
-func dxac52CheckNoWildcardListener(ctx context.Context) error {
+func assertNoWildcardListener(ctx context.Context) error {
 	lsofCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(lsofCtx, "lsof", "-nP", "-iTCP:8443", "-sTCP:LISTEN").Output()

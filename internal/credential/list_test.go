@@ -79,8 +79,8 @@ type fakePodman struct {
 	running bool
 }
 
-func (f *fakePodman) ContainerInspect(_ context.Context, name string) (podman.ContainerInfo, error) {
-	return podman.ContainerInfo{Name: name, Secrets: f.secrets}, nil
+func (f *fakePodman) ContainerInspect(_ context.Context, name string) (podman.Container, error) {
+	return podman.Container{Name: name, Secrets: f.secrets}, nil
 }
 
 func (f *fakePodman) Run(_ context.Context, _ io.Reader, args ...string) ([]byte, error) {

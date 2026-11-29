@@ -130,7 +130,7 @@ func (d *slowDep) Start(ctx context.Context) error {
 	return d.fakeDep.Start(ctx)
 }
 
-func TestDPAC17_StartOrderDepBeforeResource(t *testing.T) {
+func TestDepStartsBeforeResource(t *testing.T) {
 	resetFake(t)
 	logBuf := &syncBuffer{}
 	log := slog.New(slog.NewJSONHandler(logBuf, nil))
@@ -169,7 +169,7 @@ func TestDPAC17_StartOrderDepBeforeResource(t *testing.T) {
 	}
 }
 
-func TestDPAC18_StopOrderResourceBeforeDep(t *testing.T) {
+func TestResourceStopsBeforeDep(t *testing.T) {
 	defer goleak.VerifyNone(t,
 		goleak.IgnoreTopFunction("testing.(*T).Run"),
 	)
@@ -218,7 +218,7 @@ func TestDPAC18_StopOrderResourceBeforeDep(t *testing.T) {
 	}
 }
 
-func TestDPAC18_StopIdempotent(t *testing.T) {
+func TestDepStopIdempotent(t *testing.T) {
 	log, _ := newTestLog()
 	sup := NewDepSupervisor(log)
 	dep := &fakeDep{}
@@ -243,7 +243,7 @@ func TestDPAC18_StopIdempotent(t *testing.T) {
 	}
 }
 
-func TestDPAC19_ReconnectAfterDrop(t *testing.T) {
+func TestDepReconnectsAfterDrop(t *testing.T) {
 	log, buf := newTestLog()
 	dep := &fakeDep{}
 	sup := NewDepSupervisor(log)
@@ -316,7 +316,7 @@ func TestDPAC19_ReconnectAfterDrop(t *testing.T) {
 	sup.Wait()
 }
 
-func TestDPAC20_PartialAvailability(t *testing.T) {
+func TestDepPartialAvailability(t *testing.T) {
 	log, _ := newTestLog()
 	sup := NewDepSupervisor(log)
 
@@ -352,7 +352,7 @@ func TestDPAC20_PartialAvailability(t *testing.T) {
 	sup.Wait()
 }
 
-func TestDPAC20_DepUnavailableMakesDialFail(t *testing.T) {
+func TestDepUnavailableMakesDialFail(t *testing.T) {
 	log, _ := newTestLog()
 	sup := NewDepSupervisor(log)
 
@@ -414,7 +414,7 @@ func buildDepConfig(kind string) *config.Config {
 	return cfg
 }
 
-func TestDPAC19_AddCallbacksWiredAfterStart(t *testing.T) {
+func TestDepCallbacksWiredAfterStart(t *testing.T) {
 	log, _ := newTestLog()
 	dep := &fakeDep{}
 	sup := NewDepSupervisor(log)
@@ -563,7 +563,7 @@ func (d *blockingStartDep) DialContext(_ context.Context, _, _ string) (net.Conn
 	return c1, nil
 }
 
-func TestDPAC_B3B4_NoStartStopOverlap(t *testing.T) {
+func TestDepStartStopNoOverlap(t *testing.T) {
 	defer goleak.VerifyNone(t, goleak.IgnoreTopFunction("testing.(*T).Run"))
 
 	log, _ := newTestLog()

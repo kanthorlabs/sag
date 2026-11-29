@@ -15,31 +15,31 @@ import (
 )
 
 const (
-	ac22Sub      = "ac22"
-	ac22Resource = "ac22"
-	ac22Database = "sag_ac22"
-	ac22Limit    = 3 * time.Second
-	ac22Hold     = "DO $$ BEGIN LOCK TABLE t_lock22 IN ACCESS EXCLUSIVE MODE; PERFORM pg_sleep(60); END $$"
-	ac22Granted  = "SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE c.relname = 't_lock22' AND l.mode = 'AccessExclusiveLock' AND l.granted"
+	lockSub           = "ac22"
+	lockResource      = "ac22"
+	lockDatabase      = "sag_ac22"
+	lockTimeoutLimit  = 3 * time.Second
+	holdLockStatement = "DO $$ BEGIN LOCK TABLE t_lock22 IN ACCESS EXCLUSIVE MODE; PERFORM pg_sleep(60); END $$"
+	lockGrantedQuery  = "SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE c.relname = 't_lock22' AND l.mode = 'AccessExclusiveLock' AND l.granted"
 )
 
 func init() {
 	harness.Register(harness.AC{
 		ID:     "AC22",
 		Phase:  harness.PhaseParallel,
-		Agents: []harness.AgentSpec{{Sub: ac22Sub, Name: "AC22"}},
+		Agents: []harness.AgentSpec{{Sub: lockSub, Name: "AC22"}},
 		Resources: []harness.ResourceSpec{{
-			Name:       ac22Resource,
+			Name:       lockResource,
 			Containers: []string{harness.ContainerSAG},
-			Database:   ac22Database,
-			Agents:     []string{ac22Sub},
+			Database:   lockDatabase,
+			Agents:     []string{lockSub},
 		}},
 		Fixture: "CREATE TABLE t_lock22 (id int); INSERT INTO t_lock22 VALUES (1)",
 		Run:     runAC22,
 	})
 }
 
-func ac22Error(t *testing.T, res *mcp.CallToolResult) conformanceToolError {
+func extractLockError(t *testing.T, res *mcp.CallToolResult) conformanceToolError {
 	t.Helper()
 	var te conformanceToolError
 	if !res.IsError {
@@ -51,9 +51,9 @@ func ac22Error(t *testing.T, res *mcp.CallToolResult) conformanceToolError {
 	return te
 }
 
-func ac22WaitLock(ctx context.Context, t *testing.T, pg *testenv.Postgres) {
+func waitForLockHeld(ctx context.Context, t *testing.T, pg *testenv.Postgres) {
 	t.Helper()
-	conn, err := harness.ConnectDB(ctx, pg, ac22Database)
+	conn, err := harness.ConnectDB(ctx, pg, lockDatabase)
 	if err != nil {
 		t.Fatalf("lock probe connect: %v", err)
 	}
@@ -61,7 +61,7 @@ func ac22WaitLock(ctx context.Context, t *testing.T, pg *testenv.Postgres) {
 	deadline := time.Now().Add(30 * time.Second)
 	for {
 		var n int
-		if err := conn.QueryRow(ctx, ac22Granted).Scan(&n); err != nil {
+		if err := conn.QueryRow(ctx, lockGrantedQuery).Scan(&n); err != nil {
 			t.Fatalf("lock probe: %v", err)
 		}
 		if n > 0 {
@@ -78,7 +78,7 @@ func runAC22(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	session, err := env.Client(ctx, harness.ContainerSAG, ac22Sub)
+	session, err := env.Client(ctx, harness.ContainerSAG, lockSub)
 	if err != nil {
 		t.Fatalf("client: %v", err)
 	}
@@ -86,8 +86,8 @@ func runAC22(t *testing.T, env harness.Env) {
 
 	deadline := time.Now().Add(70 * time.Second)
 	for {
-		res := conformanceQuery(ctx, t, session, ac22Resource, "SELECT id FROM t_lock22")
-		te := ac22Error(t, res)
+		res := conformanceQuery(ctx, t, session, lockResource, "SELECT id FROM t_lock22")
+		te := extractLockError(t, res)
 		if te.Code == "resource_unavailable" && time.Now().Before(deadline) {
 			time.Sleep(2 * time.Second)
 			continue
@@ -99,14 +99,14 @@ func runAC22(t *testing.T, env harness.Env) {
 	}
 
 	pg := env.Postgres(env.Major())
-	holder, err := harness.ConnectDB(ctx, pg, ac22Database)
+	holder, err := harness.ConnectDB(ctx, pg, lockDatabase)
 	if err != nil {
 		t.Fatalf("lock holder connect: %v", err)
 	}
 	holdCtx, release := context.WithCancel(ctx)
 	held := make(chan error, 1)
 	go func() {
-		held <- holder.PgConn().ExecParams(holdCtx, ac22Hold, nil, nil, nil, nil).Read().Err
+		held <- holder.PgConn().ExecParams(holdCtx, holdLockStatement, nil, nil, nil, nil).Read().Err
 	}()
 	t.Cleanup(func() {
 		release()
@@ -115,16 +115,16 @@ func runAC22(t *testing.T, env harness.Env) {
 		defer closeCancel()
 		_ = holder.Close(closeCtx)
 	})
-	ac22WaitLock(ctx, t, pg)
+	waitForLockHeld(ctx, t, pg)
 
 	start := time.Now()
-	res := conformanceQuery(ctx, t, session, ac22Resource, "SELECT * FROM t_lock22")
+	res := conformanceQuery(ctx, t, session, lockResource, "SELECT * FROM t_lock22")
 	elapsed := time.Since(start)
-	te := ac22Error(t, res)
+	te := extractLockError(t, res)
 	if te.Code != "timeout" {
 		t.Fatalf("sql_query under ACCESS EXCLUSIVE: result %s; want code timeout", conformanceText(res))
 	}
-	if elapsed >= ac22Limit {
-		t.Fatalf("sql_query under ACCESS EXCLUSIVE took %s; want less than %s", elapsed, ac22Limit)
+	if elapsed >= lockTimeoutLimit {
+		t.Fatalf("sql_query under ACCESS EXCLUSIVE took %s; want less than %s", elapsed, lockTimeoutLimit)
 	}
 }

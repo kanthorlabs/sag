@@ -15,21 +15,21 @@ import (
 )
 
 const (
-	ac27Sub      = "ac27"
-	ac27Resource = "ac27"
-	ac27SQL      = "SELECT 27 AS n"
-	ac27Logged   = "27 AS n"
+	auditFailSub      = "ac27"
+	auditFailResource = "ac27"
+	auditFailSQL      = "SELECT 27 AS n"
+	auditFailLogged   = "27 AS n"
 )
 
 func init() {
 	harness.Register(harness.AC{
 		ID:     "AC27",
 		Phase:  harness.PhaseParallel,
-		Agents: []harness.AgentSpec{{Sub: ac27Sub, Name: "AC27"}},
+		Agents: []harness.AgentSpec{{Sub: auditFailSub, Name: "AC27"}},
 		Resources: []harness.ResourceSpec{{
-			Name:       ac27Resource,
+			Name:       auditFailResource,
 			Containers: []string{harness.ContainerROAudit},
-			Agents:     []string{ac27Sub},
+			Agents:     []string{auditFailSub},
 		}},
 		Run: runAC27,
 	})
@@ -39,16 +39,16 @@ func runAC27(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
-	session, err := env.Client(ctx, harness.ContainerROAudit, ac27Sub)
+	session, err := env.Client(ctx, harness.ContainerROAudit, auditFailSub)
 	if err != nil {
 		t.Fatalf("client: %v", err)
 	}
 	defer session.Close()
 
-	ac27WaitServed(ctx, t, env)
+	waitAuditResourceServed(ctx, t, env)
 	start := time.Now()
 	for _, call := range []*mcp.CallToolParams{
-		{Name: "sql_query", Arguments: map[string]any{"resource": ac27Resource, "sql": ac27SQL}},
+		{Name: "sql_query", Arguments: map[string]any{"resource": auditFailResource, "sql": auditFailSQL}},
 		{Name: "list_resources", Arguments: map[string]any{}},
 	} {
 		res, err := session.CallTool(ctx, call)
@@ -80,12 +80,12 @@ func runAC27(t *testing.T, env harness.Env) {
 	if err != nil {
 		t.Fatalf("PostgreSQL logs: %v", err)
 	}
-	if !strings.Contains(logs, ac27Logged) {
-		t.Fatalf("PostgreSQL log has no statement with %q; the query did not run", ac27Logged)
+	if !strings.Contains(logs, auditFailLogged) {
+		t.Fatalf("PostgreSQL log has no statement with %q; the query did not run", auditFailLogged)
 	}
 }
 
-func ac27WaitServed(ctx context.Context, t *testing.T, env harness.Env) {
+func waitAuditResourceServed(ctx context.Context, t *testing.T, env harness.Env) {
 	t.Helper()
 	deadline := time.Now().Add(70 * time.Second)
 	for {
@@ -98,12 +98,12 @@ func ac27WaitServed(ctx context.Context, t *testing.T, env harness.Env) {
 				Msg      string `json:"msg"`
 				Resource string `json:"resource"`
 			}
-			if json.Unmarshal([]byte(strings.TrimSpace(line)), &l) == nil && l.Msg == "resource served" && l.Resource == ac27Resource {
+			if json.Unmarshal([]byte(strings.TrimSpace(line)), &l) == nil && l.Msg == "resource served" && l.Resource == auditFailResource {
 				return
 			}
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("resource %s is not served after 70 s:\n%s", ac27Resource, logs)
+			t.Fatalf("resource %s is not served after 70 s:\n%s", auditFailResource, logs)
 		}
 		select {
 		case <-ctx.Done():

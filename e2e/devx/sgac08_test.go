@@ -53,7 +53,7 @@ func SGAC08_CreateGroupedCredential(t *testing.T, ctx context.Context) {
 		Path:   "/" + canary.Database,
 	}).String()
 
-	code, out := runSAGWithInput(t, ctx, []byte(dsn),
+	code, out := runSAG(t, ctx, []byte(dsn),
 		"credential", "create", "sgac08-orders",
 		"--kind", "postgres",
 		"--agent", "pi",
@@ -69,7 +69,7 @@ func SGAC08_CreateGroupedCredential(t *testing.T, ctx context.Context) {
 		t.Fatalf("SGAC08: wait idle after orders: %v", err)
 	}
 
-	code, out = runSAGWithInput(t, ctx, []byte(dsn),
+	code, out = runSAG(t, ctx, []byte(dsn),
 		"credential", "create", "sgac08-users",
 		"--kind", "postgres",
 		"--agent", "pi",

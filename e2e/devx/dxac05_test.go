@@ -35,7 +35,7 @@ func DXAC05_PodmanAptInstall(t *testing.T, ctx context.Context) {
 	if err != nil {
 		t.Fatalf("DXAC05: apt-cache policy podman: %v", err)
 	}
-	candidate := dxac05Candidate(string(policyOut))
+	candidate := aptInstallCandidate(string(policyOut))
 	if candidate == "" || candidate == "(none)" {
 		t.Fatalf("DXAC05: no apt candidate for podman:\n%s", policyOut)
 	}
@@ -113,7 +113,7 @@ func DXAC05_PodmanAptInstall(t *testing.T, ctx context.Context) {
 	}
 }
 
-func dxac05Candidate(policy string) string {
+func aptInstallCandidate(policy string) string {
 	for _, line := range strings.Split(policy, "\n") {
 		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "Candidate:"); ok {
 			return strings.TrimSpace(v)
