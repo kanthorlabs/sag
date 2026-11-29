@@ -37,6 +37,7 @@ func caTrustConflictFixture(t *testing.T) (Options, string) {
 		Home:        dir,
 		GOOS:        "darwin",
 		DenyRules:   "no",
+		LoginHook:   "no",
 		UnderLock:   true,
 		AnswersPath: filepath.Join(cfg, "answers.json"),
 		Env:         map[string]string{"PATH": binDir, "CLAUDE_CONFIG_DIR": claudeDir},

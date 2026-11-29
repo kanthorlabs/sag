@@ -28,8 +28,9 @@ func baseOpts(t *testing.T) Options {
 			"CLAUDE_CONFIG_DIR": dir,
 			"PATH":              "/usr/bin:/bin",
 		},
-		Home: dir,
-		GOOS: "darwin",
+		Home:      dir,
+		GOOS:      "darwin",
+		LoginHook: "no",
 	}
 }
 
@@ -256,6 +257,7 @@ func TestGuardAnswerResolvedForPi(t *testing.T) {
 	opts.Home = t.TempDir()
 	opts.Guard = "yes"
 	opts.ShellProfile = "no"
+	opts.LoginHook = "no"
 	opts.AnswersPath = filepath.Join(t.TempDir(), "answers.json")
 
 	answers, err := resolveAnswers(opts, noTerminalAsker())
@@ -331,6 +333,7 @@ func TestKeptRemoteEntryPlanPasses(t *testing.T) {
 		PodmanPath: "podman",
 		GOOS:       "darwin",
 		DenyRules:  "yes",
+		LoginHook:  "no",
 	}
 
 	plan, err := planOnly(context.Background(), opts)

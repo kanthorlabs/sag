@@ -20,6 +20,7 @@ type Flags struct {
 	DenyRules    string
 	ShellProfile string
 	Guard        string
+	LoginHook    string
 }
 
 type State struct {

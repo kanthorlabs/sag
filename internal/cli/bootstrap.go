@@ -75,6 +75,9 @@ func parseBootstrapFlags(args []string, std IO) (bootstrap.Flags, bool) {
 	var guard string
 	fs.StringVar(&guard, "guard", "", "yes|no")
 
+	var loginHook string
+	fs.StringVar(&loginHook, "login-hook", "", "yes|no")
+
 	if err := fs.Parse(args); err != nil {
 		return bootstrap.Flags{}, false
 	}
@@ -96,6 +99,9 @@ func parseBootstrapFlags(args []string, std IO) (bootstrap.Flags, bool) {
 	if !validYesNoFlag("--guard", guard, std.Err) {
 		return bootstrap.Flags{}, false
 	}
+	if !validYesNoFlag("--login-hook", loginHook, std.Err) {
+		return bootstrap.Flags{}, false
+	}
 
 	for _, kv := range agentSetup {
 		k, v, ok := strings.Cut(kv, "=")
@@ -115,6 +121,7 @@ func parseBootstrapFlags(args []string, std IO) (bootstrap.Flags, bool) {
 	flags.DenyRules = denyRules
 	flags.ShellProfile = shellProfile
 	flags.Guard = guard
+	flags.LoginHook = loginHook
 
 	return flags, true
 }
