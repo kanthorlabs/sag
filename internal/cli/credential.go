@@ -143,12 +143,16 @@ func credentialCreate(args []string, std IO) int {
 		ck, ok := a.(core.CredentialKind)
 		return ck, ok
 	}
-	opts.CheckCred = func(ctx context.Context, kind string, tls core.TLSMode, cred secret.Credential, caPem []byte) error {
+	opts.CheckCred = func(ctx context.Context, kind string, tls core.TLSMode, cred secret.Credential, caPem []byte, via string) error {
 		payload, err := buildCheckPayload(cred, tls, caPem)
 		if err != nil {
 			return err
 		}
-		_, err = runner.Run(ctx, strings.NewReader(string(payload)), "exec", "-i", "sag", "sag", "credential", "check", "--kind", kind, "--tls", string(tls))
+		execArgs := []string{"exec", "-i", "sag", "sag", "credential", "check", "--kind", kind, "--tls", string(tls)}
+		if via != "" {
+			execArgs = append(execArgs, "--via", via)
+		}
+		_, err = runner.Run(ctx, strings.NewReader(string(payload)), execArgs...)
 		if err != nil {
 			var re *podman.RunError
 			if errors.As(err, &re) && re.Stderr != "" {

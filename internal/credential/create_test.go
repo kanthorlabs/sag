@@ -106,14 +106,16 @@ func baseOpts(t *testing.T) CreateOptions {
 	t.Helper()
 	store := newFakeStorage()
 	return CreateOptions{
-		Name:         "mydb",
-		Kind:         "fakedb",
-		Agents:       []string{"agent-a"},
-		TLS:          core.TLSDisable,
-		CfgDir:       t.TempDir(),
-		Storage:      store,
-		KindLookup:   func(k string) (core.CredentialKind, bool) { return fakeKind{}, k == "fakedb" },
-		CheckCred:    func(_ context.Context, _ string, _ core.TLSMode, _ secret.Credential, _ []byte) error { return nil },
+		Name:       "mydb",
+		Kind:       "fakedb",
+		Agents:     []string{"agent-a"},
+		TLS:        core.TLSDisable,
+		CfgDir:     t.TempDir(),
+		Storage:    store,
+		KindLookup: func(k string) (core.CredentialKind, bool) { return fakeKind{}, k == "fakedb" },
+		CheckCred: func(_ context.Context, _ string, _ core.TLSMode, _ secret.Credential, _ []byte, _ string) error {
+			return nil
+		},
 		ServiceStart: noopServiceStart,
 		ContainerRun: fakeContainerRunning,
 		OpenTTY:      func() (*os.File, error) { return nil, errors.New("no tty in tests") },
@@ -149,14 +151,16 @@ func TestValidationOrder(t *testing.T) {
 
 	call := func(name, kind string, agents []string) error {
 		opts := CreateOptions{
-			Name:         name,
-			Kind:         kind,
-			Agents:       agents,
-			TLS:          core.TLSDisable,
-			CfgDir:       dir,
-			Storage:      store,
-			KindLookup:   func(k string) (core.CredentialKind, bool) { return fakeKind{}, k == "fakedb" },
-			CheckCred:    func(_ context.Context, _ string, _ core.TLSMode, _ secret.Credential, _ []byte) error { return nil },
+			Name:       name,
+			Kind:       kind,
+			Agents:     agents,
+			TLS:        core.TLSDisable,
+			CfgDir:     dir,
+			Storage:    store,
+			KindLookup: func(k string) (core.CredentialKind, bool) { return fakeKind{}, k == "fakedb" },
+			CheckCred: func(_ context.Context, _ string, _ core.TLSMode, _ secret.Credential, _ []byte, _ string) error {
+				return nil
+			},
 			ServiceStart: noopServiceStart,
 			ContainerRun: fakeContainerRunning,
 			OpenTTY:      func() (*os.File, error) { return nil, errors.New("no tty") },
@@ -197,16 +201,18 @@ func TestValidationOrder(t *testing.T) {
 	}
 	callFull := func(o overrideOpts) error {
 		opts := CreateOptions{
-			Name:         o.name,
-			Kind:         o.kind,
-			Agents:       o.agents,
-			Description:  o.description,
-			TLS:          core.TLSDisable,
-			TLSCAPem:     o.tlsCAPem,
-			CfgDir:       dir,
-			Storage:      store,
-			KindLookup:   func(k string) (core.CredentialKind, bool) { return fakeKind{}, k == "fakedb" },
-			CheckCred:    func(_ context.Context, _ string, _ core.TLSMode, _ secret.Credential, _ []byte) error { return nil },
+			Name:        o.name,
+			Kind:        o.kind,
+			Agents:      o.agents,
+			Description: o.description,
+			TLS:         core.TLSDisable,
+			TLSCAPem:    o.tlsCAPem,
+			CfgDir:      dir,
+			Storage:     store,
+			KindLookup:  func(k string) (core.CredentialKind, bool) { return fakeKind{}, k == "fakedb" },
+			CheckCred: func(_ context.Context, _ string, _ core.TLSMode, _ secret.Credential, _ []byte, _ string) error {
+				return nil
+			},
 			ServiceStart: noopServiceStart,
 			ContainerRun: fakeContainerRunning,
 			OpenTTY:      func() (*os.File, error) { return nil, errors.New("no tty") },
@@ -395,7 +401,7 @@ func TestArgsHoldNoValue(t *testing.T) {
 		CfgDir:     dir,
 		Storage:    store,
 		KindLookup: func(k string) (core.CredentialKind, bool) { return fakeKind{}, k == "fakedb" },
-		CheckCred: func(_ context.Context, kind string, _ core.TLSMode, cred secret.Credential, _ []byte) error {
+		CheckCred: func(_ context.Context, kind string, _ core.TLSMode, cred secret.Credential, _ []byte, _ string) error {
 			putArgs = append(putArgs, kind)
 			return nil
 		},
