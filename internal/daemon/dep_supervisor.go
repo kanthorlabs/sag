@@ -55,6 +55,7 @@ type DepSupervisor struct {
 	mu      sync.Mutex
 	entries map[string]*depEntry
 	log     *slog.Logger
+	wg      sync.WaitGroup
 }
 
 func NewDepSupervisor(log *slog.Logger) *DepSupervisor {
@@ -62,6 +63,10 @@ func NewDepSupervisor(log *slog.Logger) *DepSupervisor {
 		entries: map[string]*depEntry{},
 		log:     log,
 	}
+}
+
+func (s *DepSupervisor) Wait() {
+	s.wg.Wait()
 }
 
 func (s *DepSupervisor) Add(name string, dep core.Dependency) {
@@ -91,7 +96,11 @@ func (s *DepSupervisor) Start(ctx context.Context, name string, onReady func(), 
 	e.mu.Lock()
 	e.onReady = append(e.onReady, onReady)
 	e.mu.Unlock()
-	go s.runLifecycle(ctx, e, onUnavailable)
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		s.runLifecycle(ctx, e, onUnavailable)
+	}()
 }
 
 func (s *DepSupervisor) runLifecycle(ctx context.Context, e *depEntry, onUnavailable func()) {

@@ -120,7 +120,7 @@ func TestDPAC17_StartOrderDepBeforeResource(t *testing.T) {
 	}
 
 	cancel()
-	time.Sleep(50 * time.Millisecond)
+	sup.Wait()
 }
 
 func TestDPAC18_StopOrderResourceBeforeDep(t *testing.T) {
@@ -155,7 +155,7 @@ func TestDPAC18_StopOrderResourceBeforeDep(t *testing.T) {
 	closeFakeResource()
 
 	cancel()
-	time.Sleep(20 * time.Millisecond)
+	sup.Wait()
 
 	sup.Stop("bastion")
 	mu.Lock()
@@ -187,7 +187,7 @@ func TestDPAC18_StopIdempotent(t *testing.T) {
 		t.Fatal("dep not ready")
 	}
 	cancel()
-	time.Sleep(20 * time.Millisecond)
+	sup.Wait()
 
 	sup.Stop("dep1")
 	sup.Stop("dep1")
@@ -224,7 +224,7 @@ func TestDPAC19_ReconnectAfterDrop(t *testing.T) {
 	}
 
 	cancel()
-	time.Sleep(50 * time.Millisecond)
+	sup.Wait()
 }
 
 func TestDPAC20_PartialAvailability(t *testing.T) {
@@ -260,7 +260,7 @@ func TestDPAC20_PartialAvailability(t *testing.T) {
 	}
 
 	cancel()
-	time.Sleep(50 * time.Millisecond)
+	sup.Wait()
 }
 
 func TestDPAC20_DepUnavailableMakesDialFail(t *testing.T) {
@@ -282,7 +282,7 @@ func TestDPAC20_DepUnavailableMakesDialFail(t *testing.T) {
 	}
 
 	cancel()
-	time.Sleep(50 * time.Millisecond)
+	sup.Wait()
 
 	_, err := sup.DialContext("dep-a", context.Background(), "tcp", "db:5432")
 	if err == nil {
@@ -297,10 +297,15 @@ func TestStartDeps_FakeKind(t *testing.T) {
 	cfg := buildDepConfig(fakeDep1Kind)
 	creds := map[string]secret.Credential{}
 
-	started := sup.startDeps(context.Background(), cfg, creds, log)
+	ctx, cancel := context.WithCancel(context.Background())
+	started := sup.startDeps(ctx, cfg, creds, log)
 	if len(started) != 1 || started[0] != "test-dep" {
+		cancel()
+		sup.Wait()
 		t.Fatalf("started = %v; want [test-dep]", started)
 	}
+	cancel()
+	sup.Wait()
 }
 
 func buildDepConfig(kind string) *config.Config {
@@ -362,7 +367,7 @@ func TestOpenResourcesWithDepSupervisor(t *testing.T) {
 	}
 
 	cancel()
-	time.Sleep(50 * time.Millisecond)
+	sup.Wait()
 }
 
 func TestReverseNames(t *testing.T) {
