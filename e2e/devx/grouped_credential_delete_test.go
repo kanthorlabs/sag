@@ -41,7 +41,7 @@ func SGAC10_DeleteGroupedCredential(t *testing.T, ctx context.Context) {
 			}
 		}
 		r.Output(cleanCtx, "podman", "secret", "rm", item)
-		removeGroupFromSAGYAML(t, sagYAMLPath, group)
+		removeStorageGroup(t, sagYAMLPath, group)
 	})
 
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {

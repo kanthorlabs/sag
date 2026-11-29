@@ -57,7 +57,7 @@ func SGAC26_ResourceTestGrouped(t *testing.T, ctx context.Context) {
 			r.Output(cleanCtx, "podman", "secret", "rm", item)
 		}
 		for _, grp := range []string{podmanGroup, podmanROGroup, awsGroup, awsROGroup} {
-			removeGroupFromSAGYAML(t, sagYAMLPath, grp)
+			removeStorageGroup(t, sagYAMLPath, grp)
 		}
 		for _, item := range []string{awsItem, awsROItem} {
 			if exists, _ := dxh.LocalStackSecretExists(cleanCtx, item); exists {
@@ -74,7 +74,7 @@ func SGAC26_ResourceTestGrouped(t *testing.T, ctx context.Context) {
 		_, _ = r.Output(context.Background(), "podman", "stop", pgName)
 	})
 
-	addGroupToSAGYAML(t, sagYAMLPath, podmanGroup, podmanItem)
+	addStorageGroup(t, sagYAMLPath, podmanGroup, storageGroup{backend: "podman", item: podmanItem, writable: true})
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("SGAC26: wait idle after podman group add: %v", err)
 	}
@@ -104,7 +104,7 @@ func SGAC26_ResourceTestGrouped(t *testing.T, ctx context.Context) {
 	if cmdOut, cmdErr := cmd.CombinedOutput(); cmdErr != nil {
 		t.Fatalf("SGAC26: podman secret create %s: %v; output: %s", podmanROItem, cmdErr, cmdOut)
 	}
-	addReadOnlyGroupToSAGYAML(t, sagYAMLPath, podmanROGroup, podmanROItem)
+	addStorageGroup(t, sagYAMLPath, podmanROGroup, storageGroup{backend: "podman", item: podmanROItem})
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("SGAC26: wait idle after podman ro group add: %v", err)
 	}
@@ -131,7 +131,7 @@ func SGAC26_ResourceTestGrouped(t *testing.T, ctx context.Context) {
 		t.Errorf("SGAC26: resource test podman absent key: stderr %q; want %q", rtAbsentErr, "key orders.conn not found")
 	}
 
-	addAWSGroupToSAGYAML(t, sagYAMLPath, awsGroup, awsItem)
+	addStorageGroup(t, sagYAMLPath, awsGroup, storageGroup{backend: "aws-sm", item: awsItem, writable: true})
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("SGAC26: wait idle after aws group add: %v", err)
 	}
@@ -159,7 +159,7 @@ func SGAC26_ResourceTestGrouped(t *testing.T, ctx context.Context) {
 	if err := dxh.LocalStackCreateSecret(ctx, awsROItem, "{}"); err != nil {
 		t.Fatalf("SGAC26: create aws ro item: %v", err)
 	}
-	addAWSGroupToSAGYAML(t, sagYAMLPath, awsROGroup, awsROItem)
+	addStorageGroup(t, sagYAMLPath, awsROGroup, storageGroup{backend: "aws-sm", item: awsROItem})
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("SGAC26: wait idle after aws ro group add: %v", err)
 	}
@@ -184,26 +184,5 @@ func SGAC26_ResourceTestGrouped(t *testing.T, ctx context.Context) {
 	}
 	if !strings.Contains(rtAbsentErr, "key orders.conn not found") {
 		t.Errorf("SGAC26: resource test aws absent key: stderr %q; want %q", rtAbsentErr, "key orders.conn not found")
-	}
-}
-
-func addReadOnlyGroupToSAGYAML(t *testing.T, sagYAMLPath, group, item string) {
-	t.Helper()
-	content, err := os.ReadFile(sagYAMLPath)
-	if err != nil {
-		t.Fatalf("addReadOnlyGroupToSAGYAML: read: %v", err)
-	}
-	s := string(content)
-	groupLine := fmt.Sprintf("    %s:\n      backend: podman\n      item: %s\n", group, item)
-	var newContent string
-	if strings.Contains(s, "groups:") {
-		newContent = strings.Replace(s, "groups:\n", "groups:\n"+groupLine, 1)
-	} else if strings.Contains(s, "storage:") {
-		newContent = strings.Replace(s, "storage:", "storage:\n  groups:\n"+groupLine, 1)
-	} else {
-		newContent = s + "\nstorage:\n  groups:\n" + groupLine
-	}
-	if err := os.WriteFile(sagYAMLPath, []byte(newContent), 0o600); err != nil {
-		t.Fatalf("addReadOnlyGroupToSAGYAML: write: %v", err)
 	}
 }

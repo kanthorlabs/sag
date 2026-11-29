@@ -34,7 +34,7 @@ func SGAC08_CreateGroupedCredential(t *testing.T, ctx context.Context) {
 	const item = "sag-test-sg-personal"
 	const group = "personal"
 
-	addGroupToSAGYAML(t, sagYAMLPath, group, item)
+	addStorageGroup(t, sagYAMLPath, group, storageGroup{backend: "podman", item: item, writable: true})
 
 	uid := fmt.Sprintf("%d", os.Getuid())
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
@@ -114,53 +114,6 @@ func SGAC08_CreateGroupedCredential(t *testing.T, ctx context.Context) {
 			t.Errorf("SGAC08: unexpected label %q; item must have only sag.group label", p)
 		}
 	}
-}
-
-func addGroupToSAGYAML(t *testing.T, sagYAMLPath, group, item string) {
-	t.Helper()
-	data, err := os.ReadFile(sagYAMLPath)
-	if err != nil {
-		t.Fatalf("addGroupToSAGYAML: read: %v", err)
-	}
-	content := string(data)
-	if strings.Contains(content, "groups:") && strings.Contains(content, group+":") {
-		return
-	}
-	var newContent string
-	if strings.Contains(content, "storage:") {
-		groupEntry := fmt.Sprintf("\n  groups:\n    %s:\n      backend: podman\n      item: %s\n      writable: true\n", group, item)
-		newContent = strings.Replace(content, "storage:", "storage:"+groupEntry, 1)
-	} else {
-		newContent = content + fmt.Sprintf("\nstorage:\n  groups:\n    %s:\n      backend: podman\n      item: %s\n      writable: true\n", group, item)
-	}
-	if err := os.WriteFile(sagYAMLPath, []byte(newContent), 0o600); err != nil {
-		t.Fatalf("addGroupToSAGYAML: write: %v", err)
-	}
-}
-
-func removeGroupFromSAGYAML(t *testing.T, sagYAMLPath, group string) {
-	t.Helper()
-	data, err := os.ReadFile(sagYAMLPath)
-	if err != nil {
-		return
-	}
-	lines := strings.Split(string(data), "\n")
-	var out []string
-	skip := false
-	for _, line := range lines {
-		if strings.TrimSpace(line) == group+":" && skip == false {
-			skip = true
-			continue
-		}
-		if skip && (strings.HasPrefix(line, "    ") || strings.TrimSpace(line) == "") {
-			if strings.HasPrefix(line, "    ") {
-				continue
-			}
-		}
-		skip = false
-		out = append(out, line)
-	}
-	_ = os.WriteFile(sagYAMLPath, []byte(strings.Join(out, "\n")), 0o600)
 }
 
 func readGroupItem(ctx context.Context, t *testing.T, r dxh.Runner, item string) map[string]string {

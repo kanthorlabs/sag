@@ -44,10 +44,10 @@ func SGAC21_AWSGroupCredential(t *testing.T, ctx context.Context) {
 		if exists, _ := dxh.LocalStackSecretExists(cleanCtx, item); exists {
 			_ = dxh.LocalStackDeleteSecret(cleanCtx, item)
 		}
-		removeGroupFromSAGYAML(t, sagYAMLPath, group)
+		removeStorageGroup(t, sagYAMLPath, group)
 	})
 
-	addAWSGroupToSAGYAML(t, sagYAMLPath, group, item)
+	addStorageGroup(t, sagYAMLPath, group, storageGroup{backend: "aws-sm", item: item, writable: true})
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("SGAC21: wait idle after group add: %v", err)
 	}
@@ -119,28 +119,6 @@ func SGAC21_AWSGroupCredential(t *testing.T, ctx context.Context) {
 	}
 	if !exists {
 		t.Error("SGAC21: item must still exist after deleting last resource")
-	}
-}
-
-func addAWSGroupToSAGYAML(t *testing.T, sagYAMLPath, group, item string) {
-	t.Helper()
-	data, err := os.ReadFile(sagYAMLPath)
-	if err != nil {
-		t.Fatalf("addAWSGroupToSAGYAML: read: %v", err)
-	}
-	content := string(data)
-	if strings.Contains(content, "groups:") && strings.Contains(content, group+":") {
-		return
-	}
-	groupLine := fmt.Sprintf("    %s:\n      backend: aws-sm\n      item: %s\n", group, item)
-	var newContent string
-	if strings.Contains(content, "  groups:\n") {
-		newContent = strings.Replace(content, "  groups:\n", "  groups:\n"+groupLine, 1)
-	} else {
-		newContent = strings.Replace(content, "storage:", "storage:\n  groups:\n"+groupLine, 1)
-	}
-	if err := os.WriteFile(sagYAMLPath, []byte(newContent), 0o600); err != nil {
-		t.Fatalf("addAWSGroupToSAGYAML: write: %v", err)
 	}
 }
 

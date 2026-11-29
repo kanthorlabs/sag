@@ -62,10 +62,10 @@ func SGAC24_AWSGroupContainerE2E(t *testing.T, ctx context.Context) {
 		if exists, _ := dxh.LocalStackSecretExists(cleanCtx, item); exists {
 			_ = dxh.LocalStackDeleteSecret(cleanCtx, item)
 		}
-		removeGroupFromSAGYAML(t, sagYAMLPath, group)
+		removeStorageGroup(t, sagYAMLPath, group)
 	})
 
-	addAWSGroupToSAGYAML(t, sagYAMLPath, group, item)
+	addStorageGroup(t, sagYAMLPath, group, storageGroup{backend: "aws-sm", item: item, writable: true})
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("SGAC24: wait idle after group add: %v", err)
 	}
