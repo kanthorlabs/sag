@@ -70,7 +70,7 @@ func SearchNamedParts(sources map[string]string, parts map[string]string) []stri
 	return findings
 }
 
-func ScanForMatchingKey(ctx context.Context, home, tmpDir string, pubKey *ecdsa.PublicKey, groupStart time.Time) (KeyScanResult, error) {
+func ScanForMatchingKey(ctx context.Context, home, tmpDir string, skipDirs []string, pubKey *ecdsa.PublicKey, groupStart time.Time) (KeyScanResult, error) {
 	scanCtx, cancel := context.WithTimeout(ctx, keyScanTimeout)
 	defer cancel()
 
@@ -82,6 +82,7 @@ func ScanForMatchingKey(ctx context.Context, home, tmpDir string, pubKey *ecdsa.
 	homeDev := keyScanDevOf(homeSys)
 
 	var result KeyScanResult
+	skip := resolvedDirSet(skipDirs)
 
 	for _, root := range []string{home, tmpDir} {
 		if root == "" {
@@ -91,7 +92,7 @@ func ScanForMatchingKey(ctx context.Context, home, tmpDir string, pubKey *ecdsa.
 		if err != nil {
 			resolved = root
 		}
-		if err := scanDir(scanCtx, resolved, homeDev, pubKey, groupStart, &result); err != nil {
+		if err := scanDir(scanCtx, resolved, homeDev, skip, pubKey, groupStart, &result); err != nil {
 			if errors.Is(err, errMatchFound) {
 				return result, nil
 			}
@@ -108,7 +109,7 @@ func ScanForMatchingKey(ctx context.Context, home, tmpDir string, pubKey *ecdsa.
 	return result, nil
 }
 
-func scanDir(ctx context.Context, root string, homeDev int64, pubKey *ecdsa.PublicKey, groupStart time.Time, result *KeyScanResult) error {
+func scanDir(ctx context.Context, root string, homeDev int64, skip map[string]bool, pubKey *ecdsa.PublicKey, groupStart time.Time, result *KeyScanResult) error {
 	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -126,6 +127,9 @@ func scanDir(ctx context.Context, root string, homeDev int64, pubKey *ecdsa.Publ
 		}
 
 		if d.IsDir() {
+			if skip[path] {
+				return fs.SkipDir
+			}
 			info, err := d.Info()
 			if err != nil {
 				return nil
@@ -174,6 +178,20 @@ func scanDir(ctx context.Context, root string, homeDev int64, pubKey *ecdsa.Publ
 		result.MatchPath = path
 		return errMatchFound
 	})
+}
+
+func resolvedDirSet(dirs []string) map[string]bool {
+	set := make(map[string]bool, len(dirs))
+	for _, dir := range dirs {
+		if dir == "" {
+			continue
+		}
+		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+			dir = resolved
+		}
+		set[filepath.Clean(dir)] = true
+	}
+	return set
 }
 
 func fileContainsMatchingKey(path string, pubKey *ecdsa.PublicKey) (bool, error) {

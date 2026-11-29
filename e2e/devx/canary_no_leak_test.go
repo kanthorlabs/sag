@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -187,7 +188,11 @@ func DXAC10_CanaryNoLeak(t *testing.T, ctx context.Context) {
 		tmpDir = resolved
 	}
 
-	result, err := dxh.ScanForMatchingKey(ctx, home, tmpDir, pubKey, credentialGroupStart)
+	skipDirs, err := goCacheDirs(ctx)
+	if err != nil {
+		t.Fatalf("go cache dirs: %v", err)
+	}
+	result, err := dxh.ScanForMatchingKey(ctx, home, tmpDir, skipDirs, pubKey, credentialGroupStart)
 	if err != nil {
 		t.Fatalf("key scan: %v", err)
 	}
@@ -248,4 +253,12 @@ func readCAPubKey(caPath string) (*ecdsa.PublicKey, error) {
 		return nil, fmt.Errorf("ca.pem: not an ECDSA public key")
 	}
 	return pub, nil
+}
+
+func goCacheDirs(ctx context.Context) ([]string, error) {
+	out, err := exec.CommandContext(ctx, "go", "env", "GOCACHE", "GOMODCACHE").Output()
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(string(out)), nil
 }
