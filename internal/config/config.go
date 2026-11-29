@@ -23,6 +23,8 @@ import (
 	"github.com/kanthorlabs/sag/internal/postexec"
 )
 
+var unknownFieldPattern = regexp.MustCompile(`field (\S+) not found in type`)
+
 const defaultSSMDocument = "AWS-StartPortForwardingSessionToRemoteHost"
 
 const DefaultPath = "/etc/sag/sag.yaml"
@@ -153,6 +155,50 @@ func Parse(data []byte) (*Config, error) {
 	return cfg, nil
 }
 
+func depUnknownFieldProblems(data []byte) []string {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil || doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return nil
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return nil
+	}
+	var depsNode *yaml.Node
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == "dependencies" {
+			depsNode = root.Content[i+1]
+			break
+		}
+	}
+	if depsNode == nil || depsNode.Kind != yaml.MappingNode {
+		return nil
+	}
+	var out []string
+	for i := 0; i+1 < len(depsNode.Content); i += 2 {
+		depName := depsNode.Content[i].Value
+		valNode := depsNode.Content[i+1]
+		b, err := yaml.Marshal(valNode)
+		if err != nil {
+			continue
+		}
+		var raw rawDependency
+		dec := yaml.NewDecoder(bytes.NewReader(b))
+		dec.KnownFields(true)
+		if decErr := dec.Decode(&raw); decErr != nil {
+			var te *yaml.TypeError
+			if errors.As(decErr, &te) {
+				for _, msg := range te.Errors {
+					if m := unknownFieldPattern.FindStringSubmatch(msg); m != nil {
+						out = append(out, "dependency "+depName+": unknown field "+m[1])
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
 func decode(data []byte) (rawConfig, error) {
 	var raw rawConfig
 	dec := yaml.NewDecoder(bytes.NewReader(data))
@@ -161,13 +207,35 @@ func decode(data []byte) (rawConfig, error) {
 		if errors.Is(err, io.EOF) {
 			return raw, errors.New("config: empty file")
 		}
-		return raw, decodeError(err)
+		return raw, buildDecodeError(data, err)
 	}
 	var extra yaml.Node
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		return raw, errors.New("config: the file must hold exactly one YAML document")
 	}
 	return raw, nil
+}
+
+func buildDecodeError(data []byte, err error) error {
+	var typeErr *yaml.TypeError
+	if !errors.As(err, &typeErr) {
+		return decodeError(err)
+	}
+	depProbs := depUnknownFieldProblems(data)
+	if len(depProbs) == 0 {
+		return decodeError(err)
+	}
+	var p problems
+	for _, msg := range typeErr.Errors {
+		if strings.Contains(msg, "not found in type") && strings.Contains(msg, "rawDependency") {
+			continue
+		}
+		p = append(p, yamlProblem(msg, yamlClass(msg)))
+	}
+	for _, dp := range depProbs {
+		p = append(p, dp)
+	}
+	return p.err()
 }
 
 func decodeError(err error) error {

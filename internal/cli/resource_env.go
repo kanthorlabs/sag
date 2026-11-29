@@ -3,8 +3,11 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
+	"log/slog"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/kanthorlabs/sag/internal/approval"
 	"github.com/kanthorlabs/sag/internal/config"
@@ -20,6 +23,7 @@ type resourceTarget struct {
 	Config    core.ResourceConfig
 	Cred      secret.Credential
 	Approvals *approval.Store
+	Closer    func()
 }
 
 var (
@@ -88,10 +92,51 @@ func resourceFromPaths(name string) (resourceTarget, error) {
 		return resourceTarget{}, err
 	}
 	store := approval.NewStore(filepath.Join(paths.State, approval.DirName), key)
+
+	var (
+		sup    *daemon.DepSupervisor
+		closer func()
+	)
+	if len(r.Via) > 0 {
+		depName := r.Via[0]
+		d, ok := cfg.Dependencies[depName]
+		if !ok {
+			return resourceTarget{}, fmt.Errorf("dependency %s: not found", depName)
+		}
+		factory, ok := core.LookupDep(d.Kind)
+		if !ok {
+			return resourceTarget{}, fmt.Errorf("dependency %s: unknown kind %s", depName, d.Kind)
+		}
+		dep, err := factory.Open(core.DependencyConfig{
+			"target": d.Target, "region": d.Region, "profile": d.Profile, "document": d.Document,
+		}, nil)
+		if err != nil {
+			return resourceTarget{}, fmt.Errorf("dependency %s: open failed: %w", depName, err)
+		}
+		log := slog.New(slog.NewJSONHandler(io.Discard, nil))
+		sup = daemon.NewDepSupervisor(log)
+		sup.Add(depName, dep)
+		depCtx, depCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		readyCh := make(chan struct{}, 1)
+		sup.Start(depCtx, depName, func() { readyCh <- struct{}{} }, nil)
+		select {
+		case <-readyCh:
+			depCancel()
+		case <-depCtx.Done():
+			depCancel()
+			sup.Wait()
+			return resourceTarget{}, fmt.Errorf("dependency %s: failed to start in time", depName)
+		}
+		closer = func() {
+			sup.Stop(depName)
+		}
+	}
+
 	return resourceTarget{
 		Adapter:   adapter,
-		Config:    daemon.ResourceConfig(name, r, creds, store, nil),
+		Config:    daemon.ResourceConfig(name, r, creds, store, sup),
 		Cred:      creds[string(r.Connection)],
 		Approvals: store,
+		Closer:    closer,
 	}, nil
 }

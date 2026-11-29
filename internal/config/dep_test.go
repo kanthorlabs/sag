@@ -178,10 +178,7 @@ resources:
     connection: secret:sag-main
     agents: [agent-a]
 `
-	_, err := Parse([]byte(cfg))
-	if err == nil {
-		t.Fatal("Parse accepted config with unknown field under dependency")
-	}
+	mustReject(t, cfg, "dependency dep-a: unknown field unknown_field")
 }
 
 func TestDPAC1_ValidDependency(t *testing.T) {

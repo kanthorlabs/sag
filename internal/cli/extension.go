@@ -41,6 +41,9 @@ func extensionApprove(args []string, std IO) int {
 	if err != nil {
 		return fail(std, err)
 	}
+	if target.Closer != nil {
+		defer target.Closer()
+	}
 	inspector, ok := target.Adapter.(approval.Inspector)
 	if !ok {
 		return fail(std, errNoInspector)

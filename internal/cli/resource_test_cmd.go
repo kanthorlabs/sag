@@ -32,6 +32,9 @@ func resourceTest(args []string, std IO) int {
 	if err != nil {
 		return fail(std, err)
 	}
+	if target.Closer != nil {
+		defer target.Closer()
+	}
 	ctx := context.Background()
 	res, err := target.Adapter.Open(ctx, target.Config, target.Cred)
 	if err != nil {

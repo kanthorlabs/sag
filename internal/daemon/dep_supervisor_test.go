@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -35,13 +36,14 @@ func (fakeDepFactory) Open(cfg core.DependencyConfig, _ core.DialFunc) (core.Dep
 }
 
 type fakeDep struct {
-	mu          sync.Mutex
-	startErr    error
-	healthErr   error
-	startCalls  int
-	healthCalls int
-	stopCalls   int
-	dialErr     error
+	mu            sync.Mutex
+	startErr      error
+	healthErr     error
+	healthErrOnce bool
+	startCalls    int
+	healthCalls   int
+	stopCalls     int
+	dialErr       error
 }
 
 func (d *fakeDep) Kind() string { return fakeDep1Kind }
@@ -57,7 +59,12 @@ func (d *fakeDep) Health(_ context.Context) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.healthCalls++
-	return d.healthErr
+	err := d.healthErr
+	if err != nil && d.healthErrOnce {
+		d.healthErr = nil
+		d.healthErrOnce = false
+	}
+	return err
 }
 
 func (d *fakeDep) Stop() {
@@ -201,13 +208,15 @@ func TestDPAC19_ReconnectAfterDrop(t *testing.T) {
 	log, buf := newTestLog()
 	dep := &fakeDep{}
 	sup := NewDepSupervisor(log)
+	sup.healthInterval = 50 * time.Millisecond
 	sup.Add("bastion", dep)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	unavailCh := make(chan struct{}, 1)
 	readyCh := make(chan struct{}, 2)
-	sup.Start(ctx, "bastion", func() { readyCh <- struct{}{} }, nil)
+	sup.Start(ctx, "bastion", func() { readyCh <- struct{}{} }, func() { unavailCh <- struct{}{} })
 
 	select {
 	case <-readyCh:
@@ -219,8 +228,49 @@ func TestDPAC19_ReconnectAfterDrop(t *testing.T) {
 		t.Fatal("expected dep ready after start")
 	}
 
-	if !strings.Contains(buf.String(), `"dep_event":"ready"`) {
-		t.Fatalf("expected dep_event=ready; got: %s", buf.String())
+	dropAt := time.Now()
+	dep.mu.Lock()
+	dep.healthErr = errors.New("connection dropped")
+	dep.healthErrOnce = true
+	dep.mu.Unlock()
+
+	select {
+	case <-unavailCh:
+	case <-ctx.Done():
+		t.Fatal("dep did not become unavailable after health drop")
+	}
+
+	if sup.IsReady("bastion") {
+		t.Fatal("expected dep unavailable after health drop")
+	}
+
+	select {
+	case <-readyCh:
+	case <-ctx.Done():
+		t.Fatal("dep did not reconnect after health drop")
+	}
+
+	elapsed := time.Since(dropAt)
+	maxWait := depInitialDelay + time.Duration(float64(depInitialDelay)*depJitterFactor) + 300*time.Millisecond
+	if elapsed > maxWait {
+		t.Fatalf("reconnect took %v; want ≤ %v (initial backoff + jitter + margin)", elapsed, maxWait)
+	}
+
+	if !sup.IsReady("bastion") {
+		t.Fatal("expected dep ready after reconnect")
+	}
+
+	_, err := sup.DialContext("bastion", ctx, "tcp", "db:5432")
+	if err != nil {
+		t.Fatalf("DialContext after reconnect: %v", err)
+	}
+
+	logStr := buf.String()
+	if !strings.Contains(logStr, `"dep_event":"unhealthy"`) {
+		t.Errorf("expected dep_event=unhealthy in log; got: %s", logStr)
+	}
+	if !strings.Contains(logStr, `"dep_event":"reconnect"`) {
+		t.Errorf("expected dep_event=reconnect in log; got: %s", logStr)
 	}
 
 	cancel()
@@ -323,6 +373,49 @@ func buildDepConfig(kind string) *config.Config {
 		Resources: map[string]config.Resource{},
 	}
 	return cfg
+}
+
+func TestDPAC19_AddCallbacksWiredAfterStart(t *testing.T) {
+	log, _ := newTestLog()
+	dep := &fakeDep{}
+	sup := NewDepSupervisor(log)
+	sup.healthInterval = 50 * time.Millisecond
+	sup.Add("bastion", dep)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	firstReadyCh := make(chan struct{}, 1)
+	sup.Start(ctx, "bastion", func() { firstReadyCh <- struct{}{} }, nil)
+	select {
+	case <-firstReadyCh:
+	case <-ctx.Done():
+		t.Fatal("dep not ready initially")
+	}
+
+	unavailCh := make(chan struct{}, 1)
+	readyCh := make(chan struct{}, 1)
+	sup.AddCallbacks("bastion", func() { readyCh <- struct{}{} }, func() { unavailCh <- struct{}{} })
+
+	dep.mu.Lock()
+	dep.healthErr = errors.New("dropped")
+	dep.healthErrOnce = true
+	dep.mu.Unlock()
+
+	select {
+	case <-unavailCh:
+	case <-ctx.Done():
+		t.Fatal("AddCallbacks onUnavailable did not fire after health drop")
+	}
+
+	select {
+	case <-readyCh:
+	case <-ctx.Done():
+		t.Fatal("AddCallbacks onReady did not fire after reconnect")
+	}
+
+	cancel()
+	sup.Wait()
 }
 
 func TestOpenResourcesWithDepSupervisor(t *testing.T) {

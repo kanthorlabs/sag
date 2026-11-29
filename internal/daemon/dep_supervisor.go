@@ -33,15 +33,18 @@ const (
 )
 
 type depEntry struct {
-	mu         sync.Mutex
-	name       string
-	dep        core.Dependency
-	state      depState
-	onReady    []func()
-	depStopped bool
+	mu            sync.Mutex
+	name          string
+	dep           core.Dependency
+	state         depState
+	onReady       []func()
+	onUnavailable []func()
+	depStopped    bool
 }
 
 func (e *depEntry) setState(s depState) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	e.state = s
 }
 
@@ -52,16 +55,18 @@ func (e *depEntry) getState() depState {
 }
 
 type DepSupervisor struct {
-	mu      sync.Mutex
-	entries map[string]*depEntry
-	log     *slog.Logger
-	wg      sync.WaitGroup
+	mu             sync.Mutex
+	entries        map[string]*depEntry
+	log            *slog.Logger
+	wg             sync.WaitGroup
+	healthInterval time.Duration
 }
 
 func NewDepSupervisor(log *slog.Logger) *DepSupervisor {
 	return &DepSupervisor{
-		entries: map[string]*depEntry{},
-		log:     log,
+		entries:        map[string]*depEntry{},
+		log:            log,
+		healthInterval: depHealthInterval,
 	}
 }
 
@@ -95,25 +100,33 @@ func (s *DepSupervisor) Start(ctx context.Context, name string, onReady func(), 
 	}
 	e.mu.Lock()
 	e.onReady = append(e.onReady, onReady)
+	e.onUnavailable = append(e.onUnavailable, onUnavailable)
 	e.mu.Unlock()
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
-		s.runLifecycle(ctx, e, onUnavailable)
+		s.runLifecycle(ctx, e)
 	}()
 }
 
-func (s *DepSupervisor) runLifecycle(ctx context.Context, e *depEntry, onUnavailable func()) {
-	defer func() {
-		e.mu.Lock()
-		e.setState(depStateStopped)
-		e.mu.Unlock()
-	}()
+func (s *DepSupervisor) AddCallbacks(name string, onReady func(), onUnavailable func()) {
+	s.mu.Lock()
+	e, ok := s.entries[name]
+	s.mu.Unlock()
+	if !ok {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.onReady = append(e.onReady, onReady)
+	e.onUnavailable = append(e.onUnavailable, onUnavailable)
+}
+
+func (s *DepSupervisor) runLifecycle(ctx context.Context, e *depEntry) {
+	defer e.setState(depStateStopped)
 	delay := depInitialDelay
 	for {
-		e.mu.Lock()
 		e.setState(depStateStarting)
-		e.mu.Unlock()
 
 		start := time.Now()
 		err := e.dep.Start(ctx)
@@ -127,11 +140,14 @@ func (s *DepSupervisor) runLifecycle(ctx context.Context, e *depEntry, onUnavail
 				"dep_duration_ms", elapsed.Milliseconds(),
 				"error", err.Error(),
 			)
-			e.mu.Lock()
 			e.setState(depStateReconnecting)
+			e.mu.Lock()
+			cbs := e.onUnavailable
 			e.mu.Unlock()
-			if onUnavailable != nil {
-				onUnavailable()
+			for _, fn := range cbs {
+				if fn != nil {
+					fn()
+				}
 			}
 			if !s.backoffWait(ctx, &delay) {
 				return
@@ -145,25 +161,28 @@ func (s *DepSupervisor) runLifecycle(ctx context.Context, e *depEntry, onUnavail
 			"dep_event", "ready",
 			"dep_duration_ms", elapsed.Milliseconds(),
 		)
-		e.mu.Lock()
 		e.setState(depStateReady)
-		callbacks := e.onReady
+		e.mu.Lock()
+		readyCbs := e.onReady
 		e.mu.Unlock()
-		for _, fn := range callbacks {
+		for _, fn := range readyCbs {
 			if fn != nil {
 				fn()
 			}
 		}
 		delay = depInitialDelay
 
-		if s.runHealth(ctx, e, onUnavailable) {
+		if s.runHealth(ctx, e) {
 			return
 		}
-		e.mu.Lock()
 		e.setState(depStateReconnecting)
+		e.mu.Lock()
+		unavailCbs := e.onUnavailable
 		e.mu.Unlock()
-		if onUnavailable != nil {
-			onUnavailable()
+		for _, fn := range unavailCbs {
+			if fn != nil {
+				fn()
+			}
 		}
 		if !s.backoffWait(ctx, &delay) {
 			return
@@ -171,8 +190,8 @@ func (s *DepSupervisor) runLifecycle(ctx context.Context, e *depEntry, onUnavail
 	}
 }
 
-func (s *DepSupervisor) runHealth(ctx context.Context, e *depEntry, onUnavailable func()) (stopped bool) {
-	ticker := time.NewTicker(depHealthInterval)
+func (s *DepSupervisor) runHealth(ctx context.Context, e *depEntry) (stopped bool) {
+	ticker := time.NewTicker(s.healthInterval)
 	defer ticker.Stop()
 	for {
 		select {
@@ -231,9 +250,9 @@ func (s *DepSupervisor) Stop(name string) {
 		e.mu.Unlock()
 		return
 	}
-	e.setState(depStateStopping)
 	e.depStopped = true
 	e.mu.Unlock()
+	e.setState(depStateStopping)
 
 	start := time.Now()
 	e.dep.Stop()
@@ -244,9 +263,7 @@ func (s *DepSupervisor) Stop(name string) {
 		"dep_event", "stop",
 		"dep_duration_ms", elapsed.Milliseconds(),
 	)
-	e.mu.Lock()
 	e.setState(depStateStopped)
-	e.mu.Unlock()
 }
 
 func (s *DepSupervisor) DialContext(name string, ctx context.Context, network, addr string) (net.Conn, error) {

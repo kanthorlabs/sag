@@ -100,4 +100,11 @@ func TestDPAC25_Refusal(t *testing.T) {
 	if string(before) != string(after) {
 		t.Errorf("sag.yaml changed despite refusal")
 	}
+
+	depSecret := "sag-dep-bastion.sso"
+	for _, name := range ds.deleted {
+		if name == depSecret {
+			t.Errorf("dep secret %q was deleted despite refusal", depSecret)
+		}
+	}
 }

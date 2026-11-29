@@ -67,7 +67,7 @@ func openResources(ctx context.Context, log *slog.Logger, cfg *config.Config, cr
 			if err := inv.Add(entry); err != nil {
 				return opened, fmt.Errorf("%s: %w", name, err)
 			}
-			openFn := awsOpenFunc(log, loader, scrubber, inv, opened, name, r, creds, adapter, approvals, wrap)
+			openFn := awsOpenFunc(log, loader, scrubber, inv, opened, name, r, creds, adapter, approvals, wrap, sup)
 			sched.AddUnopenedImmediate(name, openFn, timeout)
 			continue
 		}
@@ -92,6 +92,43 @@ func openResources(ctx context.Context, log *slog.Logger, cfg *config.Config, cr
 		sched.Add(name, res, timeout)
 	}
 	return opened, nil
+}
+
+func wireDepCallbacks(ctx context.Context, log *slog.Logger, cfg *config.Config, creds map[string]secret.Credential, approvals core.ApprovalVerifier, inv *inventory.Inventory, opened *resourceSet, wrap func(sql.Dialect) sql.Dialect, sup *DepSupervisor) {
+	byDep := map[string][]string{}
+	for resName, r := range cfg.Resources {
+		if len(r.Via) > 0 {
+			byDep[r.Via[0]] = append(byDep[r.Via[0]], resName)
+		}
+	}
+	for depName, resNames := range byDep {
+		dn := depName
+		rns := resNames
+		onUnavailable := func() {
+			for _, rn := range rns {
+				_ = inv.SetStatus(rn, inventory.StatusUnavailable)
+			}
+		}
+		onReady := func() {
+			for _, rn := range rns {
+				r, ok := cfg.Resources[rn]
+				if !ok {
+					continue
+				}
+				adapter, ok := core.Lookup(r.Kind)
+				if !ok {
+					log.Error("dep ready: unknown resource kind", "resource", rn, "dep", dn)
+					continue
+				}
+				rc := ResourceConfig(rn, r, creds, approvals, sup)
+				cred := creds[string(r.Connection)]
+				if _, err := reopen(ctx, log, inv, opened, rn, adapter, rc, cred, wrap); err != nil {
+					log.Error("dep ready: reopen failed", "resource", rn, "dep", dn, "error", err.Error())
+				}
+			}
+		}
+		sup.AddCallbacks(dn, onReady, onUnavailable)
+	}
 }
 
 func reopen(ctx context.Context, log *slog.Logger, inv *inventory.Inventory, opened *resourceSet, name string, adapter core.Adapter, rc core.ResourceConfig, cred secret.Credential, wrap func(sql.Dialect) sql.Dialect) (core.Resource, error) {

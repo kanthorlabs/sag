@@ -124,6 +124,7 @@ func Run(ctx context.Context, opts Options) error {
 	})
 
 	sup := NewDepSupervisor(log)
+	defer sup.Wait()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -141,6 +142,7 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return fatal(errResource, err)
 	}
+	wireDepCallbacks(ctx, log, cfg, creds, approvals, inv, opened, opts.WrapDialect, sup)
 	defer sched.Wait()
 	sched.Start(ctx)
 
