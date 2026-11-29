@@ -3,7 +3,6 @@
 package devx_test
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -12,7 +11,6 @@ import (
 	"encoding/pem"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -168,13 +166,4 @@ func DXAC02_ContainerAndCert(t *testing.T, ctx context.Context) {
 			t.Fatal("Quadlet file missing after bootstrap (phase B)")
 		}
 	}
-}
-
-func repoRoot(t *testing.T) string {
-	t.Helper()
-	out, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
-	if err != nil {
-		t.Fatalf("git rev-parse --show-toplevel: %v", err)
-	}
-	return string(bytes.TrimSpace(out))
 }

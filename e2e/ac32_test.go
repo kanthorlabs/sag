@@ -22,7 +22,7 @@ func init() {
 	})
 }
 
-type ac32Inspect struct {
+type containerInspect struct {
 	EffectiveCaps []string
 	BoundingCaps  []string
 	Config        struct {
@@ -51,7 +51,7 @@ func runAC32(t *testing.T, env harness.Env) {
 	if res.ExitCode != 0 {
 		t.Fatalf("podman inspect exit = %d; stderr %q", res.ExitCode, res.Stderr)
 	}
-	var out []ac32Inspect
+	var out []containerInspect
 	if err := json.Unmarshal([]byte(res.Stdout), &out); err != nil {
 		t.Fatalf("podman inspect output: %v", err)
 	}
@@ -87,10 +87,10 @@ func runAC32(t *testing.T, env harness.Env) {
 		}
 	}
 
-	ac32WritableAndExec(ctx, t, env)
+	assertWritableAndExec(ctx, t, env)
 }
 
-func ac32WritableAndExec(ctx context.Context, t *testing.T, env harness.Env) {
+func assertWritableAndExec(ctx context.Context, t *testing.T, env harness.Env) {
 	b := harness.BusyboxTarget
 	script := `for d in / /tmp /var/tmp /run /etc /var /usr /home /root; do
   if ` + b + ` touch "$d/.ac32-probe" 2>/dev/null; then echo "writable $d"; ` + b + ` rm -f "$d/.ac32-probe"; fi

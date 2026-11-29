@@ -4,7 +4,7 @@ import "github.com/kanthorlabs/sag/internal/core"
 
 type ListResourcesInput struct{}
 
-type ResourceInfo struct {
+type Resource struct {
 	Name         string   `json:"name"`
 	Kind         string   `json:"kind"`
 	Description  string   `json:"description"`
@@ -12,7 +12,7 @@ type ResourceInfo struct {
 }
 
 type ListResourcesOutput struct {
-	Resources []ResourceInfo `json:"resources"`
+	Resources []Resource `json:"resources"`
 }
 
 type SQLListTablesInput struct {

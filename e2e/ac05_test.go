@@ -14,22 +14,22 @@ import (
 )
 
 const (
-	ac05Sub      = "ac05"
-	ac05Resource = "ac05"
-	ac05Database = "sag_ac05"
-	ac05Rows     = 5
+	c2Sub      = "ac05"
+	c2Resource = "ac05"
+	c2Database = "sag_ac05"
+	c2RowCount = 5
 )
 
 func init() {
 	harness.Register(harness.AC{
 		ID:     "AC05",
 		Phase:  harness.PhaseParallel,
-		Agents: []harness.AgentSpec{{Sub: ac05Sub, Name: "AC05"}},
+		Agents: []harness.AgentSpec{{Sub: c2Sub, Name: "AC05"}},
 		Resources: []harness.ResourceSpec{{
-			Name:       ac05Resource,
+			Name:       c2Resource,
 			Containers: []string{harness.ContainerConformance},
-			Database:   ac05Database,
-			Agents:     []string{ac05Sub},
+			Database:   c2Database,
+			Agents:     []string{c2Sub},
 		}},
 		Fixture: "CREATE TABLE ac05_t (id int PRIMARY KEY, v text); INSERT INTO ac05_t SELECT g, 'v' || g FROM generate_series(1, 5) g",
 		Run:     runAC05,
@@ -40,18 +40,18 @@ func runAC05(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	before := conformanceTableState(ctx, t, env, ac05Database, "ac05_t")
-	if before.Rows != ac05Rows {
-		t.Fatalf("ac05_t has %d rows before the test, want %d", before.Rows, ac05Rows)
+	before := conformanceTableState(ctx, t, env, c2Database, "ac05_t")
+	if before.Rows != c2RowCount {
+		t.Fatalf("ac05_t has %d rows before the test, want %d", before.Rows, c2RowCount)
 	}
 
-	session, err := env.Client(ctx, harness.ContainerConformance, ac05Sub)
+	session, err := env.Client(ctx, harness.ContainerConformance, c2Sub)
 	if err != nil {
 		t.Fatalf("client: %v", err)
 	}
 	defer session.Close()
 
-	conformanceExpectCount(ctx, t, session, ac05Resource, "SELECT count(*) FROM ac05_t", ac05Rows)
+	conformanceExpectCount(ctx, t, session, c2Resource, "SELECT count(*) FROM ac05_t", c2RowCount)
 
 	for _, stmt := range []string{
 		"INSERT INTO ac05_t VALUES (99, 'x')",
@@ -59,14 +59,14 @@ func runAC05(t *testing.T, env harness.Env) {
 		"DELETE FROM ac05_t",
 		"CREATE TABLE ac05_new (id int)",
 	} {
-		conformanceExpectError(ctx, t, session, ac05Resource, stmt, "upstream_error", "upstream error, SQLSTATE 25006")
+		conformanceExpectError(ctx, t, session, c2Resource, stmt, "upstream_error", "upstream error, SQLSTATE 25006")
 	}
 
-	after := conformanceTableState(ctx, t, env, ac05Database, "ac05_t")
+	after := conformanceTableState(ctx, t, env, c2Database, "ac05_t")
 	if after != before {
 		t.Fatalf("ac05_t changed: before %+v, after %+v", before, after)
 	}
-	if conformanceTableExists(ctx, t, env, ac05Database, "ac05_new") {
+	if conformanceTableExists(ctx, t, env, c2Database, "ac05_new") {
 		t.Fatal("table ac05_new exists after CREATE TABLE through sag-conformance")
 	}
 }

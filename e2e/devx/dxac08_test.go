@@ -17,7 +17,7 @@ func DXAC08_VersionRule(t *testing.T, ctx context.Context) {
 	t.Helper()
 
 	if runtime.GOOS == "linux" {
-		dxac08AptVersionRule(t, ctx)
+		verifyAptVersionRule(t, ctx)
 		return
 	}
 
@@ -96,7 +96,7 @@ func DXAC08_VersionRule(t *testing.T, ctx context.Context) {
 	}
 }
 
-func dxac08AptVersionRule(t *testing.T, ctx context.Context) {
+func verifyAptVersionRule(t *testing.T, ctx context.Context) {
 	t.Helper()
 
 	sagBin, err := dxh.TestBinary()

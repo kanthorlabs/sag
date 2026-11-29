@@ -28,12 +28,12 @@ func DXAC40_JWTNoLeak(t *testing.T, ctx context.Context) {
 	home := os.Getenv("HOME")
 	cfgDir := dxh.CfgDir(home)
 
-	jwts := dxac40CollectJWTs(t)
+	jwts := collectAgentJWTs(t)
 	if len(jwts) < 2 {
 		t.Fatalf("DXAC40: found %d JWT(s); EnsureAgentSetup must create one per harness (claude-code and pi)", len(jwts))
 	}
 
-	sources := dxac40CollectSources(t, ctx, home, cfgDir)
+	sources := collectResourceSources(t, ctx, home, cfgDir)
 
 	var leaks []string
 	for srcName, content := range sources {
@@ -48,23 +48,23 @@ func DXAC40_JWTNoLeak(t *testing.T, ctx context.Context) {
 	}
 }
 
-func dxac40CollectJWTs(t *testing.T) []string {
+func collectAgentJWTs(t *testing.T) []string {
 	t.Helper()
 	var jwts []string
 	if dxh.ActiveAgentClaudeDir != "" {
-		if jwt := dxac40ExtractJWT(t, filepath.Join(dxh.ActiveAgentClaudeDir, ".claude.json"), "mcpServers", "sag"); jwt != "" {
+		if jwt := extractMCPJWT(t, filepath.Join(dxh.ActiveAgentClaudeDir, ".claude.json"), "mcpServers", "sag"); jwt != "" {
 			jwts = append(jwts, jwt)
 		}
 	}
 	if dxh.ActiveAgentPiDir != "" {
-		if jwt := dxac40ExtractJWT(t, filepath.Join(dxh.ActiveAgentPiDir, "mcp.json"), "mcpServers", "sag"); jwt != "" {
+		if jwt := extractMCPJWT(t, filepath.Join(dxh.ActiveAgentPiDir, "mcp.json"), "mcpServers", "sag"); jwt != "" {
 			jwts = append(jwts, jwt)
 		}
 	}
 	return jwts
 }
 
-func dxac40ExtractJWT(t *testing.T, mcpFile, topKey, serverKey string) string {
+func extractMCPJWT(t *testing.T, mcpFile, topKey, serverKey string) string {
 	t.Helper()
 	data, err := os.ReadFile(mcpFile)
 	if err != nil {
@@ -101,7 +101,7 @@ func dxac40ExtractJWT(t *testing.T, mcpFile, topKey, serverKey string) string {
 	return strings.TrimPrefix(auth, "Bearer ")
 }
 
-func dxac40CollectSources(t *testing.T, ctx context.Context, home, cfgDir string) map[string]string {
+func collectResourceSources(t *testing.T, ctx context.Context, home, cfgDir string) map[string]string {
 	t.Helper()
 	sources := map[string]string{}
 
@@ -181,7 +181,7 @@ func dxac40CollectSources(t *testing.T, ctx context.Context, home, cfgDir string
 		sources["service log"] = string(serviceData)
 	}
 
-	cfgFiles, err := dxac40ReadDirFiles(cfgDir)
+	cfgFiles, err := readDirContents(cfgDir)
 	if err != nil {
 		t.Fatalf("DXAC40: read cfg dir %s: %v", cfgDir, err)
 	}
@@ -196,7 +196,7 @@ func dxac40CollectSources(t *testing.T, ctx context.Context, home, cfgDir string
 		sources["podman container inspect sag"] = string(out)
 	}
 
-	secretNames := dxac40CollectSecretNames(ctx, r)
+	secretNames := collectSecretNames(ctx, r)
 	for _, sn := range secretNames {
 		if out, err := r.Output(ctx, "podman", "secret", "inspect", sn); err == nil {
 			sources["podman secret inspect "+sn] = string(out)
@@ -206,7 +206,7 @@ func dxac40CollectSources(t *testing.T, ctx context.Context, home, cfgDir string
 	return sources
 }
 
-func dxac40ReadDirFiles(dir string) (map[string]string, error) {
+func readDirContents(dir string) (map[string]string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
@@ -214,7 +214,7 @@ func dxac40ReadDirFiles(dir string) (map[string]string, error) {
 	out := map[string]string{}
 	for _, e := range entries {
 		if e.IsDir() {
-			sub, err := dxac40ReadDirFiles(filepath.Join(dir, e.Name()))
+			sub, err := readDirContents(filepath.Join(dir, e.Name()))
 			if err == nil {
 				for k, v := range sub {
 					out[k] = v
@@ -229,19 +229,4 @@ func dxac40ReadDirFiles(dir string) (map[string]string, error) {
 		}
 	}
 	return out, nil
-}
-
-func dxac40CollectSecretNames(ctx context.Context, r dxh.Runner) []string {
-	out, err := r.Output(ctx, "podman", "secret", "ls", "--format", "{{.Name}}")
-	if err != nil {
-		return nil
-	}
-	var names []string
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		line = strings.TrimSpace(line)
-		if line != "" {
-			names = append(names, line)
-		}
-	}
-	return names
 }

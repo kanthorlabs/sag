@@ -15,24 +15,24 @@ import (
 )
 
 const (
-	ac25Sub         = "ac25"
-	ac25Resource    = "ac25"
-	ac25Database    = "sag_ac25"
-	ac25Redacted    = "[REDACTED]"
-	ac25Unavailable = "resource_unavailable"
-	ac25SQL         = `SELECT id, api_token, note, ssn, api_token AS "API_TOKEN_COPY" FROM ac25_t ORDER BY id`
+	redactionSub             = "ac25"
+	redactionResource        = "ac25"
+	redactionDatabase        = "sag_ac25"
+	redactedPlaceholder      = "[REDACTED]"
+	redactionUnavailableCode = "resource_unavailable"
+	redactionSQL             = `SELECT id, api_token, note, ssn, api_token AS "API_TOKEN_COPY" FROM ac25_t ORDER BY id`
 )
 
 func init() {
 	harness.Register(harness.AC{
 		ID:     "AC25",
 		Phase:  harness.PhaseParallel,
-		Agents: []harness.AgentSpec{{Sub: ac25Sub, Name: "AC25"}},
+		Agents: []harness.AgentSpec{{Sub: redactionSub, Name: "AC25"}},
 		Resources: []harness.ResourceSpec{{
-			Name:       ac25Resource,
+			Name:       redactionResource,
 			Containers: []string{harness.ContainerSAG},
-			Database:   ac25Database,
-			Agents:     []string{ac25Sub},
+			Database:   redactionDatabase,
+			Agents:     []string{redactionSub},
 			Fragment:   "redact:\n  columns: [\"SSN\"]\n",
 		}},
 		Fixture: "CREATE TABLE ac25_t (id int PRIMARY KEY, api_token text, note text, ssn text); INSERT INTO ac25_t VALUES (1, 'tok-ac25-1', 'note-1', '111-11-1111'), (2, NULL, 'note-2', '222-22-2222')",
@@ -40,20 +40,20 @@ func init() {
 	})
 }
 
-type ac25Output struct {
+type redactionOutput struct {
 	Code    string           `json:"code"`
 	Message string           `json:"message"`
 	Columns []map[string]any `json:"columns"`
 	Rows    [][]any          `json:"rows"`
 }
 
-func ac25Served(ctx context.Context, t *testing.T, session *mcp.ClientSession, text string) (ac25Output, string) {
+func queryRedacted(ctx context.Context, t *testing.T, session *mcp.ClientSession, text string) (redactionOutput, string) {
 	t.Helper()
 	deadline := time.Now().Add(70 * time.Second)
 	for {
 		res, err := session.CallTool(ctx, &mcp.CallToolParams{
 			Name:      "sql_query",
-			Arguments: map[string]any{"resource": ac25Resource, "sql": text},
+			Arguments: map[string]any{"resource": redactionResource, "sql": text},
 		})
 		if err != nil {
 			t.Fatalf("sql_query %q: %v", text, err)
@@ -65,18 +65,18 @@ func ac25Served(ctx context.Context, t *testing.T, session *mcp.ClientSession, t
 		if !ok {
 			t.Fatalf("sql_query %q content is %T", text, res.Content[0])
 		}
-		var out ac25Output
+		var out redactionOutput
 		if err := json.Unmarshal([]byte(tc.Text), &out); err != nil {
 			t.Fatalf("sql_query %q content %q: %v", text, tc.Text, err)
 		}
 		if !res.IsError {
 			return out, tc.Text
 		}
-		if out.Code != ac25Unavailable {
+		if out.Code != redactionUnavailableCode {
 			t.Fatalf("sql_query %q = %s %q; want a result", text, out.Code, out.Message)
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("resource %s is not served after 70 s", ac25Resource)
+			t.Fatalf("resource %s is not served after 70 s", redactionResource)
 		}
 		time.Sleep(2 * time.Second)
 	}
@@ -86,16 +86,16 @@ func runAC25(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	session, err := env.Client(ctx, harness.ContainerSAG, ac25Sub)
+	session, err := env.Client(ctx, harness.ContainerSAG, redactionSub)
 	if err != nil {
 		t.Fatalf("MCP client: %v", err)
 	}
 	defer session.Close()
 
-	out, text := ac25Served(ctx, t, session, ac25SQL)
+	out, text := queryRedacted(ctx, t, session, redactionSQL)
 	want := [][]any{
-		{float64(1), ac25Redacted, "note-1", ac25Redacted, ac25Redacted},
-		{float64(2), ac25Redacted, "note-2", ac25Redacted, ac25Redacted},
+		{float64(1), redactedPlaceholder, "note-1", redactedPlaceholder, redactedPlaceholder},
+		{float64(2), redactedPlaceholder, "note-2", redactedPlaceholder, redactedPlaceholder},
 	}
 	if len(out.Rows) != len(want) {
 		t.Fatalf("rows = %v; want %v", out.Rows, want)

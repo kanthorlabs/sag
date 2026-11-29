@@ -16,36 +16,36 @@ import (
 )
 
 const (
-	ac23Sub         = "ac23"
-	ac23ResourceA   = "rate-a"
-	ac23ResourceB   = "rate-b"
-	ac23Database    = "sag_ac23"
-	ac23Select      = "SELECT id FROM ac23_t"
-	ac23Hold        = "DO $$BEGIN LOCK TABLE ac23_t IN ACCESS EXCLUSIVE MODE; PERFORM pg_catalog.pg_sleep(4); END$$"
-	ac23Holders     = "SELECT count(*) FROM pg_catalog.pg_locks l JOIN pg_catalog.pg_stat_activity a ON a.pid = l.pid WHERE a.datname = $1 AND l.mode = 'AccessExclusiveLock' AND l.granted AND l.relation = 'ac23_t'::pg_catalog.regclass"
-	ac23Waiters     = "SELECT count(*) FROM pg_catalog.pg_stat_activity WHERE datname = $1 AND wait_event_type = 'Lock'"
-	ac23ServeWindow = 70 * time.Second
-	ac23WaitWindow  = 1500 * time.Millisecond
-	ac23Rounds      = 5
+	rateSub         = "ac23"
+	rateResourceA   = "rate-a"
+	rateResourceB   = "rate-b"
+	rateDatabase    = "sag_ac23"
+	rateSQL         = "SELECT id FROM ac23_t"
+	rateLockSQL     = "DO $$BEGIN LOCK TABLE ac23_t IN ACCESS EXCLUSIVE MODE; PERFORM pg_catalog.pg_sleep(4); END$$"
+	holdersQuery    = "SELECT count(*) FROM pg_catalog.pg_locks l JOIN pg_catalog.pg_stat_activity a ON a.pid = l.pid WHERE a.datname = $1 AND l.mode = 'AccessExclusiveLock' AND l.granted AND l.relation = 'ac23_t'::pg_catalog.regclass"
+	waitersQuery    = "SELECT count(*) FROM pg_catalog.pg_stat_activity WHERE datname = $1 AND wait_event_type = 'Lock'"
+	rateServeWindow = 70 * time.Second
+	rateWaitWindow  = 1500 * time.Millisecond
+	rateRounds      = 5
 )
 
 func init() {
 	harness.Register(harness.AC{
 		ID:     "AC23",
 		Phase:  harness.PhaseParallel,
-		Agents: []harness.AgentSpec{{Sub: ac23Sub, Name: "AC23"}},
+		Agents: []harness.AgentSpec{{Sub: rateSub, Name: "AC23"}},
 		Resources: []harness.ResourceSpec{
 			{
-				Name:       ac23ResourceA,
+				Name:       rateResourceA,
 				Containers: []string{harness.ContainerRate},
-				Database:   ac23Database,
-				Agents:     []string{ac23Sub},
+				Database:   rateDatabase,
+				Agents:     []string{rateSub},
 			},
 			{
-				Name:       ac23ResourceB,
+				Name:       rateResourceB,
 				Containers: []string{harness.ContainerRate},
-				Database:   ac23Database,
-				Agents:     []string{ac23Sub},
+				Database:   rateDatabase,
+				Agents:     []string{rateSub},
 			},
 		},
 		Fixture: "CREATE TABLE IF NOT EXISTS ac23_t (id int); INSERT INTO ac23_t SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM ac23_t)",
@@ -53,20 +53,20 @@ func init() {
 	})
 }
 
-type ac23Output struct {
+type rateLimitOutput struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 }
 
-type ac23Held struct {
+type heldQuery struct {
 	code string
 	done time.Time
 }
 
-func ac23Call(ctx context.Context, session *mcp.ClientSession, resource string) (string, error) {
+func callRateQuery(ctx context.Context, session *mcp.ClientSession, resource string) (string, error) {
 	res, err := session.CallTool(ctx, &mcp.CallToolParams{
 		Name:      "sql_query",
-		Arguments: map[string]any{"resource": resource, "sql": ac23Select},
+		Arguments: map[string]any{"resource": resource, "sql": rateSQL},
 	})
 	if err != nil {
 		return "", err
@@ -81,18 +81,18 @@ func ac23Call(ctx context.Context, session *mcp.ClientSession, resource string) 
 	if !ok {
 		return "", nil
 	}
-	var out ac23Output
+	var out rateLimitOutput
 	if err := json.Unmarshal([]byte(tc.Text), &out); err != nil {
 		return "", err
 	}
 	return out.Code, nil
 }
 
-func ac23Sessions(ctx context.Context, t *testing.T, env harness.Env, n int) []*mcp.ClientSession {
+func createRateSessions(ctx context.Context, t *testing.T, env harness.Env, n int) []*mcp.ClientSession {
 	t.Helper()
 	sessions := make([]*mcp.ClientSession, n)
 	for i := range sessions {
-		s, err := env.Client(ctx, harness.ContainerRate, ac23Sub)
+		s, err := env.Client(ctx, harness.ContainerRate, rateSub)
 		if err != nil {
 			t.Fatalf("MCP client: %v", err)
 		}
@@ -105,12 +105,12 @@ func ac23Sessions(ctx context.Context, t *testing.T, env harness.Env, n int) []*
 func runAC23(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	sessions := ac23Sessions(ctx, t, env, 6)
+	sessions := createRateSessions(ctx, t, env, 6)
 
-	for _, resource := range []string{ac23ResourceA, ac23ResourceB} {
-		deadline := time.Now().Add(ac23ServeWindow)
+	for _, resource := range []string{rateResourceA, rateResourceB} {
+		deadline := time.Now().Add(rateServeWindow)
 		for {
-			code, err := ac23Call(ctx, sessions[0], resource)
+			code, err := callRateQuery(ctx, sessions[0], resource)
 			if err != nil {
 				t.Fatalf("sql_query on %s: %v", resource, err)
 			}
@@ -125,8 +125,8 @@ func runAC23(t *testing.T, env harness.Env) {
 	}
 
 	var last string
-	for round := 1; round <= ac23Rounds; round++ {
-		ok, detail := ac23Round(ctx, t, env, sessions)
+	for round := 1; round <= rateRounds; round++ {
+		ok, detail := runRateRound(ctx, t, env, sessions)
 		if ok {
 			return
 		}
@@ -136,55 +136,55 @@ func runAC23(t *testing.T, env harness.Env) {
 	t.Fatalf("no round proved rate_limited for a fifth request: %s", last)
 }
 
-func ac23Round(ctx context.Context, t *testing.T, env harness.Env, sessions []*mcp.ClientSession) (bool, string) {
+func runRateRound(ctx context.Context, t *testing.T, env harness.Env, sessions []*mcp.ClientSession) (bool, string) {
 	t.Helper()
 	pg := env.Postgres(env.Major())
-	holder, err := harness.ConnectDB(ctx, pg, ac23Database)
+	holder, err := harness.ConnectDB(ctx, pg, rateDatabase)
 	if err != nil {
-		t.Fatalf("connect %s: %v", ac23Database, err)
+		t.Fatalf("connect %s: %v", rateDatabase, err)
 	}
 	defer holder.Close(context.Background())
-	watcher, err := harness.ConnectDB(ctx, pg, ac23Database)
+	watcher, err := harness.ConnectDB(ctx, pg, rateDatabase)
 	if err != nil {
-		t.Fatalf("connect %s: %v", ac23Database, err)
+		t.Fatalf("connect %s: %v", rateDatabase, err)
 	}
 	defer watcher.Close(context.Background())
 
 	locked := make(chan error, 1)
 	go func() {
-		_, err := holder.PgConn().ExecParams(ctx, ac23Hold, nil, nil, nil, nil).Close()
+		_, err := holder.PgConn().ExecParams(ctx, rateLockSQL, nil, nil, nil, nil).Close()
 		locked <- err
 	}()
 	defer func() {
 		if err := <-locked; err != nil {
-			t.Errorf("%s: %v", ac23Hold, err)
+			t.Errorf("%s: %v", rateLockSQL, err)
 		}
 	}()
-	if !ac23Poll(ctx, t, watcher, ac23Holders, 1) {
+	if !pollCondition(ctx, t, watcher, holdersQuery, 1) {
 		return false, "the fixture session did not take the lock"
 	}
 
-	held := make([]ac23Held, 4)
+	held := make([]heldQuery, 4)
 	var wg sync.WaitGroup
-	for i, resource := range []string{ac23ResourceA, ac23ResourceA, ac23ResourceB, ac23ResourceB} {
+	for i, resource := range []string{rateResourceA, rateResourceA, rateResourceB, rateResourceB} {
 		wg.Go(func() {
-			code, err := ac23Call(ctx, sessions[i], resource)
+			code, err := callRateQuery(ctx, sessions[i], resource)
 			if err != nil {
 				code = "call error: " + err.Error()
 			}
-			held[i] = ac23Held{code: code, done: time.Now()}
+			held[i] = heldQuery{code: code, done: time.Now()}
 		})
 	}
 	defer wg.Wait()
-	if !ac23Poll(ctx, t, watcher, ac23Waiters, 4) {
+	if !pollCondition(ctx, t, watcher, waitersQuery, 4) {
 		return false, "the four requests did not wait on the lock together"
 	}
 
 	fifth := make([]string, 2)
 	var fwg sync.WaitGroup
-	for i, resource := range []string{ac23ResourceA, ac23ResourceB} {
+	for i, resource := range []string{rateResourceA, rateResourceB} {
 		fwg.Go(func() {
-			code, err := ac23Call(ctx, sessions[4+i], resource)
+			code, err := callRateQuery(ctx, sessions[4+i], resource)
 			if err != nil {
 				code = "call error: " + err.Error()
 			}
@@ -205,18 +205,18 @@ func ac23Round(ctx context.Context, t *testing.T, env harness.Env, sessions []*m
 	}
 	for i, code := range fifth {
 		if code != "rate_limited" {
-			t.Fatalf("fifth request on %s = %q; want rate_limited", []string{ac23ResourceA, ac23ResourceB}[i], code)
+			t.Fatalf("fifth request on %s = %q; want rate_limited", []string{rateResourceA, rateResourceB}[i], code)
 		}
 	}
 	return true, ""
 }
 
-func ac23Poll(ctx context.Context, t *testing.T, conn *pgx.Conn, query string, want int) bool {
+func pollCondition(ctx context.Context, t *testing.T, conn *pgx.Conn, query string, want int) bool {
 	t.Helper()
-	deadline := time.Now().Add(ac23WaitWindow)
+	deadline := time.Now().Add(rateWaitWindow)
 	for {
 		var n int
-		if err := conn.QueryRow(ctx, query, ac23Database).Scan(&n); err != nil {
+		if err := conn.QueryRow(ctx, query, rateDatabase).Scan(&n); err != nil {
 			t.Fatalf("%s: %v", query, err)
 		}
 		if n >= want {

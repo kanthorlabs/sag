@@ -80,7 +80,7 @@ func TestStatusRules(t *testing.T) {
 		finished("TestE2E/parallel/AC03_JWTRejects", "skip", 0.1, "    ac03_test.go:5: no prerequisite\n"),
 		[]event{{Action: "run", Test: "TestE2E/sequential/AC04_JWTGenerateRefuses"}},
 	)
-	r := buildReport(1, []majorRun{{Major: 17, Run: run}}, e2e.ACTable, nil, buildInfo{})
+	r := buildReport(1, []majorRun{{Major: 17, Run: run}}, e2e.ACTable, nil, reportVersion{})
 
 	cases := []struct {
 		id, status, test string
@@ -108,7 +108,7 @@ func TestStatusRules(t *testing.T) {
 
 func TestNotImplementedWhenAbsent(t *testing.T) {
 	run := parsed(t, finished("TestE2E/parallel/AC01_ConfigCheckRejects", "pass", 1))
-	r := buildReport(6, []majorRun{{Major: 17, Run: run}}, e2e.ACTable, nil, buildInfo{})
+	r := buildReport(6, []majorRun{{Major: 17, Run: run}}, e2e.ACTable, nil, reportVersion{})
 
 	if len(r.ACs) != len(e2e.ACTable) {
 		t.Fatalf("report has %d ACs, want %d", len(r.ACs), len(e2e.ACTable))
@@ -161,7 +161,7 @@ func TestGateFailsOnEarlierLayer(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			r := buildReport(c.layer, []majorRun{{Major: 17, Run: parsed(t, c.events)}}, e2e.ACTable, nil, buildInfo{})
+			r := buildReport(c.layer, []majorRun{{Major: 17, Run: parsed(t, c.events)}}, e2e.ACTable, nil, reportVersion{})
 			if r.Gate.Passed != c.passed || r.Gate.Layer != c.layer || !slices.Equal(r.Gate.Failing, c.failing) {
 				t.Errorf("gate = %+v, want passed %v failing %v", r.Gate, c.passed, c.failing)
 			}
@@ -171,7 +171,7 @@ func TestGateFailsOnEarlierLayer(t *testing.T) {
 
 func TestMarkdownHas35Rows(t *testing.T) {
 	run := parsed(t, finished("TestE2E/parallel/AC01_ConfigCheckRejects", "fail", 1, "    x.go:1: bad | pipe\n"))
-	r := buildReport(1, []majorRun{{Major: 14, Run: run}, {Major: 17, Run: run}}, e2e.ACTable, nil, buildInfo{Commit: "abc123", Dirty: true, Image: "sha256:feed", ImageVersion: "sag-layer-4-1-gabc123"})
+	r := buildReport(1, []majorRun{{Major: 14, Run: run}, {Major: 17, Run: run}}, e2e.ACTable, nil, reportVersion{Commit: "abc123", Dirty: true, Image: "sha256:feed", ImageVersion: "sag-layer-4-1-gabc123"})
 
 	var b bytes.Buffer
 	if err := writeMarkdown(&b, r); err != nil {
@@ -199,7 +199,7 @@ func TestMergeMajors(t *testing.T) {
 		return parsed(t, finished("TestE2E/parallel/AC01_ConfigCheckRejects", "pass", elapsed), finished("TestE2E/parallel/AC03_JWTRejects", "pass", elapsed))
 	}
 	failAC01 := parsed(t, finished("TestE2E/parallel/AC01_ConfigCheckRejects", "fail", 1, "    a.go:1: boom\n"))
-	r := buildReport(1, []majorRun{{Major: 19, Run: failAC01}, {Major: 14, Run: pass(1)}, {Major: 17, Run: pass(3)}}, e2e.ACTable, nil, buildInfo{})
+	r := buildReport(1, []majorRun{{Major: 19, Run: failAC01}, {Major: 14, Run: pass(1)}, {Major: 17, Run: pass(3)}}, e2e.ACTable, nil, reportVersion{})
 
 	if !slices.Equal(r.PGMajors, []int{14, 17, 19}) {
 		t.Errorf("pg_majors = %v, want [14 17 19]", r.PGMajors)
@@ -213,7 +213,7 @@ func TestMergeMajors(t *testing.T) {
 	if ac03.Status != statusFail || ac03.ByMajor["19"] != statusNotImplemented || !strings.Contains(ac03.Message, "pg19: not run") {
 		t.Errorf("AC03 = %+v, want FAIL with pg19 NOT_IMPLEMENTED", ac03)
 	}
-	allPass := buildReport(1, []majorRun{{Major: 14, Run: pass(1)}, {Major: 17, Run: pass(2)}}, e2e.ACTable, nil, buildInfo{})
+	allPass := buildReport(1, []majorRun{{Major: 14, Run: pass(1)}, {Major: 17, Run: pass(2)}}, e2e.ACTable, nil, reportVersion{})
 	if got := find(t, allPass, "AC01"); got.Status != statusPass || got.DurationMS != 2000 {
 		t.Errorf("AC01 = %+v, want PASS duration 2000", got)
 	}
@@ -242,8 +242,8 @@ func TestRunExitCodes(t *testing.T) {
 		finished("TestE2E/parallel/AC03_JWTRejects", "pass", 1),
 		finished("TestE2E/sequential/AC04_JWTGenerateRefuses", "pass", 1),
 	)
-	info := buildInfo{GeneratedAt: "2026-11-25T12:00:00.000Z", Commit: "abc", Image: "sha256:feed", ImageVersion: "v-abc"}
-	probe := func() buildInfo { return info }
+	info := reportVersion{GeneratedAt: "2026-11-25T12:00:00.000Z", Commit: "abc", Image: "sha256:feed", ImageVersion: "v-abc"}
+	probe := func() reportVersion { return info }
 
 	dir := t.TempDir()
 	in14 := writeEvents(t, dir, 14, layer1)
@@ -300,7 +300,7 @@ func TestDurationIncludesParallelSubtests(t *testing.T) {
 		finished("TestE2E/parallel/AC02_StartRefusesBadSecrets/shortMasterKey", "pass", 1.34),
 		finished("TestE2E/parallel/AC02_StartRefusesBadSecrets", "pass", 0),
 	)
-	r := buildReport(1, []majorRun{{Major: 17, Run: run}}, e2e.ACTable, nil, buildInfo{})
+	r := buildReport(1, []majorRun{{Major: 17, Run: run}}, e2e.ACTable, nil, reportVersion{})
 	if got := find(t, r, "AC02"); got.Status != statusPass || got.DurationMS != 1340 {
 		t.Errorf("AC02 = %+v, want PASS duration 1340", got)
 	}
@@ -310,7 +310,7 @@ func TestOtherSubtestsListed(t *testing.T) {
 	r := buildReport(1, []majorRun{
 		{Major: 14, Run: parsed(t, skeletonPass(), finished("TestE2E/parallel/Extra_Check", "fail", 1))},
 		{Major: 17, Run: parsed(t, skeletonPass())},
-	}, e2e.ACTable, nil, buildInfo{})
+	}, e2e.ACTable, nil, reportVersion{})
 	want := []otherResult{
 		{Test: "TestE2E/parallel/Extra_Check", Status: statusFail, ByMajor: map[string]string{"14": statusFail, "17": statusNotRun}},
 		{Test: "TestE2E/parallel/Harness_Skeleton", Status: statusPass, ByMajor: map[string]string{"14": statusPass, "17": statusPass}},
@@ -330,7 +330,7 @@ func TestOtherSubtestsListed(t *testing.T) {
 }
 
 func TestRunGateExcludesAC35(t *testing.T) {
-	r := buildReport(6, []majorRun{{Major: 17, Run: parsed(t, skeletonPass())}}, e2e.ACTable, nil, buildInfo{})
+	r := buildReport(6, []majorRun{{Major: 17, Run: parsed(t, skeletonPass())}}, e2e.ACTable, nil, reportVersion{})
 	if got := find(t, r, "AC35"); got.Status != statusNotImplemented {
 		t.Errorf("AC35 = %+v, want NOT_IMPLEMENTED", got)
 	}
@@ -351,7 +351,7 @@ func TestRunGateExcludesSkipped(t *testing.T) {
 	}
 	runs := []majorRun{{Major: 14, Run: parsed(t, events)}, {Major: 17, Run: parsed(t, events)}}
 
-	r := buildReport(6, runs, e2e.ACTable, []string{"AC31"}, buildInfo{})
+	r := buildReport(6, runs, e2e.ACTable, []string{"AC31"}, reportVersion{})
 	ac31 := find(t, r, "AC31")
 	wantByMajor := map[string]string{"14": statusExcluded, "17": statusExcluded}
 	if ac31.Status != statusExcluded || fmt.Sprint(ac31.ByMajor) != fmt.Sprint(wantByMajor) || ac31.Message != skipMessage {
@@ -361,18 +361,18 @@ func TestRunGateExcludesSkipped(t *testing.T) {
 		t.Errorf("gate = %+v, want passed", r.Gate)
 	}
 
-	r = buildReport(6, runs, e2e.ACTable, nil, buildInfo{})
+	r = buildReport(6, runs, e2e.ACTable, nil, reportVersion{})
 	if r.Gate.Passed || !slices.Equal(r.Gate.Failing, []string{"AC31_ClaudeCode"}) {
 		t.Errorf("gate = %+v, want failing [AC31_ClaudeCode]", r.Gate)
 	}
 
 	failedSkeleton := slices.Concat(events[len(skeletonPass()):], finished("TestE2E/parallel/Harness_Skeleton", "fail", 1))
-	r = buildReport(6, []majorRun{{Major: 17, Run: parsed(t, failedSkeleton)}}, e2e.ACTable, []string{"AC31"}, buildInfo{})
+	r = buildReport(6, []majorRun{{Major: 17, Run: parsed(t, failedSkeleton)}}, e2e.ACTable, []string{"AC31"}, reportVersion{})
 	if r.Gate.Passed || !slices.Equal(r.Gate.Failing, []string{"TestE2E/parallel/Harness_Skeleton"}) {
 		t.Errorf("gate with -skip AC31 and a failed Harness_Skeleton = %+v, want failing [TestE2E/parallel/Harness_Skeleton]", r.Gate)
 	}
 
-	r = buildReport(6, runs, e2e.ACTable, []string{"AC01"}, buildInfo{})
+	r = buildReport(6, runs, e2e.ACTable, []string{"AC01"}, reportVersion{})
 	if got := find(t, r, "AC01"); got.Status != statusExcluded {
 		t.Errorf("AC01 = %+v, want EXCLUDED", got)
 	}
@@ -383,7 +383,7 @@ func TestRunGateExcludesSkipped(t *testing.T) {
 
 func TestMarkdownNoDurationForExcluded(t *testing.T) {
 	run := parsed(t, skeletonPass(), finished("TestE2E/parallel/AC31_ClaudeCode", "pass", 2))
-	r := buildReport(6, []majorRun{{Major: 17, Run: run}}, e2e.ACTable, []string{"AC31"}, buildInfo{})
+	r := buildReport(6, []majorRun{{Major: 17, Run: run}}, e2e.ACTable, []string{"AC31"}, reportVersion{})
 	var b bytes.Buffer
 	if err := writeMarkdown(&b, r); err != nil {
 		t.Fatal(err)
@@ -404,7 +404,7 @@ func TestMarkdownGateLineNamesExcluded(t *testing.T) {
 		"AC31":      "- Gate layer 1: PASS (excluded: AC31)\n",
 		"AC02 AC31": "- Gate layer 1: PASS (excluded: AC02, AC31)\n",
 	} {
-		r := buildReport(1, []majorRun{{Major: 17, Run: parsed(t, events)}}, e2e.ACTable, skipIDs(skip), buildInfo{})
+		r := buildReport(1, []majorRun{{Major: 17, Run: parsed(t, events)}}, e2e.ACTable, skipIDs(skip), reportVersion{})
 		var b bytes.Buffer
 		if err := writeMarkdown(&b, r); err != nil {
 			t.Fatal(err)
@@ -420,7 +420,7 @@ func TestRunSkipFlag(t *testing.T) {
 	dir := t.TempDir()
 	in := writeEvents(t, dir, 17, events)
 	out := filepath.Join(dir, "out")
-	probe := func() buildInfo { return buildInfo{} }
+	probe := func() reportVersion { return reportVersion{} }
 	var stderr bytes.Buffer
 	if code := run([]string{"-layer", "1", "-in", in, "-out", out}, &stderr, probe); code != 1 {
 		t.Errorf("exit without -skip = %d, want 1", code)
@@ -453,7 +453,7 @@ func TestRunFilterGatesOnlySelectedACs(t *testing.T) {
 		finished("TestE2E/parallel", "pass", 1),
 		finished("TestE2E", "pass", 1),
 	)
-	r := buildRunReport(6, []majorRun{{Major: 17, Run: run}}, e2e.ACTable, nil, regexp.MustCompile("AC01_"), buildInfo{})
+	r := buildRunReport(6, []majorRun{{Major: 17, Run: run}}, e2e.ACTable, nil, regexp.MustCompile("AC01_"), reportVersion{})
 	if !r.Gate.Passed {
 		t.Fatalf("gate failing = %v, want pass", r.Gate.Failing)
 	}
@@ -467,7 +467,7 @@ func TestRunFilterFailsSelectedFailure(t *testing.T) {
 		[]event{{Action: "run", Test: "TestE2E"}, {Action: "run", Test: "TestE2E/parallel"}},
 		finished("TestE2E/parallel/AC01_ConfigCheckRejects", "fail", 1, "    ac01_test.go:1: boom\n"),
 	)
-	r := buildRunReport(6, []majorRun{{Major: 17, Run: run}}, e2e.ACTable, nil, regexp.MustCompile("AC01_"), buildInfo{})
+	r := buildRunReport(6, []majorRun{{Major: 17, Run: run}}, e2e.ACTable, nil, regexp.MustCompile("AC01_"), reportVersion{})
 	if r.Gate.Passed || !slices.Contains(r.Gate.Failing, "TestE2E/parallel/AC01_ConfigCheckRejects") {
 		t.Errorf("gate failing = %v, want AC01", r.Gate.Failing)
 	}
@@ -475,7 +475,7 @@ func TestRunFilterFailsSelectedFailure(t *testing.T) {
 
 func TestRunFilterFailsWhenNothingMatches(t *testing.T) {
 	run := parsed(t, []event{{Action: "run", Test: "TestE2E"}})
-	r := buildRunReport(6, []majorRun{{Major: 17, Run: run}}, e2e.ACTable, nil, regexp.MustCompile("NoSuchAC"), buildInfo{})
+	r := buildRunReport(6, []majorRun{{Major: 17, Run: run}}, e2e.ACTable, nil, regexp.MustCompile("NoSuchAC"), reportVersion{})
 	if r.Gate.Passed {
 		t.Error("gate passed with no matching AC")
 	}

@@ -23,8 +23,8 @@ type fakeRunner struct {
 	deleteCalls []string
 	deleteErr   error
 
-	inspectByName map[string]ipodman.SecretInfo
-	inspectValue  ipodman.SecretInfo
+	inspectByName map[string]ipodman.Secret
+	inspectValue  ipodman.Secret
 	inspectName   string
 	inspectErr    error
 
@@ -47,16 +47,16 @@ func (f *fakeRunner) SecretCreate(_ context.Context, name string, value io.Reade
 	return f.createErr
 }
 
-func (f *fakeRunner) SecretInspect(_ context.Context, name string) (ipodman.SecretInfo, error) {
+func (f *fakeRunner) SecretInspect(_ context.Context, name string) (ipodman.Secret, error) {
 	f.inspectName = name
 	if f.inspectErr != nil {
-		return ipodman.SecretInfo{}, f.inspectErr
+		return ipodman.Secret{}, f.inspectErr
 	}
 	if f.inspectByName != nil {
 		if info, ok := f.inspectByName[name]; ok {
 			return info, nil
 		}
-		return ipodman.SecretInfo{}, &ipodman.RunError{ExitCode: 125, Stderr: "no secret with name or id " + name + ": no such secret"}
+		return ipodman.Secret{}, &ipodman.RunError{ExitCode: 125, Stderr: "no secret with name or id " + name + ": no such secret"}
 	}
 	return f.inspectValue, nil
 }
@@ -141,7 +141,7 @@ func TestDeletePresentIsNil(t *testing.T) {
 func TestMetadataNoShowsecret(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	f := &fakeRunner{
-		inspectValue: ipodman.SecretInfo{
+		inspectValue: ipodman.Secret{
 			ID:        "abc",
 			Spec:      ipodman.SecretSpec{Name: testName, Labels: map[string]string{testLabel: "main"}},
 			CreatedAt: now,
@@ -188,7 +188,7 @@ func TestListFiltersLabels(t *testing.T) {
 	now := time.Now()
 	f := &fakeRunner{
 		listNames: []string{"sag-main", "unrelated", "sag-other"},
-		inspectByName: map[string]ipodman.SecretInfo{
+		inspectByName: map[string]ipodman.Secret{
 			"sag-main":  {ID: "1", Spec: ipodman.SecretSpec{Name: "sag-main", Labels: map[string]string{testLabel: "main", "other": "x"}}, CreatedAt: now},
 			"unrelated": {ID: "2", Spec: ipodman.SecretSpec{Name: "unrelated", Labels: map[string]string{"foo": "bar"}}, CreatedAt: now},
 			"sag-other": {ID: "3", Spec: ipodman.SecretSpec{Name: "sag-other", Labels: map[string]string{testLabel: "other"}}, CreatedAt: now},
@@ -211,7 +211,7 @@ func TestListNoSelectorReturnsAll(t *testing.T) {
 	now := time.Now()
 	f := &fakeRunner{
 		listNames: []string{"a", "b"},
-		inspectByName: map[string]ipodman.SecretInfo{
+		inspectByName: map[string]ipodman.Secret{
 			"a": {ID: "1", Spec: ipodman.SecretSpec{Name: "a", Labels: map[string]string{"k": "v"}}, CreatedAt: now},
 			"b": {ID: "2", Spec: ipodman.SecretSpec{Name: "b", Labels: map[string]string{}}, CreatedAt: now},
 		},
@@ -230,7 +230,7 @@ func TestListSkipsRacedDeletedSecret(t *testing.T) {
 	now := time.Now()
 	f := &fakeRunner{
 		listNames: []string{"present", "gone"},
-		inspectByName: map[string]ipodman.SecretInfo{
+		inspectByName: map[string]ipodman.Secret{
 			"present": {ID: "1", Spec: ipodman.SecretSpec{Name: "present", Labels: map[string]string{}}, CreatedAt: now},
 		},
 	}

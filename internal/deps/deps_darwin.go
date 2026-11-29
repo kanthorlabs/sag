@@ -29,12 +29,12 @@ func DefaultPodmanVersion(ctx context.Context, path string) (string, error) {
 	return parts[2], nil
 }
 
-func DefaultMachineList(ctx context.Context, path string) ([]MachineInfo, error) {
+func DefaultMachineList(ctx context.Context, path string) ([]Machine, error) {
 	out, err := exec.CommandContext(ctx, path, "machine", "list", "--format", "{{.Name}} {{.Running}}").Output()
 	if err != nil {
 		return nil, fmt.Errorf("deps: machine list: %w", err)
 	}
-	var machines []MachineInfo
+	var machines []Machine
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -44,7 +44,7 @@ func DefaultMachineList(ctx context.Context, path string) ([]MachineInfo, error)
 		if len(parts) < 2 {
 			continue
 		}
-		machines = append(machines, MachineInfo{
+		machines = append(machines, Machine{
 			Name:    parts[0],
 			Running: parts[1] == "true",
 		})

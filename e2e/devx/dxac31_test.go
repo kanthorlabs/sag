@@ -3,13 +3,11 @@
 package devx_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -46,7 +44,7 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 	}
 
 	t.Log("create with aws-sm backend")
-	code, combined := runSAGWithInputAndEnvExtra(t, ctx, []byte(fakeDSN), nil,
+	code, combined := runSAGWithExtraEnv(t, ctx, []byte(fakeDSN), nil,
 		"credential", "create", resName,
 		"--kind", "postgres",
 		"--agent", "pi",
@@ -59,7 +57,7 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 	if code != 0 {
 		t.Fatalf("DXAC31: credential create: exit %d\n%s", code, combined)
 	}
-	if want := "resource " + resName + " created; SAG restarted; run sag resource test " + resName; !dxac30HasLine(combined, want) {
+	if want := "resource " + resName + " created; SAG restarted; run sag resource test " + resName; !hasLine(combined, want) {
 		t.Fatalf("DXAC31: create output lacks %q:\n%s", want, combined)
 	}
 
@@ -68,7 +66,7 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 	}
 
 	t.Log("list shows aws-sm backend")
-	jsonOut, _, listErr := runSAGWithStderr(t, ctx, "credential", "list", "--json")
+	jsonOut, _, listErr := runSAGSeparate(t, ctx, "credential", "list", "--json")
 	if listErr != nil {
 		t.Fatalf("DXAC31: credential list: %v", listErr)
 	}
@@ -111,8 +109,8 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 	}
 
 	t.Log("check aws secret tags")
-	dxac31AssertTags(t, ctx, resName, "conn", "connection")
-	dxac31AssertTags(t, ctx, resName, "ca", "tls_ca")
+	assertSecretTags(t, ctx, resName, "conn", "connection")
+	assertSecretTags(t, ctx, resName, "ca", "tls_ca")
 
 	t.Log("resource test passes with aws-sm backend")
 	const realResName = "dxac31-realdb"
@@ -123,7 +121,7 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 	t.Cleanup(func() {
 		_, _ = r.Output(context.Background(), "podman", "stop", "sag-dxac31-pg")
 	})
-	realCode, realOut := runSAGWithInputAndEnvExtra(t, ctx, []byte(pgDSN), nil,
+	realCode, realOut := runSAGWithExtraEnv(t, ctx, []byte(pgDSN), nil,
 		"credential", "create", realResName,
 		"--kind", "postgres",
 		"--agent", "pi",
@@ -137,8 +135,8 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("DXAC31: wait idle after real create: %v", err)
 	}
-	dxac31AssertTags(t, ctx, realResName, "conn", "connection")
-	rtStdout, rtStderr, rtErr := runSAGWithStderr(t, ctx, "resource", "test", realResName)
+	assertSecretTags(t, ctx, realResName, "conn", "connection")
+	rtStdout, rtStderr, rtErr := runSAGSeparate(t, ctx, "resource", "test", realResName)
 	if rtErr != nil {
 		t.Fatalf("DXAC31: resource test %s: %v\nstdout: %s\nstderr: %s", realResName, rtErr, rtStdout, rtStderr)
 	}
@@ -146,7 +144,7 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 	if realDelCode != 0 {
 		t.Fatalf("DXAC31: delete real: exit %d; output: %s", realDelCode, realDelTTY.RawOutput())
 	}
-	dxac31AssertNoSkip(t, realDelTTY.RawOutput())
+	assertNoSkipLine(t, realDelTTY.RawOutput())
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("DXAC31: wait idle after real delete: %v", err)
 	}
@@ -156,14 +154,14 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 	if code != 0 {
 		t.Fatalf("DXAC31: delete %s: exit %d; output: %s", resName, code, tty.RawOutput())
 	}
-	dxac31AssertNoSkip(t, tty.RawOutput())
+	assertNoSkipLine(t, tty.RawOutput())
 
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("DXAC31: wait launch agent idle after delete: %v", err)
 	}
 
 	t.Log("list does not show resource after delete")
-	jsonOut2, _, listErr2 := runSAGWithStderr(t, ctx, "credential", "list", "--json")
+	jsonOut2, _, listErr2 := runSAGSeparate(t, ctx, "credential", "list", "--json")
 	if listErr2 != nil {
 		t.Fatalf("DXAC31: credential list after delete: %v", listErr2)
 	}
@@ -189,7 +187,7 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 	}
 }
 
-func dxac31AssertTags(t *testing.T, ctx context.Context, resName, suffix, role string) {
+func assertSecretTags(t *testing.T, ctx context.Context, resName, suffix, role string) {
 	t.Helper()
 	name := "sag/" + resName + "/" + suffix
 	got, err := dxh.LocalStackTags(ctx, name)
@@ -206,46 +204,11 @@ func dxac31AssertTags(t *testing.T, ctx context.Context, resName, suffix, role s
 	}
 }
 
-func dxac31AssertNoSkip(t *testing.T, out string) {
+func assertNoSkipLine(t *testing.T, out string) {
 	t.Helper()
 	for _, line := range strings.Split(out, "\n") {
 		if strings.HasPrefix(strings.TrimSpace(line), "skip ") {
 			t.Errorf("DXAC31: delete printed a skip line for an owned secret: %q", line)
 		}
 	}
-}
-
-func runSAGWithInputAndEnvExtra(t *testing.T, ctx context.Context, stdin []byte, extraEnv []string, args ...string) (int, string) {
-	t.Helper()
-	bin, err := dxh.TestBinary()
-	if err != nil {
-		t.Fatalf("TestBinary: %v", err)
-	}
-	groupDir := t.TempDir()
-	binDir := t.TempDir()
-
-	baseEnv := append(append([]string{}, os.Environ()...), extraEnv...)
-	env, err := dxh.ChildEnv(baseEnv, groupDir)
-	if err != nil {
-		t.Fatalf("ChildEnv: %v", err)
-	}
-	env = append(env, "PATH="+dxh.TestPATH(binDir))
-
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Env = env
-	cmd.Stdin = bytes.NewReader(stdin)
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-
-	runErr := cmd.Run()
-	code := 0
-	if runErr != nil {
-		if exitErr, ok := runErr.(*exec.ExitError); ok {
-			code = exitErr.ExitCode()
-		} else {
-			t.Fatalf("runSAGWithInputAndEnvExtra(%v): %v", args, runErr)
-		}
-	}
-	return code, out.String()
 }

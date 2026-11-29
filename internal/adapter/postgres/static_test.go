@@ -26,7 +26,7 @@ func assertShapeAccepted(t *testing.T, text string) {
 	}
 }
 
-func TestAC13_StaticRejects(t *testing.T) {
+func TestStaticQueryRejects(t *testing.T) {
 	cases := []struct {
 		text   string
 		reason string

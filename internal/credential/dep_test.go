@@ -48,7 +48,7 @@ resources:
     via: [bastion]
 `
 
-func TestDPAC31_ViaUnknownDep(t *testing.T) {
+func TestCreateDepViaUnknownDep(t *testing.T) {
 	opts := baseOpts(t)
 	writeSAGYAML(t, opts.CfgDir, baseYAML)
 	opts.Via = "bastion"
@@ -59,7 +59,7 @@ func TestDPAC31_ViaUnknownDep(t *testing.T) {
 	}
 }
 
-func TestDPAC31_ViaWritesYAML(t *testing.T) {
+func TestCreateDepViaWritesYAML(t *testing.T) {
 	opts := baseOpts(t)
 	writeSAGYAML(t, opts.CfgDir, yamlWithBastion)
 	opts.Via = "bastion"
@@ -77,7 +77,7 @@ func TestDPAC31_ViaWritesYAML(t *testing.T) {
 	}
 }
 
-func TestDPAC25_Refusal(t *testing.T) {
+func TestDepCredentialCreateRefusal(t *testing.T) {
 	dir := t.TempDir()
 	writeSAGYAML(t, dir, yamlBastionWithResources)
 	before, _ := os.ReadFile(filepath.Join(dir, "sag.yaml"))
@@ -109,7 +109,7 @@ func TestDPAC25_Refusal(t *testing.T) {
 	}
 }
 
-func TestDPAC25_SecretRemovedAfterResourcesDeleted(t *testing.T) {
+func TestDepSecretRemovedAfterResourcesDeleted(t *testing.T) {
 	dir := t.TempDir()
 	writeSAGYAML(t, dir, yamlWithBastion)
 

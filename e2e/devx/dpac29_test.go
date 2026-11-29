@@ -60,18 +60,18 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	if err != nil {
 		t.Fatalf("DPAC29: publish address: %v", err)
 	}
-	pgHostAddr := net.JoinHostPort(pgPublish, dp29ExtractPort(t, pgDSN))
+	pgHostAddr := net.JoinHostPort(pgPublish, extractDSNPort(t, pgDSN))
 
-	oidcLn := dp29Listen(t)
-	ssoLn := dp29Listen(t)
-	ssmAPILn := dp29Listen(t)
-	proxyLn := dp29Listen(t)
+	oidcLn := listenOnRandomPort(t)
+	ssoLn := listenOnRandomPort(t)
+	ssmAPILn := listenOnRandomPort(t)
+	proxyLn := listenOnRandomPort(t)
 
-	oidcSrv := dp29StartOIDCSrv(t, oidcLn)
-	ssoSrv := dp29StartSSOSrv(t, ssoLn)
-	proxy, relay := dp29StartProxy(t, proxyLn, pgHostAddr)
-	proxyPort := dp29AddrPort(proxy.Listener.Addr())
-	ssmAPISrv := dp29StartSSMAPISrv(t, ssmAPILn, proxyPort)
+	oidcSrv := startFakeOIDCServer(t, oidcLn)
+	ssoSrv := startFakeSSOServer(t, ssoLn)
+	proxy, relay := startFakeSSMAgentProxy(t, proxyLn, pgHostAddr)
+	proxyPort := portFromAddr(proxy.Listener.Addr())
+	ssmAPISrv := startFakeSSMAPIServer(t, ssmAPILn, proxyPort)
 
 	t.Cleanup(func() {
 		oidcSrv.Close()
@@ -80,16 +80,16 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 		proxy.Close()
 	})
 
-	oidcURL := "http://host.containers.internal:" + dp29AddrPort(oidcSrv.Listener.Addr())
-	ssoURL := "http://host.containers.internal:" + dp29AddrPort(ssoSrv.Listener.Addr())
-	ssmAPIURL := "http://host.containers.internal:" + dp29AddrPort(ssmAPISrv.Listener.Addr())
+	oidcURL := "http://host.containers.internal:" + portFromAddr(oidcSrv.Listener.Addr())
+	ssoURL := "http://host.containers.internal:" + portFromAddr(ssoSrv.Listener.Addr())
+	ssmAPIURL := "http://host.containers.internal:" + portFromAddr(ssmAPISrv.Listener.Addr())
 
 	t.Setenv("SAG_TEST_AWS_ENDPOINT_SSO_OIDC", oidcURL)
 	t.Setenv("SAG_TEST_AWS_ENDPOINT_SSO", ssoURL)
 	t.Setenv("SAG_TEST_AWS_ENDPOINT_SSM", ssmAPIURL)
 
-	ssoJSON := dp29SSOSecretJSON(t, oidcURL)
-	if err := dp29CreatePodmanSecret(ctx, r, "sag-dep-dp29-bastion.sso", ssoJSON); err != nil {
+	ssoJSON := buildSSOSecretJSON(t, oidcURL)
+	if err := createPodmanSecret(ctx, r, "sag-dep-dp29-bastion.sso", ssoJSON); err != nil {
 		t.Fatalf("DPAC29: create sso secret: %v", err)
 	}
 	t.Cleanup(func() {
@@ -110,15 +110,15 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 		}
 	})
 
-	if err := dp29PatchYAML(sagYAML); err != nil {
+	if err := addDependencyToSAGYAML(sagYAML); err != nil {
 		t.Fatalf("DPAC29: patch sag.yaml: %v", err)
 	}
 
-	out, err := runSAG(t, ctx, "service", "stop")
+	out, err := runSAGOutput(t, ctx, "service", "stop")
 	if err != nil {
 		t.Fatalf("DPAC29: service stop: %v\n%s", err, out)
 	}
-	out, err = runSAG(t, ctx, "service", "start")
+	out, err = runSAGOutput(t, ctx, "service", "start")
 	if err != nil {
 		t.Fatalf("DPAC29: service start: %v\n%s", err, out)
 	}
@@ -127,10 +127,10 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 		if err := os.WriteFile(sagYAML, origYAML, 0o644); err != nil {
 			t.Logf("DPAC29: restore sag.yaml before restart: %v", err)
 		}
-		if _, err := runSAG(t, ctx2, "service", "stop"); err != nil {
+		if _, err := runSAGOutput(t, ctx2, "service", "stop"); err != nil {
 			t.Logf("DPAC29: cleanup service stop: %v", err)
 		}
-		if _, err := runSAG(t, ctx2, "service", "start"); err != nil {
+		if _, err := runSAGOutput(t, ctx2, "service", "start"); err != nil {
 			t.Logf("DPAC29: cleanup service start: %v", err)
 		}
 	})
@@ -140,10 +140,10 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 		t.Fatalf("DPAC29: healthz after service start: %v", err)
 	}
 
-	vpcDSN := dp29VpcOnlyDSN(pgDSN)
+	vpcDSN := vpcDSN(pgDSN)
 	createCtx, createCancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer createCancel()
-	code, credOut := runSAGWithInput(t, createCtx, []byte(vpcDSN),
+	code, credOut := runSAG(t, createCtx, []byte(vpcDSN),
 		"credential", "create", "dp29-db",
 		"--kind", "postgres",
 		"--agent", "claude-code-dev",
@@ -275,7 +275,7 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	}
 }
 
-func dp29Listen(t *testing.T) net.Listener {
+func listenOnRandomPort(t *testing.T) net.Listener {
 	t.Helper()
 	ln, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {
@@ -284,12 +284,12 @@ func dp29Listen(t *testing.T) net.Listener {
 	return ln
 }
 
-func dp29AddrPort(addr net.Addr) string {
+func portFromAddr(addr net.Addr) string {
 	_, port, _ := net.SplitHostPort(addr.String())
 	return port
 }
 
-func dp29StartOIDCSrv(t *testing.T, ln net.Listener) *httptest.Server {
+func startFakeOIDCServer(t *testing.T, ln net.Listener) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		resp := map[string]any{
@@ -306,7 +306,7 @@ func dp29StartOIDCSrv(t *testing.T, ln net.Listener) *httptest.Server {
 	return srv
 }
 
-func dp29StartSSOSrv(t *testing.T, ln net.Listener) *httptest.Server {
+func startFakeSSOServer(t *testing.T, ln net.Listener) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		resp := map[string]any{
@@ -325,12 +325,12 @@ func dp29StartSSOSrv(t *testing.T, ln net.Listener) *httptest.Server {
 	return srv
 }
 
-type dp29Proxy struct {
+type fakeSSMProxy struct {
 	pgAddr   string
 	sessions atomic.Int64
 }
 
-type dp29Session struct {
+type fakeSSMSession struct {
 	agent  *ssmfake.Agent
 	pgAddr string
 	relay  *atomic.Int64
@@ -340,11 +340,11 @@ type dp29Session struct {
 	seqOut int64
 }
 
-func dp29StartProxy(t *testing.T, ln net.Listener, pgAddr string) (*httptest.Server, *dp29Proxy) {
+func startFakeSSMAgentProxy(t *testing.T, ln net.Listener, pgAddr string) (*httptest.Server, *fakeSSMProxy) {
 	t.Helper()
-	p := &dp29Proxy{pgAddr: pgAddr}
+	p := &fakeSSMProxy{pgAddr: pgAddr}
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s := &dp29Session{pgAddr: p.pgAddr, relay: &p.sessions}
+		s := &fakeSSMSession{pgAddr: p.pgAddr, relay: &p.sessions}
 		s.agent = ssmfake.NewAgent(ssmfake.AgentConfig{OnData: s.onData})
 		s.agent.ServeHTTP(w, r)
 		s.mu.Lock()
@@ -358,7 +358,7 @@ func dp29StartProxy(t *testing.T, ln net.Listener, pgAddr string) (*httptest.Ser
 	return srv, p
 }
 
-func (s *dp29Session) onData(payload []byte) []byte {
+func (s *fakeSSMSession) onData(payload []byte) []byte {
 	s.mu.Lock()
 	if s.pgConn == nil {
 		conn, err := net.DialTimeout("tcp", s.pgAddr, 5*time.Second)
@@ -377,7 +377,7 @@ func (s *dp29Session) onData(payload []byte) []byte {
 	return nil
 }
 
-func (s *dp29Session) readLoop(conn net.Conn) {
+func (s *fakeSSMSession) readLoop(conn net.Conn) {
 	buf := make([]byte, 32*1024)
 	ctx := context.Background()
 	for {
@@ -401,7 +401,7 @@ func (s *dp29Session) readLoop(conn net.Conn) {
 	}
 }
 
-func dp29StartSSMAPISrv(t *testing.T, ln net.Listener, proxyPort string) *httptest.Server {
+func startFakeSSMAPIServer(t *testing.T, ln net.Listener, proxyPort string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		streamURL := "ws://host.containers.internal:" + proxyPort + "/stream"
@@ -418,7 +418,7 @@ func dp29StartSSMAPISrv(t *testing.T, ln net.Listener, proxyPort string) *httpte
 	return srv
 }
 
-func dp29SSOSecretJSON(t *testing.T, oidcURL string) []byte {
+func buildSSOSecretJSON(t *testing.T, oidcURL string) []byte {
 	t.Helper()
 	past := time.Now().Add(-24 * time.Hour).UTC().Format(time.RFC3339)
 	farFuture := time.Now().Add(365 * 24 * time.Hour).UTC().Format(time.RFC3339)
@@ -441,7 +441,7 @@ func dp29SSOSecretJSON(t *testing.T, oidcURL string) []byte {
 	return data
 }
 
-func dp29CreatePodmanSecret(ctx context.Context, r dxh.Runner, name string, data []byte) error {
+func createPodmanSecret(ctx context.Context, r dxh.Runner, name string, data []byte) error {
 	out, err := r.Output(ctx, "podman", "secret", "ls", "--filter", "name=^"+name+"$", "--format", "{{.Name}}")
 	if err != nil {
 		return fmt.Errorf("list secret: %w", err)
@@ -460,7 +460,7 @@ func dp29CreatePodmanSecret(ctx context.Context, r dxh.Runner, name string, data
 	return nil
 }
 
-func dp29ExtractPort(t *testing.T, dsn string) string {
+func extractDSNPort(t *testing.T, dsn string) string {
 	t.Helper()
 	u, err := url.Parse(dsn)
 	if err != nil || u.Port() == "" {
@@ -469,7 +469,7 @@ func dp29ExtractPort(t *testing.T, dsn string) string {
 	return u.Port()
 }
 
-func dp29PatchYAML(sagYAML string) error {
+func addDependencyToSAGYAML(sagYAML string) error {
 	data, err := os.ReadFile(sagYAML)
 	if err != nil {
 		return err
@@ -487,7 +487,7 @@ func dp29PatchYAML(sagYAML string) error {
 		return fmt.Errorf("root is not a mapping")
 	}
 
-	dp29AddOrMergeMapping(root, "dependencies", dp29DepNode())
+	upsertYAMLMapping(root, "dependencies", newSSMDepYAMLNode())
 
 	out, err := yaml.Marshal(&doc)
 	if err != nil {
@@ -500,7 +500,7 @@ func dp29PatchYAML(sagYAML string) error {
 	return os.Rename(tmp, sagYAML)
 }
 
-func dp29AddOrMergeMapping(root *yaml.Node, key string, newNode *yaml.Node) {
+func upsertYAMLMapping(root *yaml.Node, key string, newNode *yaml.Node) {
 	for i := 0; i+1 < len(root.Content); i += 2 {
 		if root.Content[i].Value == key {
 			existing := root.Content[i+1]
@@ -514,7 +514,7 @@ func dp29AddOrMergeMapping(root *yaml.Node, key string, newNode *yaml.Node) {
 	)
 }
 
-func dp29DepNode() *yaml.Node {
+func newSSMDepYAMLNode() *yaml.Node {
 	return &yaml.Node{
 		Kind: yaml.MappingNode,
 		Tag:  "!!map",
@@ -538,7 +538,7 @@ func dp29DepNode() *yaml.Node {
 	}
 }
 
-func dp29VpcOnlyDSN(pgDSN string) string {
+func vpcDSN(pgDSN string) string {
 	u, err := url.Parse(pgDSN)
 	if err != nil {
 		return pgDSN

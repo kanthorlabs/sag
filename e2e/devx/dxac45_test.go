@@ -9,7 +9,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,13 +47,13 @@ func DXAC45_AgentIssue(t *testing.T, ctx context.Context) {
 
 	groupDir := t.TempDir()
 	binDir := t.TempDir()
-	dxac39BuildFakeHarness(t, binDir)
+	setupFakeAgentHarness(t, binDir)
 
 	env, err := dxh.ChildEnv(os.Environ(), groupDir)
 	if err != nil {
 		t.Fatalf("DXAC45: child env: %v", err)
 	}
-	claudeDir := dxac39FindVal(env, "CLAUDE_CONFIG_DIR")
+	claudeDir := findEnvVal(env, "CLAUDE_CONFIG_DIR")
 	if claudeDir == "" {
 		t.Fatal("DXAC45: CLAUDE_CONFIG_DIR not set")
 	}
@@ -138,7 +137,7 @@ func DXAC45_AgentIssue(t *testing.T, ctx context.Context) {
 	jwtStr := jwtFromMCP(t)
 
 	t.Run("list_resources_empty_before_credential", func(t *testing.T) {
-		names, err := dxac39MCPClient(t, ctx, sagCfgDir, jwtStr)
+		names, err := listMCPResources(t, ctx, sagCfgDir, jwtStr)
 		if err != nil {
 			t.Fatalf("DXAC45-2: list_resources: %v", err)
 		}
@@ -173,7 +172,7 @@ func DXAC45_AgentIssue(t *testing.T, ctx context.Context) {
 	credName := fmt.Sprintf("dxac45-%d", time.Now().UnixMilli()%100000)
 
 	t.Run("credential_create_with_agent", func(t *testing.T) {
-		code, out := runSAGWithInput(t, ctx, []byte(canaryDSN),
+		code, out := runSAG(t, ctx, []byte(canaryDSN),
 			"credential", "create", credName,
 			"--kind", "postgres",
 			"--agent", "claude-code",
@@ -191,7 +190,7 @@ func DXAC45_AgentIssue(t *testing.T, ctx context.Context) {
 	}
 
 	t.Run("list_resources_returns_credential", func(t *testing.T) {
-		names, found := dxac45WaitForResource(t, ctx, sagCfgDir, jwtStr, credName)
+		names, found := waitForResource(t, ctx, sagCfgDir, jwtStr, credName)
 		if !found {
 			t.Errorf("DXAC45-4: list_resources does not contain %q after 60 s; got %v", credName, names)
 		}
@@ -242,7 +241,7 @@ func DXAC45_AgentIssue(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC45-8: setup --sub other exit %d; output length=%d", code, len(out))
 		}
 		newJWT := jwtFromMCP(t)
-		sub := dxac45JWTSub(t, newJWT)
+		sub := jwtSub(t, newJWT)
 		if sub != "other" {
 			t.Errorf("DXAC45-8: JWT sub = %q; want other", sub)
 		}
@@ -255,14 +254,14 @@ func DXAC45_AgentIssue(t *testing.T, ctx context.Context) {
 		}
 		entryBefore := readMCPEntry(t)
 
-		if err := dxac45BumpAuthVersion(t, sagCfgDir); err != nil {
+		if err := bumpAuthVersion(t, sagCfgDir); err != nil {
 			t.Fatalf("DXAC45-9: bump auth.version: %v", err)
 		}
 
-		if _, err := runSAG(t, ctx, "service", "stop"); err != nil {
+		if _, err := runSAGOutput(t, ctx, "service", "stop"); err != nil {
 			t.Fatalf("DXAC45-9: service stop: %v", err)
 		}
-		if _, err := runSAG(t, ctx, "service", "start"); err != nil {
+		if _, err := runSAGOutput(t, ctx, "service", "start"); err != nil {
 			t.Fatalf("DXAC45-9: service start: %v", err)
 		}
 		if err := dxh.WaitLaunchAgentIdle(ctx, dxh.NewRunner(), uid); err != nil {
@@ -283,7 +282,7 @@ func DXAC45_AgentIssue(t *testing.T, ctx context.Context) {
 		}
 
 		newJWT := jwtFromMCP(t)
-		names, found := dxac45WaitForResource(t, ctx, sagCfgDir, newJWT, credName)
+		names, found := waitForResource(t, ctx, sagCfgDir, newJWT, credName)
 		if !found {
 			t.Errorf("DXAC45-9: new JWT does not authenticate; list_resources missing %q after 60 s; got %v",
 				credName, names)
@@ -291,45 +290,9 @@ func DXAC45_AgentIssue(t *testing.T, ctx context.Context) {
 	})
 }
 
-func dxac45WaitForResource(t *testing.T, ctx context.Context, sagCfgDir, jwt, credName string) ([]string, bool) {
-	t.Helper()
-	deadline := time.Now().Add(60 * time.Second)
-	var names []string
-	for time.Now().Before(deadline) {
-		var err error
-		names, err = dxac39MCPClient(t, ctx, sagCfgDir, jwt)
-		if err == nil {
-			for _, n := range names {
-				if n == credName {
-					return names, true
-				}
-			}
-		}
-		time.Sleep(1 * time.Second)
-	}
-	logCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	logCmd := exec.CommandContext(logCtx, "podman", "logs", "sag")
-	out, _ := logCmd.CombinedOutput()
-	sc := bufio.NewScanner(bytes.NewReader(out))
-	matched := 0
-	for sc.Scan() {
-		line := sc.Text()
-		lower := strings.ToLower(line)
-		if strings.Contains(lower, "resource") || strings.Contains(lower, strings.ToLower(credName)) {
-			t.Logf("sag log: %s", line)
-			matched++
-		}
-	}
-	if matched == 0 {
-		t.Logf("sag log: no lines matched (total bytes: %d)", len(out))
-	}
-	return names, false
-}
-
 var jwtRe45 = regexp.MustCompile(`eyJ[A-Za-z0-9+/=_-]+\.[A-Za-z0-9+/=_-]+\.[A-Za-z0-9+/=_-]+`)
 
-func dxac45JWTSub(t *testing.T, raw string) string {
+func jwtSub(t *testing.T, raw string) string {
 	t.Helper()
 	parts := strings.SplitN(raw, ".", 3)
 	if len(parts) != 3 {
@@ -351,7 +314,7 @@ func jwtBase64Decode(s string) ([]byte, error) {
 	return base64.RawURLEncoding.DecodeString(s)
 }
 
-func dxac45BumpAuthVersion(t *testing.T, sagCfgDir string) error {
+func bumpAuthVersion(t *testing.T, sagCfgDir string) error {
 	t.Helper()
 	yamlPath := filepath.Join(sagCfgDir, "sag.yaml")
 	data, err := os.ReadFile(yamlPath)
@@ -394,24 +357,4 @@ func dxac45BumpAuthVersion(t *testing.T, sagCfgDir string) error {
 	}
 	newData := strings.Join(newLines, "\n")
 	return os.WriteFile(yamlPath, []byte(newData), 0o644)
-}
-
-func canaryHostDSN(t *testing.T, ctx context.Context) string {
-	t.Helper()
-	parts := dxh.ActiveCanaryParts
-	pgPortOut, err := dxh.NewRunner().Output(ctx, "podman", "port", "sag-canary-pg", "5432/tcp")
-	if err != nil {
-		t.Fatalf("get canary PG host port: %v", err)
-	}
-	pgHostPort := strings.TrimSpace(string(pgPortOut))
-	if i := strings.LastIndex(pgHostPort, ":"); i >= 0 {
-		pgHostPort = pgHostPort[i+1:]
-	}
-	canaryURL := &url.URL{
-		Scheme: "postgres",
-		User:   url.UserPassword(parts.User, parts.Password),
-		Host:   "host.containers.internal:" + pgHostPort,
-		Path:   "/" + parts.Database,
-	}
-	return canaryURL.String()
 }

@@ -17,23 +17,23 @@ import (
 )
 
 const (
-	ac17Sub         = "ac17"
-	ac17Resource    = "ac17"
-	ac17Database    = "sag_ac17"
-	ac17Unavailable = "resource_unavailable"
-	ac17Declare     = "DECLARE sag_c NO SCROLL CURSOR FOR "
+	renderSub             = "ac17"
+	renderResource        = "ac17"
+	renderDatabase        = "sag_ac17"
+	renderUnavailableCode = "resource_unavailable"
+	cursorDeclarePrefix   = "DECLARE sag_c NO SCROLL CURSOR FOR "
 )
 
-var ac17Statement = regexp.MustCompile(`(?m)LOG:\s+(?:statement|execute [^:]*):\s?(.*)$`)
+var pglogStatementPattern = regexp.MustCompile(`(?m)LOG:\s+(?:statement|execute [^:]*):\s?(.*)$`)
 
-type ac17Case struct {
+type renderCase struct {
 	text     string
 	rendered string
 	absent   []string
 }
 
-func ac17Cases() []ac17Case {
-	return []ac17Case{
+func renderCases() []renderCase {
+	return []renderCase{
 		{"select   1", "SELECT 1", []string{"select   1"}},
 		{"select  'ac17_probe'  /* ac17_comment */  as   ac17_col", "SELECT 'ac17_probe' AS ac17_col", []string{"ac17_comment", "select  'ac17_probe'"}},
 	}
@@ -43,30 +43,30 @@ func init() {
 	harness.Register(harness.AC{
 		ID:     "AC17",
 		Phase:  harness.PhaseParallel,
-		Agents: []harness.AgentSpec{{Sub: ac17Sub, Name: "AC17"}},
+		Agents: []harness.AgentSpec{{Sub: renderSub, Name: "AC17"}},
 		Resources: []harness.ResourceSpec{{
-			Name:       ac17Resource,
+			Name:       renderResource,
 			Containers: []string{harness.ContainerSAG},
-			Database:   ac17Database,
-			Agents:     []string{ac17Sub},
+			Database:   renderDatabase,
+			Agents:     []string{renderSub},
 		}},
 		Run: runAC17,
 	})
 }
 
-type ac17Output struct {
+type renderOutput struct {
 	Code    string  `json:"code"`
 	Message string  `json:"message"`
 	Rows    [][]any `json:"rows"`
 }
 
-func ac17Served(ctx context.Context, t *testing.T, session *mcp.ClientSession, text string) ac17Output {
+func queryRendered(ctx context.Context, t *testing.T, session *mcp.ClientSession, text string) renderOutput {
 	t.Helper()
 	deadline := time.Now().Add(70 * time.Second)
 	for {
 		res, err := session.CallTool(ctx, &mcp.CallToolParams{
 			Name:      "sql_query",
-			Arguments: map[string]any{"resource": ac17Resource, "sql": text},
+			Arguments: map[string]any{"resource": renderResource, "sql": text},
 		})
 		if err != nil {
 			t.Fatalf("sql_query %q: %v", text, err)
@@ -78,26 +78,26 @@ func ac17Served(ctx context.Context, t *testing.T, session *mcp.ClientSession, t
 		if !ok {
 			t.Fatalf("sql_query %q content is %T", text, res.Content[0])
 		}
-		var out ac17Output
+		var out renderOutput
 		if err := json.Unmarshal([]byte(tc.Text), &out); err != nil {
 			t.Fatalf("sql_query %q content %q: %v", text, tc.Text, err)
 		}
 		if !res.IsError {
 			return out
 		}
-		if out.Code != ac17Unavailable {
+		if out.Code != renderUnavailableCode {
 			t.Fatalf("sql_query %q = %s %q; want a result", text, out.Code, out.Message)
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("resource %s is not served after 70 s", ac17Resource)
+			t.Fatalf("resource %s is not served after 70 s", renderResource)
 		}
 		time.Sleep(2 * time.Second)
 	}
 }
 
-func ac17LoggedStatements(logs string) []string {
+func parsePGLogStatements(logs string) []string {
 	var out []string
-	for _, m := range ac17Statement.FindAllStringSubmatch(logs, -1) {
+	for _, m := range pglogStatementPattern.FindAllStringSubmatch(logs, -1) {
 		out = append(out, strings.TrimRight(m[1], "\r"))
 	}
 	return out
@@ -107,16 +107,16 @@ func runAC17(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	session, err := env.Client(ctx, harness.ContainerSAG, ac17Sub)
+	session, err := env.Client(ctx, harness.ContainerSAG, renderSub)
 	if err != nil {
 		t.Fatalf("MCP client: %v", err)
 	}
 	defer session.Close()
 
 	start := time.Now()
-	cases := ac17Cases()
+	cases := renderCases()
 	for _, c := range cases {
-		if out := ac17Served(ctx, t, session, c.text); len(out.Rows) != 1 {
+		if out := queryRendered(ctx, t, session, c.text); len(out.Rows) != 1 {
 			t.Fatalf("sql_query %q rows = %v; want one row", c.text, out.Rows)
 		}
 	}
@@ -130,15 +130,15 @@ func runAC17(t *testing.T, env harness.Env) {
 		if err != nil {
 			t.Fatalf("PostgreSQL logs: %v", err)
 		}
-		statements = ac17LoggedStatements(logs)
-		if !slices.ContainsFunc(cases, func(c ac17Case) bool { return !slices.Contains(statements, ac17Declare+c.rendered) }) || time.Now().After(deadline) {
+		statements = parsePGLogStatements(logs)
+		if !slices.ContainsFunc(cases, func(c renderCase) bool { return !slices.Contains(statements, cursorDeclarePrefix+c.rendered) }) || time.Now().After(deadline) {
 			break
 		}
 		time.Sleep(time.Second)
 	}
 	for _, c := range cases {
-		if !slices.Contains(statements, ac17Declare+c.rendered) {
-			t.Errorf("PostgreSQL log has no statement %q for the request %q", ac17Declare+c.rendered, c.text)
+		if !slices.Contains(statements, cursorDeclarePrefix+c.rendered) {
+			t.Errorf("PostgreSQL log has no statement %q for the request %q", cursorDeclarePrefix+c.rendered, c.text)
 		}
 		for _, raw := range c.absent {
 			if strings.Contains(logs, raw) {

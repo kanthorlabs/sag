@@ -101,7 +101,7 @@ func DXAC39_DefaultPath(t *testing.T, ctx context.Context) {
 		t.Errorf("DXAC39-default: %s has no --agent claude-code", cc.SkillFile)
 	}
 
-	if _, err := dxac39MCPClient(t, ctx, cfgDir, jwtStr); err != nil {
+	if _, err := listMCPResources(t, ctx, cfgDir, jwtStr); err != nil {
 		t.Errorf("DXAC39-default: JWT does not authenticate at /mcp: %v", err)
 	}
 	var claims jwt.MapClaims

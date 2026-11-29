@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
@@ -37,43 +36,43 @@ func DXAC43_AgentSetupRefusals(t *testing.T, ctx context.Context) {
 	}
 
 	t.Run("claude_code_no_terminal_no_flags", func(t *testing.T) {
-		dxac43NoTerminalNoFlags(t, ctx, bin, podmanPath, "claude-code", "--deny-rules")
+		assertNoTerminalNoFlagsRefuses(t, ctx, bin, podmanPath, "claude-code", "--deny-rules")
 	})
 
 	t.Run("pi_no_terminal_no_flags", func(t *testing.T) {
-		dxac43NoTerminalNoFlags(t, ctx, bin, podmanPath, "pi", "--shell-profile")
+		assertNoTerminalNoFlagsRefuses(t, ctx, bin, podmanPath, "pi", "--shell-profile")
 	})
 
 	t.Run("existing_mcp_command_key", func(t *testing.T) {
-		dxac43ExistingMCPCommandKey(t, ctx, bin, podmanPath)
+		assertExistingMCPCommandKeyConflict(t, ctx, bin, podmanPath)
 	})
 
 	t.Run("guard_without_marker", func(t *testing.T) {
-		dxac43GuardWithoutMarker(t, ctx, bin, podmanPath)
+		assertGuardWithoutMarkerConflict(t, ctx, bin, podmanPath)
 	})
 
 	t.Run("skill_without_marker", func(t *testing.T) {
-		dxac43SkillWithoutMarker(t, ctx, bin, podmanPath)
+		assertSkillWithoutMarkerConflict(t, ctx, bin, podmanPath)
 	})
 
 	t.Run("invalid_settings_json", func(t *testing.T) {
-		dxac43InvalidSettingsJSON(t, ctx, bin, podmanPath)
+		assertInvalidSettingsJSONRefuses(t, ctx, bin, podmanPath)
 	})
 
 	t.Run("fish_shell_refused", func(t *testing.T) {
-		dxac43FishShellRefused(t, ctx, bin, podmanPath)
+		assertFishShellRefused(t, ctx, bin, podmanPath)
 	})
 
 	t.Run("not_connected_pi", func(t *testing.T) {
-		dxac43NotConnectedPi(t, ctx, bin, podmanPath)
+		assertNotConnectedPiRefuses(t, ctx, bin, podmanPath)
 	})
 
 	t.Run("claude_sag_line", func(t *testing.T) {
-		dxac43ClaudeSagLine(t, ctx, bin, podmanPath)
+		assertClaudeSagLine(t, ctx, bin, podmanPath)
 	})
 }
 
-func dxac43NoTerminalNoFlags(t *testing.T, ctx context.Context, bin, podmanPath, harness, flagName string) {
+func assertNoTerminalNoFlagsRefuses(t *testing.T, ctx context.Context, bin, podmanPath, harness, flagName string) {
 	t.Helper()
 	claudeDir := t.TempDir()
 	piDir := t.TempDir()
@@ -82,21 +81,21 @@ func dxac43NoTerminalNoFlags(t *testing.T, ctx context.Context, bin, podmanPath,
 		t.Fatal(err)
 	}
 
-	env := dxac43BaseEnv(claudeDir, piDir, binDir)
-	snapBefore := dxac43SnapshotDirs(claudeDir, piDir)
+	env := agentConflictBaseEnv(claudeDir, piDir, binDir)
+	snapBefore := snapshotDirs(claudeDir, piDir)
 
-	code, out := dxac43RunSetsid(ctx, bin, env, "agent", "setup", harness)
+	code, out := runSetsid(ctx, bin, env, "agent", "setup", harness)
 	if code != 3 {
 		t.Fatalf("DXAC43 %s no-flags: expected exit 3; got %d\n%s", harness, code, out)
 	}
 	if !strings.Contains(out, flagName) {
 		t.Errorf("DXAC43 %s no-flags: output does not name %s; got %q", harness, flagName, out)
 	}
-	snapAfter := dxac43SnapshotDirs(claudeDir, piDir)
-	dxac43AssertUnchanged(t, harness+" no-flags", snapBefore, snapAfter)
+	snapAfter := snapshotDirs(claudeDir, piDir)
+	assertSnapshotUnchanged(t, harness+" no-flags", snapBefore, snapAfter)
 }
 
-func dxac43ExistingMCPCommandKey(t *testing.T, ctx context.Context, bin, podmanPath string) {
+func assertExistingMCPCommandKeyConflict(t *testing.T, ctx context.Context, bin, podmanPath string) {
 	t.Helper()
 	claudeDir := t.TempDir()
 	piDir := t.TempDir()
@@ -126,10 +125,10 @@ func dxac43ExistingMCPCommandKey(t *testing.T, ctx context.Context, bin, podmanP
 		t.Fatal(err)
 	}
 
-	env := dxac43BaseEnv(claudeDir, piDir, binDir)
-	snapBefore := dxac43SnapshotDirs(claudeDir, piDir)
+	env := agentConflictBaseEnv(claudeDir, piDir, binDir)
+	snapBefore := snapshotDirs(claudeDir, piDir)
 
-	code, out := dxac43RunSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "yes")
+	code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "yes")
 	if code != 1 {
 		t.Fatalf("DXAC43 mcp-command-key: expected exit 1; got %d\n%s", code, out)
 	}
@@ -140,11 +139,11 @@ func dxac43ExistingMCPCommandKey(t *testing.T, ctx context.Context, bin, podmanP
 		t.Errorf("DXAC43 mcp-command-key: output contains 'not in PATH'; got %q", out)
 	}
 
-	snapAfter := dxac43SnapshotDirs(claudeDir, piDir)
-	dxac43AssertUnchanged(t, "mcp-command-key", snapBefore, snapAfter)
+	snapAfter := snapshotDirs(claudeDir, piDir)
+	assertSnapshotUnchanged(t, "mcp-command-key", snapBefore, snapAfter)
 }
 
-func dxac43GuardWithoutMarker(t *testing.T, ctx context.Context, bin, podmanPath string) {
+func assertGuardWithoutMarkerConflict(t *testing.T, ctx context.Context, bin, podmanPath string) {
 	t.Helper()
 	piDir := t.TempDir()
 	binDir := t.TempDir()
@@ -169,12 +168,12 @@ func dxac43GuardWithoutMarker(t *testing.T, ctx context.Context, bin, podmanPath
 	}
 
 	claudeDir := t.TempDir()
-	env := dxac43BaseEnv(claudeDir, piDir, binDir)
+	env := agentConflictBaseEnv(claudeDir, piDir, binDir)
 	env = append(env, "SHELL=/bin/zsh")
 	env = append(env, "ZDOTDIR="+t.TempDir())
-	snapBefore := dxac43SnapshotDirs(claudeDir, piDir)
+	snapBefore := snapshotDirs(claudeDir, piDir)
 
-	code, out := dxac43RunSetsid(ctx, bin, env, "agent", "setup", "pi",
+	code, out := runSetsid(ctx, bin, env, "agent", "setup", "pi",
 		"--shell-profile", "yes", "--guard", "yes")
 	if code != 1 {
 		t.Fatalf("DXAC43 guard-no-marker: expected exit 1; got %d\n%s", code, out)
@@ -186,11 +185,11 @@ func dxac43GuardWithoutMarker(t *testing.T, ctx context.Context, bin, podmanPath
 		t.Errorf("DXAC43 guard-no-marker: output contains 'not in PATH'; got %q", out)
 	}
 
-	snapAfter := dxac43SnapshotDirs(claudeDir, piDir)
-	dxac43AssertUnchanged(t, "guard-no-marker", snapBefore, snapAfter)
+	snapAfter := snapshotDirs(claudeDir, piDir)
+	assertSnapshotUnchanged(t, "guard-no-marker", snapBefore, snapAfter)
 }
 
-func dxac43SkillWithoutMarker(t *testing.T, ctx context.Context, bin, podmanPath string) {
+func assertSkillWithoutMarkerConflict(t *testing.T, ctx context.Context, bin, podmanPath string) {
 	t.Helper()
 	claudeDir := t.TempDir()
 	piDir := t.TempDir()
@@ -215,10 +214,10 @@ func dxac43SkillWithoutMarker(t *testing.T, ctx context.Context, bin, podmanPath
 		t.Fatal(err)
 	}
 
-	env := dxac43BaseEnv(claudeDir, piDir, binDir)
-	snapBefore := dxac43SnapshotDirs(claudeDir, piDir)
+	env := agentConflictBaseEnv(claudeDir, piDir, binDir)
+	snapBefore := snapshotDirs(claudeDir, piDir)
 
-	code, out := dxac43RunSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "yes")
+	code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "yes")
 	if code != 1 {
 		t.Fatalf("DXAC43 skill-no-marker: expected exit 1; got %d\n%s", code, out)
 	}
@@ -229,11 +228,11 @@ func dxac43SkillWithoutMarker(t *testing.T, ctx context.Context, bin, podmanPath
 		t.Errorf("DXAC43 skill-no-marker: output contains 'not in PATH'; got %q", out)
 	}
 
-	snapAfter := dxac43SnapshotDirs(claudeDir, piDir)
-	dxac43AssertUnchanged(t, "skill-no-marker", snapBefore, snapAfter)
+	snapAfter := snapshotDirs(claudeDir, piDir)
+	assertSnapshotUnchanged(t, "skill-no-marker", snapBefore, snapAfter)
 }
 
-func dxac43InvalidSettingsJSON(t *testing.T, ctx context.Context, bin, podmanPath string) {
+func assertInvalidSettingsJSONRefuses(t *testing.T, ctx context.Context, bin, podmanPath string) {
 	t.Helper()
 	claudeDir := t.TempDir()
 	piDir := t.TempDir()
@@ -254,10 +253,10 @@ func dxac43InvalidSettingsJSON(t *testing.T, ctx context.Context, bin, podmanPat
 		t.Fatal(err)
 	}
 
-	env := dxac43BaseEnv(claudeDir, piDir, binDir)
-	snapBefore := dxac43SnapshotDirs(claudeDir, piDir)
+	env := agentConflictBaseEnv(claudeDir, piDir, binDir)
+	snapBefore := snapshotDirs(claudeDir, piDir)
 
-	code, out := dxac43RunSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "yes")
+	code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "yes")
 	if code != 1 {
 		t.Fatalf("DXAC43 invalid-json: expected exit 1; got %d\n%s", code, out)
 	}
@@ -268,11 +267,11 @@ func dxac43InvalidSettingsJSON(t *testing.T, ctx context.Context, bin, podmanPat
 		t.Errorf("DXAC43 invalid-json: output contains 'not in PATH'; got %q", out)
 	}
 
-	snapAfter := dxac43SnapshotDirs(claudeDir, piDir)
-	dxac43AssertUnchanged(t, "invalid-json", snapBefore, snapAfter)
+	snapAfter := snapshotDirs(claudeDir, piDir)
+	assertSnapshotUnchanged(t, "invalid-json", snapBefore, snapAfter)
 }
 
-func dxac43FishShellRefused(t *testing.T, ctx context.Context, bin, podmanPath string) {
+func assertFishShellRefused(t *testing.T, ctx context.Context, bin, podmanPath string) {
 	t.Helper()
 	piDir := t.TempDir()
 	claudeDir := t.TempDir()
@@ -288,11 +287,11 @@ func dxac43FishShellRefused(t *testing.T, ctx context.Context, bin, podmanPath s
 		t.Fatal(err)
 	}
 
-	env := dxac43BaseEnv(claudeDir, piDir, binDir)
+	env := agentConflictBaseEnv(claudeDir, piDir, binDir)
 	env = append(env, "SHELL=/bin/fish")
-	snapBefore := dxac43SnapshotDirs(claudeDir, piDir)
+	snapBefore := snapshotDirs(claudeDir, piDir)
 
-	code, out := dxac43RunSetsid(ctx, bin, env, "agent", "setup", "pi",
+	code, out := runSetsid(ctx, bin, env, "agent", "setup", "pi",
 		"--shell-profile", "yes", "--guard", "yes")
 	if code != 1 {
 		t.Fatalf("DXAC43 fish-shell: expected exit 1; got %d\n%s", code, out)
@@ -304,11 +303,11 @@ func dxac43FishShellRefused(t *testing.T, ctx context.Context, bin, podmanPath s
 		t.Errorf("DXAC43 fish-shell: output contains 'not in PATH'; got %q", out)
 	}
 
-	snapAfter := dxac43SnapshotDirs(claudeDir, piDir)
-	dxac43AssertUnchanged(t, "fish-shell", snapBefore, snapAfter)
+	snapAfter := snapshotDirs(claudeDir, piDir)
+	assertSnapshotUnchanged(t, "fish-shell", snapBefore, snapAfter)
 }
 
-func dxac43NotConnectedPi(t *testing.T, ctx context.Context, bin, podmanPath string) {
+func assertNotConnectedPiRefuses(t *testing.T, ctx context.Context, bin, podmanPath string) {
 	t.Helper()
 	piDir := t.TempDir()
 	claudeDir := t.TempDir()
@@ -328,11 +327,11 @@ func dxac43NotConnectedPi(t *testing.T, ctx context.Context, bin, podmanPath str
 		t.Fatalf("DXAC43 not-connected: write pi_sag_state: %v", err)
 	}
 
-	env := dxac43BaseEnv(claudeDir, piDir, binDir)
+	env := agentConflictBaseEnv(claudeDir, piDir, binDir)
 	env = append(env, "SHELL=/bin/zsh")
 	env = append(env, "ZDOTDIR="+t.TempDir())
 
-	code, out := dxac43RunSetsid(ctx, bin, env, "agent", "setup", "pi",
+	code, out := runSetsid(ctx, bin, env, "agent", "setup", "pi",
 		"--shell-profile", "yes", "--guard", "yes")
 	if code != 1 {
 		t.Fatalf("DXAC43 not-connected: expected exit 1; got %d\n%s", code, out)
@@ -345,7 +344,7 @@ func dxac43NotConnectedPi(t *testing.T, ctx context.Context, bin, podmanPath str
 	}
 }
 
-func dxac43ClaudeSagLine(t *testing.T, ctx context.Context, bin, podmanPath string) {
+func assertClaudeSagLine(t *testing.T, ctx context.Context, bin, podmanPath string) {
 	t.Helper()
 	claudeDir := t.TempDir()
 	piDir := t.TempDir()
@@ -367,8 +366,8 @@ func dxac43ClaudeSagLine(t *testing.T, ctx context.Context, bin, podmanPath stri
 		t.Fatalf("DXAC43 claude-sag-line: write claude_sag_line: %v", err)
 	}
 
-	env := dxac43BaseEnv(claudeDir, piDir, binDir)
-	code, out := dxac43RunSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "yes")
+	env := agentConflictBaseEnv(claudeDir, piDir, binDir)
+	code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "yes")
 	if code != 1 {
 		t.Fatalf("DXAC43 claude-sag-line: expected exit 1; got %d\n%s (waits for D6.6c B83)", code, out)
 	}
@@ -383,13 +382,13 @@ func dxac43ClaudeSagLine(t *testing.T, ctx context.Context, bin, podmanPath stri
 	}
 }
 
-type dxac43FileSnap struct {
+type fileSnap struct {
 	content []byte
 	mode    fs.FileMode
 }
 
-func dxac43SnapshotDirs(dirs ...string) map[string]dxac43FileSnap {
-	out := map[string]dxac43FileSnap{}
+func snapshotDirs(dirs ...string) map[string]fileSnap {
+	out := map[string]fileSnap{}
 	for _, dir := range dirs {
 		filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
@@ -403,14 +402,14 @@ func dxac43SnapshotDirs(dirs ...string) map[string]dxac43FileSnap {
 			if err != nil {
 				return nil
 			}
-			out[path] = dxac43FileSnap{content: data, mode: info.Mode()}
+			out[path] = fileSnap{content: data, mode: info.Mode()}
 			return nil
 		})
 	}
 	return out
 }
 
-func dxac43AssertUnchanged(t *testing.T, label string, before, after map[string]dxac43FileSnap) {
+func assertSnapshotUnchanged(t *testing.T, label string, before, after map[string]fileSnap) {
 	t.Helper()
 	for path, bSnap := range before {
 		aSnap, ok := after[path]
@@ -431,7 +430,7 @@ func dxac43AssertUnchanged(t *testing.T, label string, before, after map[string]
 	}
 }
 
-func dxac43BaseEnv(claudeDir, piDir, binDir string) []string {
+func agentConflictBaseEnv(claudeDir, piDir, binDir string) []string {
 	var env []string
 	for _, e := range os.Environ() {
 		key, _, _ := strings.Cut(e, "=")
@@ -448,21 +447,4 @@ func dxac43BaseEnv(claudeDir, piDir, binDir string) []string {
 	env = append(env, "PI_CODING_AGENT_DIR="+piDir)
 	env = append(env, "PATH="+dxh.TestPATH(binDir))
 	return env
-}
-
-func dxac43RunSetsid(ctx context.Context, bin string, env []string, args ...string) (int, string) {
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Env = env
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-	runErr := cmd.Run()
-	code := 0
-	if runErr != nil {
-		if exitErr, ok := runErr.(*exec.ExitError); ok {
-			code = exitErr.ExitCode()
-		}
-	}
-	return code, out.String()
 }

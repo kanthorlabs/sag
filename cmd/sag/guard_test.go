@@ -49,7 +49,7 @@ func guardSymbols(t *testing.T, pkg string) string {
 	return guardGo(t, "tool", "nm", bin)
 }
 
-func TestAC07_NoPassThroughDep(t *testing.T) {
+func TestGuardNoPassThroughDep(t *testing.T) {
 	conformance := guardDeps(t, guardConformance)
 	if !slices.Contains(conformance, guardPassThrough) {
 		t.Fatalf("go list -deps %s does not list %s; the guard cannot detect the package", guardConformance, guardPassThrough)
@@ -61,7 +61,7 @@ func TestAC07_NoPassThroughDep(t *testing.T) {
 	}
 }
 
-func TestAC07_NoPassThroughSymbol(t *testing.T) {
+func TestGuardNoPassThroughSymbol(t *testing.T) {
 	conformance := guardSymbols(t, guardConformance)
 	if !strings.Contains(conformance, guardPassThrough+".") {
 		t.Fatalf("symbol table of %s has no %s symbol; the guard cannot detect the package", guardConformance, guardPassThrough)

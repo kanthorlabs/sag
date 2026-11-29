@@ -216,7 +216,7 @@ func TestAdapterCausesKnownToScheduler(t *testing.T) {
 	}
 }
 
-func TestDPAC30_MaxConnIdleTime(t *testing.T) {
+func TestConnMaxIdleTime(t *testing.T) {
 	nopDial := func(ctx context.Context, network, addr string) (net.Conn, error) {
 		return nil, fmt.Errorf("no dial")
 	}

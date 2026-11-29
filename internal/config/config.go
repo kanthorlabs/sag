@@ -474,9 +474,9 @@ func buildResource(name string, raw rawResource, defaults rawLimits, redact []st
 		Name:          name,
 		Kind:          raw.Kind,
 		Description:   raw.Description,
-		Connection:    secretOrAWSRef(p, path+".connection", raw.Connection, true),
+		Connection:    parseSecretRef(p, path+".connection", raw.Connection, true),
 		TLS:           core.TLSMode(raw.TLS),
-		TLSCA:         secretOrAWSRef(p, path+".tls_ca", raw.TLSCA, false),
+		TLSCA:         parseSecretRef(p, path+".tls_ca", raw.TLSCA, false),
 		Via:           raw.Via,
 		Agents:        raw.Agents,
 		Limits:        resolveLimits(mergeLimits(defaults, raw.Limits)),
@@ -532,7 +532,7 @@ func secretRef(p *problems, path, value string, required bool) SecretRef {
 	return SecretRef(name)
 }
 
-func secretOrAWSRef(p *problems, path, value string, required bool) SecretRef {
+func parseSecretRef(p *problems, path, value string, required bool) SecretRef {
 	if value == "" {
 		if required {
 			p.add(path, "is required")

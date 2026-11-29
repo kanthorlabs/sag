@@ -13,27 +13,27 @@ import (
 )
 
 const (
-	ac14Sub      = "ac14"
-	ac14Resource = "ac14"
-	ac14Database = "sag_ac14"
-	ac14Marker   = "ac14_probe_5e1"
-	ac14Locking  = "SELECT * FROM ac14_t AS " + ac14Marker + " FOR UPDATE"
-	ac14Reason   = "SelectStmt.locking_clause"
-	ac14WalkMark = "ac14_probe_9b4"
-	ac14Sample   = "SELECT * FROM ac14_t AS " + ac14WalkMark + " TABLESAMPLE SYSTEM (50)"
-	ac14WalkWhy  = "node:RangeTableSample"
+	allowlistSub          = "ac14"
+	allowlistResource     = "ac14"
+	allowlistDatabase     = "sag_ac14"
+	lockingProbeAlias     = "ac14_probe_5e1"
+	lockingQuery          = "SELECT * FROM ac14_t AS " + lockingProbeAlias + " FOR UPDATE"
+	lockingReason         = "SelectStmt.locking_clause"
+	tablesampleProbeAlias = "ac14_probe_9b4"
+	tablesampleQuery      = "SELECT * FROM ac14_t AS " + tablesampleProbeAlias + " TABLESAMPLE SYSTEM (50)"
+	tablesampleReason     = "node:RangeTableSample"
 )
 
 func init() {
 	harness.Register(harness.AC{
 		ID:     "AC14",
 		Phase:  harness.PhaseParallel,
-		Agents: []harness.AgentSpec{{Sub: ac14Sub, Name: "AC14"}},
+		Agents: []harness.AgentSpec{{Sub: allowlistSub, Name: "AC14"}},
 		Resources: []harness.ResourceSpec{{
-			Name:       ac14Resource,
+			Name:       allowlistResource,
 			Containers: []string{harness.ContainerSAG},
-			Database:   ac14Database,
-			Agents:     []string{ac14Sub},
+			Database:   allowlistDatabase,
+			Agents:     []string{allowlistSub},
 		}},
 		Fixture: "CREATE TABLE ac14_t (id int)",
 		Run:     runAC14,
@@ -44,7 +44,7 @@ func runAC14(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	session, err := env.Client(ctx, harness.ContainerSAG, ac14Sub)
+	session, err := env.Client(ctx, harness.ContainerSAG, allowlistSub)
 	if err != nil {
 		t.Fatalf("client: %v", err)
 	}
@@ -53,9 +53,9 @@ func runAC14(t *testing.T, env harness.Env) {
 	start := time.Now()
 	deadline := start.Add(70 * time.Second)
 	reasons := map[string]string{}
-	for _, c := range []struct{ text, reason string }{{ac14Locking, ac14Reason}, {ac14Sample, ac14WalkWhy}} {
+	for _, c := range []struct{ text, reason string }{{lockingQuery, lockingReason}, {tablesampleQuery, tablesampleReason}} {
 		for {
-			res := conformanceQuery(ctx, t, session, ac14Resource, c.text)
+			res := conformanceQuery(ctx, t, session, allowlistResource, c.text)
 			if !res.IsError {
 				t.Fatalf("sql_query %q: no error result: %s", c.text, conformanceText(res))
 			}
@@ -80,7 +80,7 @@ func runAC14(t *testing.T, env harness.Env) {
 	if err != nil {
 		t.Fatalf("PostgreSQL logs: %v", err)
 	}
-	for _, marker := range []string{ac14Marker, ac14WalkMark} {
+	for _, marker := range []string{lockingProbeAlias, tablesampleProbeAlias} {
 		if strings.Contains(logs, marker) {
 			t.Fatalf("PostgreSQL log holds %q; the rejected statement reached the server:\n%s", marker, logs)
 		}

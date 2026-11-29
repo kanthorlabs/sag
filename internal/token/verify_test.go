@@ -97,7 +97,7 @@ func assertCause(t *testing.T, raw string, key []byte, want Cause) {
 	}
 }
 
-func TestAC03_Rejects(t *testing.T) {
+func TestTokenVerifyRejects(t *testing.T) {
 	master := bytes.Repeat([]byte{0x33}, 32)
 	keyV1, err := keys.JWTKey(master, 1)
 	if err != nil {

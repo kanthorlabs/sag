@@ -28,7 +28,7 @@ func init() {
 	})
 }
 
-var ac01Secrets = []string{"sag-tls-cert", "sag-tls-key", "sag-orders", "sag-partner-ledger", secret.MasterKeyName}
+var requiredSecretNames = []string{"sag-tls-cert", "sag-tls-key", "sag-orders", "sag-partner-ledger", secret.MasterKeyName}
 
 func runAC01(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -62,7 +62,7 @@ func runAC01(t *testing.T, env harness.Env) {
 		}
 		args := []string{"run", "--rm", "--network", "none"}
 		args = append(args, harness.ContainerFlags.Product.SecurityArgs()...)
-		for _, name := range ac01Secrets {
+		for _, name := range requiredSecretNames {
 			source := "sag-e2e-ac01-" + hex.EncodeToString(suffix) + "-" + name
 			res, err := testenv.Podman(ctx, strings.NewReader("x"), "secret", "create", source, "-")
 			if err != nil || res.ExitCode != 0 {

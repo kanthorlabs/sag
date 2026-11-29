@@ -46,7 +46,7 @@ func TestAcceptsSameCert(t *testing.T) {
 	}
 }
 
-func TestB94BundleLineFromEnv(t *testing.T) {
+func TestCATrustBundleLineFromEnv(t *testing.T) {
 	dir := t.TempDir()
 	caPath := filepath.Join(dir, "ca.pem")
 	otherPath := filepath.Join(dir, "other.pem")
@@ -67,7 +67,7 @@ func TestB94BundleLineFromEnv(t *testing.T) {
 	}
 }
 
-func TestB94BundleLineFromSettings(t *testing.T) {
+func TestCATrustBundleLineFromSettings(t *testing.T) {
 	dir := t.TempDir()
 	caPath := filepath.Join(dir, "ca.pem")
 	otherPath := filepath.Join(dir, "other.pem")
@@ -85,7 +85,7 @@ func TestB94BundleLineFromSettings(t *testing.T) {
 	}
 }
 
-func TestB94BundleLineFromProfile(t *testing.T) {
+func TestCATrustBundleLineFromProfile(t *testing.T) {
 	dir := t.TempDir()
 	caPath := filepath.Join(dir, "ca.pem")
 	otherPath := filepath.Join(dir, "other.pem")
@@ -103,7 +103,7 @@ func TestB94BundleLineFromProfile(t *testing.T) {
 	}
 }
 
-func TestB88ProfileForeignNECCConflict(t *testing.T) {
+func TestProfileForeignNECCConflict(t *testing.T) {
 	dir := t.TempDir()
 	profile := filepath.Join(dir, ".zshrc")
 	caPath := filepath.Join(dir, "ca.pem")

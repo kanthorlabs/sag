@@ -91,7 +91,7 @@ func setupRefreshHome(t *testing.T, tokenExpiry time.Time) (homeDir string) {
 	return
 }
 
-func TestDPAC27_RefreshDepHappyPath(t *testing.T) {
+func TestRefreshDepHappyPath(t *testing.T) {
 	cfgDir := t.TempDir()
 	writeSAGYAML(t, cfgDir, refreshSAGYAML)
 
@@ -136,7 +136,7 @@ func TestDPAC27_RefreshDepHappyPath(t *testing.T) {
 	}
 }
 
-func TestDPAC27_RefreshDepPutSecretContents(t *testing.T) {
+func TestRefreshDepPutSecretContents(t *testing.T) {
 	cfgDir := t.TempDir()
 	writeSAGYAML(t, cfgDir, refreshSAGYAML)
 
@@ -190,7 +190,7 @@ func (s *captureStorage) List(_ context.Context, _ map[string]string) ([]secret.
 	return nil, nil
 }
 
-func TestDPAC27_RefreshDepNoTerminal(t *testing.T) {
+func TestRefreshDepNoTerminal(t *testing.T) {
 	cfgDir := t.TempDir()
 	writeSAGYAML(t, cfgDir, refreshSAGYAML)
 
@@ -220,7 +220,7 @@ func TestDPAC27_RefreshDepNoTerminal(t *testing.T) {
 	}
 }
 
-func TestDPAC27_SSOSessionProfileForm(t *testing.T) {
+func TestRefreshDepSSOSessionProfileForm(t *testing.T) {
 	cfgDir := t.TempDir()
 	writeSAGYAML(t, cfgDir, refreshSAGYAML)
 

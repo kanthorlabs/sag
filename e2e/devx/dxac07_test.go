@@ -14,9 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"testing"
-	"time"
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
 )
@@ -35,33 +33,6 @@ func buildFakeInstall(t *testing.T, binDir string) {
 	if data, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("buildFakeInstall: %v\n%s", err, data)
 	}
-}
-
-func runBootstrapNoTerminal(t *testing.T, ctx context.Context, sagBin string, childEnv []string, extraArgs ...string) (stdout, stderr string, code int) {
-	t.Helper()
-	testCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-	defer cancel()
-
-	args := []string{"bootstrap", "--autostart", "no", "--agent-setup", "claude-code=no", "--agent-setup", "pi=no"}
-	args = append(args, extraArgs...)
-
-	cmd := exec.CommandContext(testCtx, sagBin, args...)
-	cmd.Env = childEnv
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-
-	var stdoutBuf, stderrBuf strings.Builder
-	cmd.Stdout = &stdoutBuf
-	cmd.Stderr = &stderrBuf
-
-	runErr := cmd.Run()
-	if runErr != nil {
-		if exitErr, ok := runErr.(*exec.ExitError); ok {
-			code = exitErr.ExitCode()
-		} else {
-			t.Fatalf("runBootstrapNoTerminal: %v", runErr)
-		}
-	}
-	return stdoutBuf.String(), stderrBuf.String(), code
 }
 
 func DXAC07_ReleaseChecksum(t *testing.T, ctx context.Context) {

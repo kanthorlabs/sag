@@ -11,7 +11,7 @@ import (
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
 )
 
-func TestDPAC21_SSOExpiredText(t *testing.T) {
+func TestSSOExpiredErrorText(t *testing.T) {
 	cfg := core.DependencyConfig{
 		"name":   "bastion",
 		"target": "i-0abc123",
@@ -34,7 +34,7 @@ func TestDPAC21_SSOExpiredText(t *testing.T) {
 	}
 }
 
-func TestDPAC28_OIDCAuthError_StartText(t *testing.T) {
+func TestOIDCAuthErrorStartText(t *testing.T) {
 	oidcSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 	}))

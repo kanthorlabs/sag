@@ -13,7 +13,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,7 +40,7 @@ func DXAC30_ImageSelection(t *testing.T, ctx context.Context) {
 	var registry string
 	registryContainerName := "sag-devx-e2e-registry-dxac30"
 
-	confBefore := dxac30RegistriesConf(t, ctx, r)
+	confBefore := registriesConf(t, ctx, r)
 	var digestSeen string
 	t.Cleanup(func() {
 		cctx := context.Background()
@@ -53,7 +52,7 @@ func DXAC30_ImageSelection(t *testing.T, ctx context.Context) {
 				t.Errorf("DXAC30: pulled reference %s remains", ref)
 			}
 		}
-		if confAfter := dxac30RegistriesConf(t, cctx, r); confAfter != confBefore {
+		if confAfter := registriesConf(t, cctx, r); confAfter != confBefore {
 			t.Error("DXAC30: the registry configuration of podman-machine-default changed")
 		}
 	})
@@ -61,7 +60,7 @@ func DXAC30_ImageSelection(t *testing.T, ctx context.Context) {
 	t.Cleanup(func() {
 		r.Output(context.Background(), "podman", "rm", "-f", "--ignore", registryContainerName)
 	})
-	registry = dxac30StartRegistry(t, ctx, r, registryContainerName)
+	registry = startRegistryContainer(t, ctx, r, registryContainerName)
 	waitForRegistry(t, ctx, registry)
 
 	destRef := registry + "/kanthorlabs/sag:main"
@@ -99,7 +98,7 @@ func DXAC30_ImageSelection(t *testing.T, ctx context.Context) {
 	})
 
 	t.Run("digest_binary_pulls_by_digest", func(t *testing.T) {
-		dxac30AssertAbsent(t, ctx, r, digestRef, mainRef)
+		assertAbsent(t, ctx, r, digestRef, mainRef)
 		stdout, runErr := runBinaryBootstrap(t, ctx, digestBin, registry)
 		if runErr != nil {
 			t.Fatalf("digest binary bootstrap: %v\nstdout: %s", runErr, stdout)
@@ -109,10 +108,10 @@ func DXAC30_ImageSelection(t *testing.T, ctx context.Context) {
 			t.Fatalf("image %q not present after digest binary run", digestRef)
 		}
 
-		if dxac30HasLine(stdout, dxac30WarnLine) {
+		if hasLine(stdout, devBuildWarnLine) {
 			t.Fatalf("unexpected warn line in digest binary stdout:\n%s", stdout)
 		}
-		if !dxac30HasLine(stdout, "install image "+digestRef) {
+		if !hasLine(stdout, "install image "+digestRef) {
 			t.Fatalf("line %q missing in digest binary stdout:\n%s", "install image "+digestRef, stdout)
 		}
 		if _, err := r.Output(ctx, "podman", "image", "exists", mainRef); err == nil {
@@ -124,7 +123,7 @@ func DXAC30_ImageSelection(t *testing.T, ctx context.Context) {
 	})
 
 	t.Run("nodigest_binary_pulls_main_and_warns", func(t *testing.T) {
-		dxac30AssertAbsent(t, ctx, r, digestRef, mainRef)
+		assertAbsent(t, ctx, r, digestRef, mainRef)
 		stdout, runErr := runBinaryBootstrap(t, ctx, noDigestBin, registry)
 		if runErr != nil {
 			t.Fatalf("no-digest binary bootstrap: %v\nstdout: %s", runErr, stdout)
@@ -134,10 +133,10 @@ func DXAC30_ImageSelection(t *testing.T, ctx context.Context) {
 			t.Fatalf("image %q not present after no-digest binary run", mainRef)
 		}
 
-		if !dxac30HasLine(stdout, dxac30WarnLine) {
-			t.Fatalf("warn line %q missing in no-digest binary stdout:\n%s", dxac30WarnLine, stdout)
+		if !hasLine(stdout, devBuildWarnLine) {
+			t.Fatalf("warn line %q missing in no-digest binary stdout:\n%s", devBuildWarnLine, stdout)
 		}
-		if !dxac30HasLine(stdout, "install image "+mainRef) {
+		if !hasLine(stdout, "install image "+mainRef) {
 			t.Fatalf("line %q missing in no-digest binary stdout:\n%s", "install image "+mainRef, stdout)
 		}
 	})
@@ -242,13 +241,9 @@ func runBinaryBootstrap(t *testing.T, ctx context.Context, bin, registry string)
 	return stdout.String(), nil
 }
 
-const dxac30WarnLine = "warn image dev build; pulls the main tag"
+const devBuildWarnLine = "warn image dev build; pulls the main tag"
 
-func dxac30HasLine(out, line string) bool {
-	return slices.Contains(strings.Split(out, "\n"), line)
-}
-
-func dxac30AssertAbsent(t *testing.T, ctx context.Context, r dxh.Runner, refs ...string) {
+func assertAbsent(t *testing.T, ctx context.Context, r dxh.Runner, refs ...string) {
 	t.Helper()
 	for _, ref := range refs {
 		if _, err := r.Output(ctx, "podman", "image", "exists", ref); err == nil {
@@ -257,7 +252,7 @@ func dxac30AssertAbsent(t *testing.T, ctx context.Context, r dxh.Runner, refs ..
 	}
 }
 
-func dxac30RegistriesConf(t *testing.T, ctx context.Context, r dxh.Runner) string {
+func registriesConf(t *testing.T, ctx context.Context, r dxh.Runner) string {
 	t.Helper()
 	script := "cat /etc/containers/registries.conf /etc/containers/registries.conf.d/* 2>/dev/null; true"
 	args := []string{"podman", "machine", "ssh", "--", "sh", "-c", script}
@@ -271,7 +266,7 @@ func dxac30RegistriesConf(t *testing.T, ctx context.Context, r dxh.Runner) strin
 	return string(out)
 }
 
-func dxac30StartRegistry(t *testing.T, ctx context.Context, r dxh.Runner, name string) string {
+func startRegistryContainer(t *testing.T, ctx context.Context, r dxh.Runner, name string) string {
 	t.Helper()
 	var failures []string
 	for attempt := 0; attempt < 3; attempt++ {

@@ -143,7 +143,7 @@ func mergeReports(in mergeInput, table []e2e.ACRow) report {
 			ac.Message = ciExclusionMessage
 		case ciAC:
 			ac = acResult{ID: row.ID, Layer: row.Layer, Test: row.Test, ByMajor: map[string]string{}, Status: statusPass}
-			if failed := ac35Failures(reports, in.MacOSBuild, table); len(failed) > 0 {
+			if failed := ciPipelineFailures(reports, in.MacOSBuild, table); len(failed) > 0 {
 				ac.Status = statusFail
 				ac.Message = truncate(strings.Join(failed, "; "))
 			}
@@ -223,7 +223,7 @@ func mergeOthers(reports []report) []otherResult {
 	return others
 }
 
-func ac35Failures(reports []report, macOS string, table []e2e.ACRow) []string {
+func ciPipelineFailures(reports []report, macOS string, table []e2e.ACRow) []string {
 	var failed []string
 	var majors []int
 	for _, in := range reports {
