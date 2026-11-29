@@ -5,7 +5,9 @@ package dxh
 import (
 	"context"
 	"errors"
+	"net"
 	"strings"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
@@ -13,6 +15,9 @@ import (
 )
 
 func removeLocalStackGroupSecrets(ctx context.Context) error {
+	if !localStackReachable() {
+		return nil
+	}
 	client := LocalStackClient()
 	var nextToken *string
 	var errs []string
@@ -59,4 +64,13 @@ func removeLocalStackGroupSecrets(ctx context.Context) error {
 		return errors.New(strings.Join(errs, "; "))
 	}
 	return nil
+}
+
+func localStackReachable() bool {
+	conn, err := net.DialTimeout("tcp", localStackHostAddr, time.Second)
+	if err != nil {
+		return false
+	}
+	conn.Close()
+	return true
 }

@@ -113,6 +113,9 @@ func removeResourceSecrets(ctx context.Context, r Runner) error {
 	for _, name := range parseLines(out) {
 		labelOut, err := r.Output(ctx, "podman", "secret", "inspect", name, "--format", `{{index .Spec.Labels "sag.resource"}}`)
 		if err != nil {
+			if _, existsErr := r.Output(ctx, "podman", "secret", "exists", name); existsErr != nil {
+				continue
+			}
 			return err
 		}
 		if strings.TrimSpace(string(labelOut)) == "" {
