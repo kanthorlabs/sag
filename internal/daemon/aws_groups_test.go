@@ -278,6 +278,35 @@ func TestInvalidGroupJSONMakesResourcesUnavailable(t *testing.T) {
 	}
 }
 
+func TestGroupValueScrubbed(t *testing.T) {
+	resetFake(t)
+	cfg, err := config.Parse([]byte(awsGroupUnitConfig))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	groupJSON := `{"orders.conn":"postgres://u:pgpass-5q8m@host/db","users.conn":"postgres://u:pgpass-9k3r@host/db"}`
+	loader := newCountingLoader(map[string]string{"sag/groups/team": groupJSON})
+	s := scrub.New(nil)
+	inv := inventory.New()
+	sched := &fakeScheduler{}
+
+	_, err = openResources(context.Background(), noopLog(), cfg, groupCreds(), loader, s, inv, fakeApprovals{}, nil, sched, nil)
+	if err != nil {
+		t.Fatalf("openResources: %v", err)
+	}
+	for i := range sched.unopened {
+		_, _ = sched.unopened[i].open(context.Background())
+	}
+
+	if strings.Contains(s.String("pgpass-5q8m"), "pgpass-5q8m") {
+		t.Error("orders password must be scrubbed from log line")
+	}
+	if strings.Contains(s.String("pgpass-9k3r"), "pgpass-9k3r") {
+		t.Error("users password must be scrubbed from log line")
+	}
+}
+
 func TestAbsentKeyMakesResourceUnavailable(t *testing.T) {
 	resetFake(t)
 

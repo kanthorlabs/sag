@@ -36,15 +36,14 @@ func (b *Backend) ReadGroup(ctx context.Context, item string) ([]byte, string, e
 }
 
 func (b *Backend) WriteGroup(ctx context.Context, item, token string, blob []byte, _ map[string]string) error {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
-	defer cancel()
-
 	clientToken, err := randomToken()
 	if err != nil {
 		return err
 	}
 
-	putOut, err := b.client.PutSecretValue(ctx, &awssm.PutSecretValueInput{
+	putCtx, putCancel := context.WithTimeout(ctx, callTimeout)
+	defer putCancel()
+	putOut, err := b.client.PutSecretValue(putCtx, &awssm.PutSecretValueInput{
 		SecretId:           aws.String(item),
 		SecretString:       aws.String(string(blob)),
 		ClientRequestToken: aws.String(clientToken),
@@ -55,7 +54,9 @@ func (b *Backend) WriteGroup(ctx context.Context, item, token string, blob []byt
 	}
 	newVersion := aws.ToString(putOut.VersionId)
 
-	_, stageErr := b.client.UpdateSecretVersionStage(ctx, &awssm.UpdateSecretVersionStageInput{
+	stageCtx, stageCancel := context.WithTimeout(ctx, callTimeout)
+	defer stageCancel()
+	_, stageErr := b.client.UpdateSecretVersionStage(stageCtx, &awssm.UpdateSecretVersionStageInput{
 		SecretId:            aws.String(item),
 		VersionStage:        aws.String("AWSCURRENT"),
 		MoveToVersionId:     aws.String(newVersion),
