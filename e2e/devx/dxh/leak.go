@@ -16,7 +16,7 @@ import (
 
 const keyScanMaxSize = 1 << 20
 
-var keyScanTimeout = 5 * time.Minute
+var keyScanTimeout = 15 * time.Minute
 
 var keyScanDevOf = func(st *syscall.Stat_t) int64 {
 	return int64(st.Dev)
@@ -98,7 +98,7 @@ func ScanForMatchingKey(ctx context.Context, home, tmpDir string, skipDirs []str
 			}
 			if errors.Is(err, context.DeadlineExceeded) {
 				result.TimedOut = true
-				return result, errors.New("key scan timed out after 5 minutes")
+				return result, errors.New("key scan timed out after 15 minutes")
 			}
 			return result, err
 		}

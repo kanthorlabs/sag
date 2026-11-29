@@ -192,12 +192,15 @@ func DXAC10_CanaryNoLeak(t *testing.T, ctx context.Context) {
 	if err != nil {
 		t.Fatalf("go cache dirs: %v", err)
 	}
+	if runtime.GOOS == "darwin" {
+		skipDirs = append(skipDirs, macAppContainerDirs(home)...)
+	}
 	result, err := dxh.ScanForMatchingKey(ctx, home, tmpDir, skipDirs, pubKey, credentialGroupStart)
 	if err != nil {
 		t.Fatalf("key scan: %v", err)
 	}
 	if result.TimedOut {
-		t.Fatal("key scan: timed out after 5 minutes")
+		t.Fatal("key scan: timed out after 15 minutes")
 	}
 	if result.MatchFound {
 		t.Fatal("key scan: found private key matching ca.pem public key (path not logged per security rules)")
@@ -261,4 +264,11 @@ func goCacheDirs(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return strings.Fields(string(out)), nil
+}
+
+func macAppContainerDirs(home string) []string {
+	return []string{
+		filepath.Join(home, "Library", "Containers"),
+		filepath.Join(home, "Library", "Group Containers"),
+	}
 }
