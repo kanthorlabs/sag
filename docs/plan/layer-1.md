@@ -20,9 +20,9 @@ Layer 1 brings a minimal MCP endpoint and the container forward from PRD steps 5
 | Task | Owns |
 |---|---|
 | `T1.0` | `go.mod`, `go.sum`, `Makefile`, `cmd/sag/main.go`, `internal/cli/cli.go`, `internal/core/*`, `e2e/acs.go`, `e2e/harness/api.go`, all stub files until their owner task takes them |
-| `T1.1` | `internal/config/*`, `internal/cli/config_check.go`, `e2e/ac01_test.go` |
-| `T1.2` | `internal/secret/*`, `internal/keys/*`, `e2e/ac02_test.go` |
-| `T1.3` | `internal/token/*`, `internal/cli/jwt_generate.go`, `internal/cli/tty.go`, `e2e/ac03_test.go`, `e2e/ac04_test.go` |
+| `T1.1` | `internal/config/*`, `internal/cli/config_check.go`, `e2e/config_check_rejects_test.go` |
+| `T1.2` | `internal/secret/*`, `internal/keys/*`, `e2e/start_refuses_bad_secrets_test.go` |
+| `T1.3` | `internal/token/*`, `internal/cli/jwt_generate.go`, `internal/cli/tty.go`, `e2e/jwt_rejects_test.go`, `e2e/jwt_generate_refuses_test.go` |
 | `T1.4` | `internal/endpoint/*`, `internal/mcpserver/*` |
 | `T1.5` | `internal/adapter/postgres/adapter.go`, `connconfig.go`, `preflight.go`, `internal/inventory/*` |
 | `T1.6` | `internal/testenv/*` |
@@ -54,7 +54,7 @@ Layer 1 brings a minimal MCP endpoint and the container forward from PRD steps 5
 ## T1.1 Config
 
 - Goal: Load and validate `sag.yaml` per PRD section 13.4. Implement `sag config check`.
-- Owns: `internal/config/*`, `internal/config/testdata/ac01-inline-dsn.yaml`, `ac01-unknown-key.yaml`, `ac01-max-rows.yaml`, `ac01-recheck-5s.yaml`, `ac01-valid.yaml`, `internal/cli/config_check.go`, `e2e/ac01_test.go`.
+- Owns: `internal/config/*`, `internal/config/testdata/inline-dsn.yaml`, `unknown-key.yaml`, `max-rows-over-limit.yaml`, `recheck-interval-5s.yaml`, `valid.yaml`, `internal/cli/config_check.go`, `e2e/config_check_rejects_test.go`.
 - Reads: `internal/core`, `internal/secret` signatures.
 - Depends on: `T1.0`.
 - Tests first: `config_test.go`: `TestAC01_ConfigCheckRejects` (4 fixtures exit non-zero), `TestAC01_ValidWithoutSecretsDir` (exit 0 when `/run/secrets` is absent), `TestDefaults` (`max_concurrent_per_agent` 20), `TestHardMaximums`, `TestLimitKeysUnderLimits`, `TestMaxConcurrentOnlyInDefaults` (rejected under `resources.<name>.limits`).
@@ -66,7 +66,7 @@ Layer 1 brings a minimal MCP endpoint and the container forward from PRD steps 5
 ## T1.2 Secrets and keys
 
 - Goal: Load Podman secret files with the owner and mode rule. Decode the master key. Derive the JWT key and the approval key with HKDF.
-- Owns: `internal/secret/*`, `internal/keys/*`, `e2e/ac02_test.go`.
+- Owns: `internal/secret/*`, `internal/keys/*`, `e2e/start_refuses_bad_secrets_test.go`.
 - Reads: `internal/core`.
 - Depends on: `T1.0`.
 - Tests first: `secret/load_test.go`: `TestAC02_RefusesMode0444`, `TestAC02_RefusesShortMasterKey`, `TestRefusesWrongOwner`; `secret/credential_test.go`: `TestCredentialRedacted` (`String`, `GoString`, `MarshalJSON`, `LogValue`); `keys/derive_test.go`: `TestJWTKeyInfoLabel`, `TestApprovalKeyInfoLabel`, `TestVersionChangesKey`.
@@ -78,7 +78,7 @@ Layer 1 brings a minimal MCP endpoint and the container forward from PRD steps 5
 ## T1.3 Token and JWT command
 
 - Goal: Issue and verify JWTs per PRD section 11.2. Implement `sag jwt generate` with the terminal check.
-- Owns: `internal/token/*`, `internal/cli/jwt_generate.go`, `internal/cli/tty.go`, `e2e/ac03_test.go`, `e2e/ac04_test.go`.
+- Owns: `internal/token/*`, `internal/cli/jwt_generate.go`, `internal/cli/tty.go`, `e2e/jwt_rejects_test.go`, `e2e/jwt_generate_refuses_test.go`.
 - Reads: `internal/keys`, `internal/config` signatures.
 - Depends on: `T1.0`.
 - Tests first: `token/verify_test.go`: `TestAC03_Rejects` (9 cases, each asserts the cause), `TestVerifyOrder`; `token/issue_test.go`: `TestClosedClaims`, `TestExpEqualsIatPlusLifetime`; `cli/jwt_generate_test.go`: `TestAC04_RefusesNoTerminal`, `TestAC04_RefusesUnknownSub`, `TestPrintsBareJWT`.

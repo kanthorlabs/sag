@@ -15,7 +15,7 @@
 | Task | Owns |
 |---|---|
 | `D1.0` | `internal/deploy/*.go` stubs, `internal/secret/storage.go`, `internal/secret/podman/*.go` stubs, `internal/podman/*.go` stubs, `e2e/devx/acs.go`, all layer-1 stub files until their owner task takes them |
-| `D1.1` | `internal/deploy/*` except `mounts.go` and `mounts_test.go`, `e2e/harness/flags.go`, `e2e/harness/flags_test.go`, `e2e/harness/quadlet_test.go`, `e2e/ac01_test.go`, `e2e/ac32_test.go`, `deploy/sag.container` |
+| `D1.1` | `internal/deploy/*` except `mounts.go` and `mounts_test.go`, `e2e/harness/flags.go`, `e2e/harness/flags_test.go`, `e2e/harness/quadlet_test.go`, `e2e/config_check_rejects_test.go`, `e2e/container_inspect_test.go`, `deploy/sag.container` |
 | `D1.2` | `internal/secret/podman/*`, `internal/podman/*`, `internal/secret/storage_test.go`, `internal/config/config.go`, `internal/config/config_test.go`, `internal/daemon/resources.go`, `internal/deploy/mounts.go`, `internal/deploy/mounts_test.go` |
 | `D1.3` | `e2e/devx/suite_main_test.go`, `e2e/devx/dxh/*`, `e2e/cmd/acreport/*`, `Makefile`, `.github/workflows/ci.yml` |
 | `D1.4` | Every layer-1 file after `D1.1` to `D1.3` merge. `docs/reviews/devx-layer-1.md`. |

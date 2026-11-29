@@ -18,13 +18,13 @@ A task is done only when its verify command passes and the task is merged (READM
 | Task | Owns |
 |---|---|
 | `T2.0` | `go.mod`, `go.sum`, `Makefile`, `internal/sql/dialect.go`, `internal/sql/conn.go`, `internal/core/*` (amendments), `internal/daemon/options.go`, `e2e/harness/api.go` (amendments), all layer-2 stub files until their owner task takes them |
-| `T2.1` | `internal/sql/executor.go`, `values.go`, `operations.go`, `e2e/ac08_test.go` |
+| `T2.1` | `internal/sql/executor.go`, `values.go`, `operations.go`, `e2e/rollback_only_test.go` |
 | `T2.2` | `internal/adapter/postgres/dialect.go`, `session.go`, `conn.go`, `rowcap.go`, `parse.go`, `static.go`, `connconfig.go` |
-| `T2.3` | `internal/adapter/postgres/preflight.go`, `tls.go`, `operators.go`, `internal/cli/resource_test_cmd.go`, `e2e/ac09_test.go`, `e2e/ac10_test.go`, `e2e/ac12_test.go` |
-| `T2.4` | `internal/approval/*`, `internal/cli/extension.go`, `e2e/ac11_test.go` |
+| `T2.3` | `internal/adapter/postgres/preflight.go`, `tls.go`, `operators.go`, `internal/cli/resource_test_cmd.go`, `e2e/refuses_pg13_test.go`, `e2e/tls_verify_full_test.go`, `e2e/operator_collision_test.go` |
+| `T2.4` | `internal/approval/*`, `internal/cli/extension.go`, `e2e/extension_approval_test.go` |
 | `T2.5` | `internal/preflight/*`, `internal/inventory/*` |
 | `T2.6` | `internal/pipeline/*`, `internal/mcpserver/sql_tools.go`, `internal/daemon/run.go` |
-| `T2.7` | `e2e/conformance/*`, `cmd/sag/guard_test.go`, `e2e/ac05_test.go`, `e2e/ac06_test.go`, `e2e/ac07_test.go` |
+| `T2.7` | `e2e/conformance/*`, `cmd/sag/guard_test.go`, `e2e/c2_blocks_writes_test.go`, `e2e/single_statement_test.go`, `e2e/no_pass_through_test.go` |
 
 ## T2.0 Contract
 
@@ -47,7 +47,7 @@ A task is done only when its verify command passes and the task is merged (READM
 ## T2.1 SQL executor
 
 - Goal: Implement `Execute` for the `sql` capability in the PRD section 14.3 order. Own `ROLLBACK`. Encode values per PRD section 10.1.
-- Owns: `internal/sql/executor.go`, `values.go`, `operations.go`, `e2e/ac08_test.go`.
+- Owns: `internal/sql/executor.go`, `values.go`, `operations.go`, `e2e/rollback_only_test.go`.
 - Reads: `internal/sql/dialect.go`, `conn.go`, `internal/core`.
 - Depends on: `T2.0`.
 - Tests first (fake `Conn` and fake `Dialect`): `TestStaticValidationBeforeConnection`, `TestRollbackAlways`, `TestNeverCommit`, `TestCloseOnRollbackFailure`, `TestCloseOnError`, `TestFetchEmptyReadsStatementRows`, `TestStopsAtMaxRowsPlusOne`, `TestValueEncoding`, `TestListTablesQuotesLiteral`, `TestIdentifierTooLong`.
@@ -70,7 +70,7 @@ A task is done only when its verify command passes and the task is merged (READM
 ## T2.3 PostgreSQL preflight
 
 - Goal: Implement every check of PRD section 9.1, the TLS modes of PRD section 12.2, the operator name report, and `sag resource test`.
-- Owns: `internal/adapter/postgres/preflight.go`, `tls.go`, `operators.go`, `internal/cli/resource_test_cmd.go`, `e2e/ac09_test.go`, `e2e/ac10_test.go`, `e2e/ac12_test.go`.
+- Owns: `internal/adapter/postgres/preflight.go`, `tls.go`, `operators.go`, `internal/cli/resource_test_cmd.go`, `e2e/refuses_pg13_test.go`, `e2e/tls_verify_full_test.go`, `e2e/operator_collision_test.go`.
 - Reads: `internal/sql`, `internal/approval` signatures, `internal/testenv`.
 - Depends on: `T2.0`. Verify after `T2.2` and `T2.4`.
 - Tests first: `tls_test.go`: `TestLoopbackIPLiteralExempt`, `TestLocalhostNameNotExempt`, `TestOneWarningPerPreflight`; `preflight_integration_test.go`: `TestRefusesPG13`, `TestRefusesUnknownCA`, `TestSkipVerifyWarns`, `TestRefusesDblink`, `TestApprovalAccepts`, `TestReportsCitextOperator`, `TestReadOnlyModeCheck`.
@@ -82,7 +82,7 @@ A task is done only when its verify command passes and the task is merged (READM
 ## T2.4 Extension approval
 
 - Goal: Implement the fingerprint, the approval record with HMAC, the file store, and `sag extension approve` and `revoke` per PRD section 9.2.
-- Owns: `internal/approval/*`, `internal/cli/extension.go`, `e2e/ac11_test.go`.
+- Owns: `internal/approval/*`, `internal/cli/extension.go`, `e2e/extension_approval_test.go`.
 - Reads: `internal/keys`, `internal/cli/tty.go`.
 - Depends on: `T2.0`.
 - Tests first: `approval/fingerprint_test.go`: `TestFingerprintCanonical`, `TestSortedLists`; `approval/record_test.go`: `TestMACValid`, `TestMACChangeRefused`, `TestFileMode0600`; `cli/extension_test.go`: `TestApproveNeedsTerminal`, `TestApproveWrongConfirmationStops`.
@@ -122,7 +122,7 @@ A task is done only when its verify command passes and the task is merged (READM
 ## T2.7 Conformance image and guard
 
 - Goal: Build `localhost/sag-conformance:e2e` with the pass-through wrapper. Prove that the product binary has no pass-through code.
-- Owns: `e2e/conformance/*`, `cmd/sag/guard_test.go`, `e2e/ac05_test.go`, `e2e/ac06_test.go`, `e2e/ac07_test.go`.
+- Owns: `e2e/conformance/*`, `cmd/sag/guard_test.go`, `e2e/c2_blocks_writes_test.go`, `e2e/single_statement_test.go`, `e2e/no_pass_through_test.go`.
 - Reads: `internal/daemon/options.go`, `internal/sql/dialect.go`.
 - Depends on: `T2.0`. Verify after `T2.1`, `T2.2`, and `T2.6`.
 - Tests first: `cmd/sag/guard_test.go`: `TestAC07_NoPassThroughDep` (`go list -deps ./cmd/sag`), `TestAC07_NoPassThroughSymbol` (`go build`, then `go tool nm`).

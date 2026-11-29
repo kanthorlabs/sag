@@ -22,7 +22,7 @@ func TestLoadResourceBuildsConfig(t *testing.T) {
 	writeSecret(t, secrets, "sag-partner-ledger", []byte("postgres://u:p@db.example.net:5432/ledger"))
 	writeSecret(t, secrets, "sag-master-key", []byte(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32))))
 	state := t.TempDir()
-	setConfigCheckPaths(t, Paths{Config: configFixture("ac01-valid"), Secrets: secrets, SecretUID: os.Getuid(), State: state})
+	setConfigCheckPaths(t, Paths{Config: configFixture("valid"), Secrets: secrets, SecretUID: os.Getuid(), State: state})
 
 	target, err := loadResource("partner-ledger")
 	if err != nil {
@@ -46,7 +46,7 @@ func TestLoadResourceBuildsConfig(t *testing.T) {
 }
 
 func TestLoadResourceUnknownName(t *testing.T) {
-	setConfigCheckPaths(t, Paths{Config: configFixture("ac01-valid"), Secrets: t.TempDir(), SecretUID: os.Getuid(), State: t.TempDir()})
+	setConfigCheckPaths(t, Paths{Config: configFixture("valid"), Secrets: t.TempDir(), SecretUID: os.Getuid(), State: t.TempDir()})
 	if _, err := loadResource("absent"); err == nil {
 		t.Fatal("loadResource(absent) returned no error")
 	}

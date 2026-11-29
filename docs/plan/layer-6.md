@@ -18,8 +18,8 @@ A task is done only when its verify command passes and the task is merged (READM
 | Task | Owns |
 |---|---|
 | `T6.0` | `e2e/harness/flags.go`, `e2e/harness/api.go` (amendments), all layer-6 stub files until their owner task takes them |
-| `T6.1` | `deploy/sag.container`, `e2e/harness/quadlet_test.go`, `e2e/ac32_test.go`, `e2e/ac34_test.go` |
-| `T6.2` | `e2e/harness/busybox.go`, `e2e/ac33_test.go` |
+| `T6.1` | `deploy/sag.container`, `e2e/harness/quadlet_test.go`, `e2e/container_inspect_test.go`, `e2e/jwt_generate_no_tty_test.go` |
+| `T6.2` | `e2e/harness/busybox.go`, `e2e/secret_mounts_test.go` |
 | `T6.3` | `.github/workflows/ci.yml`, `e2e/cmd/acreport/merge.go` |
 
 ## T6.0 Contract
@@ -40,7 +40,7 @@ A task is done only when its verify command passes and the task is merged (READM
 ## T6.1 Quadlet and container checks
 
 - Goal: Write the Quadlet file with the container constraints of PRD section 6. Prove that it equals the harness flags.
-- Owns: `deploy/sag.container`, `e2e/harness/quadlet_test.go`, `e2e/ac32_test.go`, `e2e/ac34_test.go`.
+- Owns: `deploy/sag.container`, `e2e/harness/quadlet_test.go`, `e2e/container_inspect_test.go`, `e2e/jwt_generate_no_tty_test.go`.
 - Reads: `e2e/harness/flags.go`.
 - Depends on: `T6.0`.
 - Tests first: `quadlet_test.go`: `TestQuadletMatchesHarnessFlags`, `TestPublishPortLoopbackOrTailnet`, `TestOneSecretLinePerSecret`.
@@ -52,7 +52,7 @@ A task is done only when its verify command passes and the task is merged (READM
 ## T6.2 Secret mount check
 
 - Goal: Prove the owner and mode of each mounted secret inside the container.
-- Owns: `e2e/harness/busybox.go`, `e2e/ac33_test.go`.
+- Owns: `e2e/harness/busybox.go`, `e2e/secret_mounts_test.go`.
 - Reads: `e2e/harness/api.go`.
 - Depends on: `T6.0`.
 - Method: copy `/bin/busybox` out of `busybox:1.37.0-musl` with `podman create` and `podman cp`. Mount it read-only at `/e2e/busybox` in the e2e `sag` container only.

@@ -329,7 +329,7 @@ func TestOtherSubtestsListed(t *testing.T) {
 	}
 }
 
-func TestRunGateExcludesAC35(t *testing.T) {
+func TestRunGateExcludesCIPipelineCriterion(t *testing.T) {
 	r := buildReport(6, []majorRun{{Major: 17, Run: parsed(t, skeletonPass())}}, e2e.ACTable, nil, reportVersion{})
 	if got := find(t, r, "AC35"); got.Status != statusNotImplemented {
 		t.Errorf("AC35 = %+v, want NOT_IMPLEMENTED", got)
