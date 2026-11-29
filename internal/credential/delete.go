@@ -303,13 +303,17 @@ func deleteFromMapping(root *yaml.Node, mapKey, entryKey string) bool {
 	return false
 }
 
+type pendingGroupRef struct {
+	Item  string `json:"item"`
+	Key   string `json:"key"`
+	Group string `json:"group"`
+}
+
 type pendingRecord struct {
-	Name       string   `json:"name"`
-	WasRunning bool     `json:"was_running"`
-	Unowned    []string `json:"unowned"`
-	GroupItem  string   `json:"group_item,omitempty"`
-	GroupKey   string   `json:"group_key,omitempty"`
-	GroupName  string   `json:"group_name,omitempty"`
+	Name           string            `json:"name"`
+	WasRunning     bool              `json:"was_running"`
+	Unowned        []string          `json:"unowned"`
+	OwnedGroupRefs []pendingGroupRef `json:"owned_group_refs,omitempty"`
 }
 
 func pendingRecordPath(cfgDir, name string) string {
@@ -338,9 +342,7 @@ func writePendingRecord(cfgDir, name string, wasRunning bool, unowned []string, 
 	}
 	rec := pendingRecord{Name: name, WasRunning: wasRunning, Unowned: unowned}
 	if gk != nil {
-		rec.GroupItem = gk.item
-		rec.GroupKey = gk.key
-		rec.GroupName = gk.group
+		rec.OwnedGroupRefs = []pendingGroupRef{{Item: gk.item, Key: gk.key, Group: gk.group}}
 	}
 	data, err := json.Marshal(rec)
 	if err != nil {
@@ -439,16 +441,20 @@ func Delete(ctx context.Context, name string, tty *os.File, opts DeleteOptions) 
 		}
 	}
 
-	var gkToRemove *ownedGroupKey
+	var gksToRemove []ownedGroupKey
 	if info.ownedGroupKey != nil {
-		gkToRemove = info.ownedGroupKey
-	} else if hasPending && pending.GroupItem != "" {
-		gkToRemove = &ownedGroupKey{item: pending.GroupItem, key: pending.GroupKey, group: pending.GroupName}
+		gksToRemove = []ownedGroupKey{*info.ownedGroupKey}
+	} else if hasPending {
+		for _, pgr := range pending.OwnedGroupRefs {
+			gksToRemove = append(gksToRemove, ownedGroupKey{item: pgr.Item, key: pgr.Key, group: pgr.Group})
+		}
 	}
-	if gkToRemove != nil && opts.GroupStorage != nil {
-		editor := secret.NewGroupEditor(opts.GroupStorage, gkToRemove.group)
-		if err := editor.RemoveKey(ctx, gkToRemove.item, gkToRemove.key); err != nil {
-			return fmt.Errorf("remove group key %s: %w", gkToRemove.key, err)
+	for _, gk := range gksToRemove {
+		if opts.GroupStorage != nil {
+			editor := secret.NewGroupEditor(opts.GroupStorage, gk.group)
+			if err := editor.RemoveKey(ctx, gk.item, gk.key); err != nil {
+				return fmt.Errorf("remove group key %s: %w", gk.key, err)
+			}
 		}
 	}
 

@@ -276,6 +276,7 @@ func buildSecretEntry(
 		Name:    secretName,
 		Backend: b,
 		Role:    role,
+		Owned:   groupOwned,
 	}
 
 	warnedBackend := ""
@@ -294,9 +295,7 @@ func buildSecretEntry(
 			exists := true
 			se.Exists = &exists
 			se.CreatedAt = &meta.CreatedAt
-			if isGrouped {
-				se.Owned = groupOwned
-			} else {
+			if !isGrouped {
 				se.Owned = meta.Labels["sag.resource"] == resourceName
 			}
 		}

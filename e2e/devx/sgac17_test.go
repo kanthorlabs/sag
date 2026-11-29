@@ -12,6 +12,12 @@ import (
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
 )
 
+func init() {
+	groupTests["SGAC17_TeardownGroupSecrets"] = func(t *testing.T, ctx context.Context) {
+		SGAC17_TeardownGroupSecrets(t, ctx)
+	}
+}
+
 func SGAC17_TeardownGroupSecrets(t *testing.T, ctx context.Context) {
 	t.Helper()
 

@@ -37,6 +37,9 @@ func CheckPreconditions(ctx context.Context, r Runner, cfg PreconditionConfig) e
 	if err := checkSecrets(ctx, r); err != nil {
 		return err
 	}
+	if err := checkGroupSecretsAbsent(ctx, r); err != nil {
+		return err
+	}
 	if cfg.CfgExists != nil && cfg.CfgExists() {
 		return fmt.Errorf("precondition: cfg directory exists: %s", cfg.CfgDir)
 	}
@@ -148,6 +151,16 @@ func checkSecrets(ctx context.Context, r Runner) error {
 		if strings.TrimSpace(string(labelOut)) != "" {
 			return fmt.Errorf("precondition: secrets with sag.resource label exist")
 		}
+	}
+	return nil
+}
+
+func checkGroupSecretsAbsent(ctx context.Context, r Runner) error {
+	allOut, err := r.Output(ctx, "podman", "secret", "ls", "--format", "{{.Name}}")
+	if err != nil {
+		return fmt.Errorf("precondition: secret ls sag.group: %w", err)
+	}
+	for _, sname := range parseLines(allOut) {
 		groupOut, err := r.Output(ctx, "podman", "secret", "inspect", sname, "--format", `{{index .Spec.Labels "sag.group"}}`)
 		if err != nil {
 			return fmt.Errorf("precondition: secret inspect %s: %w", sname, err)
@@ -187,6 +200,9 @@ func CheckLinuxPreconditions(ctx context.Context, r Runner, cfg PreconditionConf
 		return err
 	}
 	if err := checkSecrets(ctx, r); err != nil {
+		return err
+	}
+	if err := checkGroupSecretsAbsent(ctx, r); err != nil {
 		return err
 	}
 	if cfg.CfgExists != nil && cfg.CfgExists() {

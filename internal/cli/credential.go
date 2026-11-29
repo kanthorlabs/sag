@@ -138,7 +138,7 @@ func credentialCreate(args []string, std IO) int {
 		}
 		g, ok := sagCfg.Storage.Groups[opts.Group]
 		if !ok {
-			fmt.Fprintf(std.Err, "sag: credential create: unknown group %q\n", opts.Group)
+			fmt.Fprintf(std.Err, "sag: group %s not found in storage.groups\n", opts.Group)
 			return ExitFailure
 		}
 		if !g.Writable && opts.ExistingKey == "" {

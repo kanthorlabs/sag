@@ -35,27 +35,29 @@ func decodeGroupItems(ctx context.Context, log *slog.Logger, cfg *config.Config,
 	}
 
 	decoded := map[string]map[string]string{}
+	failed := map[string]bool{}
 	for _, ref := range refs {
 		if _, done := decoded[ref.item]; done {
+			continue
+		}
+		if failed[ref.item] {
 			continue
 		}
 		blob := creds[ref.item].Reveal()
 		var m map[string]string
 		if err := json.Unmarshal(blob, &m); err != nil {
 			log.Error("group item "+ref.item+": invalid JSON", "error", err.Error())
-			decoded[ref.item] = nil
-			continue
-		}
-		for _, v := range m {
-			if _, ok := any(v).(string); !ok {
-				log.Error("group item " + ref.item + ": invalid JSON")
-				decoded[ref.item] = nil
-				break
+			failed[ref.item] = true
+			for i := range blob {
+				blob[i] = 0
 			}
-		}
-		if decoded[ref.item] == nil {
+			delete(creds, ref.item)
 			continue
 		}
+		for i := range blob {
+			blob[i] = 0
+		}
+		delete(creds, ref.item)
 		decoded[ref.item] = m
 	}
 

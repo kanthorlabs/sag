@@ -34,6 +34,8 @@ var awsTests = map[string]func(*testing.T, context.Context){}
 
 var depsTests = map[string]func(*testing.T, context.Context){}
 
+var groupTests = map[string]func(*testing.T, context.Context){}
+
 func TestDevxMain(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
@@ -265,6 +267,25 @@ func TestDevxMain(t *testing.T) {
 		for _, name := range depsOrder {
 			name := name
 			fn := depsTests[name]
+			t.Run(name, func(t *testing.T) {
+				if fn == nil {
+					t.Fatal("not implemented")
+				}
+				fn(t, ctx)
+			})
+		}
+	})
+
+	groupOrder := []string{
+		"SGAC08_CreateGroupedCredential",
+		"SGAC09_GroupedResources",
+		"SGAC10_DeleteGroupedCredential",
+		"SGAC17_TeardownGroupSecrets",
+	}
+	dxh.RunGroup(t, ctx, r, tcfg, "group", tagImage, func(t *testing.T) {
+		for _, name := range groupOrder {
+			name := name
+			fn := groupTests[name]
 			t.Run(name, func(t *testing.T) {
 				if fn == nil {
 					t.Fatal("not implemented")
