@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -593,12 +594,13 @@ func TestDepStartStopNoOverlap(t *testing.T) {
 }
 
 type reloadableBlockDep struct {
-	mu         sync.Mutex
-	startedCh  chan struct{}
-	inStart    bool
-	startCalls int
-	stopDuring bool
-	key        [4]string
+	mu              sync.Mutex
+	startedCh       chan struct{}
+	inStart         bool
+	startCalls      int
+	stopDuring      bool
+	concurrentStart bool
+	key             [4]string
 }
 
 func (d *reloadableBlockDep) Kind() string { return "test-reload-block" }
@@ -606,6 +608,9 @@ func (d *reloadableBlockDep) Kind() string { return "test-reload-block" }
 func (d *reloadableBlockDep) Start(ctx context.Context) error {
 	d.mu.Lock()
 	d.startCalls++
+	if d.inStart {
+		d.concurrentStart = true
+	}
 	d.inStart = true
 	ch := d.startedCh
 	d.mu.Unlock()
@@ -703,6 +708,7 @@ func TestReloadDuringSlowStart(t *testing.T) {
 	dep.mu.Lock()
 	calls := dep.startCalls
 	stopped := dep.stopDuring
+	concurrent := dep.concurrentStart
 	dep.mu.Unlock()
 
 	if calls < 2 {
@@ -710,6 +716,121 @@ func TestReloadDuringSlowStart(t *testing.T) {
 	}
 	if stopped {
 		t.Fatal("dep.Stop was called while dep.Start was running during reload")
+	}
+	if concurrent {
+		t.Fatal("two goroutines entered dep.Start concurrently during reload")
+	}
+
+	cancel()
+	sup.Wait()
+}
+
+func TestCallbacksDoNotAccumulate(t *testing.T) {
+	defer goleak.VerifyNone(t, goleak.IgnoreTopFunction("testing.(*T).Run"))
+
+	log, _ := newTestLog()
+	dep := &reloadableBlockDep{
+		key: [4]string{"123456789012", "MyRole", "us-east-1", "https://example.awsapps.com/start"},
+	}
+	sup := NewDepSupervisor(log)
+	sup.Add("bastion", dep)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	var readyCount int32
+	onReady := func() { atomic.AddInt32(&readyCount, 1) }
+	readyCh := make(chan struct{}, 1)
+	sup.Start(ctx, "bastion", func() {
+		onReady()
+		select {
+		case readyCh <- struct{}{}:
+		default:
+		}
+	}, nil)
+	select {
+	case <-readyCh:
+	case <-ctx.Done():
+		t.Fatal("initial ready timed out")
+	}
+
+	sec := awssso.SSOSecret{
+		AccountId: "123456789012",
+		RoleName:  "MyRole",
+		Region:    "us-east-1",
+		StartUrl:  "https://example.awsapps.com/start",
+		ExpiresAt: "2099-01-01T00:00:00Z",
+	}
+	for i := 0; i < 3; i++ {
+		if err := sup.Reload(ctx, "bastion", sec); err != nil {
+			t.Fatalf("Reload %d: %v", i+1, err)
+		}
+	}
+
+	got := atomic.LoadInt32(&readyCount)
+	if got != 4 {
+		t.Fatalf("onReady called %d times; want 4 (initial + 3 reloads)", got)
+	}
+
+	cancel()
+	sup.Wait()
+}
+
+func TestConcurrentReloadsDoNotRace(t *testing.T) {
+	defer goleak.VerifyNone(t, goleak.IgnoreTopFunction("testing.(*T).Run"))
+
+	log, _ := newTestLog()
+	dep := &reloadableBlockDep{
+		key: [4]string{"123456789012", "MyRole", "us-east-1", "https://example.awsapps.com/start"},
+	}
+	sup := NewDepSupervisor(log)
+	sup.Add("bastion", dep)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	readyCh := make(chan struct{}, 1)
+	sup.Start(ctx, "bastion", func() {
+		select {
+		case readyCh <- struct{}{}:
+		default:
+		}
+	}, nil)
+	select {
+	case <-readyCh:
+	case <-ctx.Done():
+		t.Fatal("initial ready timed out")
+	}
+
+	sec := awssso.SSOSecret{
+		AccountId: "123456789012",
+		RoleName:  "MyRole",
+		Region:    "us-east-1",
+		StartUrl:  "https://example.awsapps.com/start",
+		ExpiresAt: "2099-01-01T00:00:00Z",
+	}
+
+	done1 := make(chan error, 1)
+	done2 := make(chan error, 1)
+	go func() { done1 <- sup.Reload(ctx, "bastion", sec) }()
+	go func() { done2 <- sup.Reload(ctx, "bastion", sec) }()
+
+	for _, ch := range []chan error{done1, done2} {
+		select {
+		case err := <-ch:
+			if err != nil {
+				t.Errorf("Reload = %v; want nil", err)
+			}
+		case <-ctx.Done():
+			t.Fatal("Reload did not complete in time")
+		}
+	}
+
+	dep.mu.Lock()
+	concurrent := dep.concurrentStart
+	dep.mu.Unlock()
+	if concurrent {
+		t.Fatal("two goroutines entered dep.Start concurrently")
 	}
 
 	cancel()

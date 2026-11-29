@@ -42,16 +42,18 @@ type secretReloader interface {
 }
 
 type depEntry struct {
-	mu              sync.Mutex
-	name            string
-	dep             core.Dependency
-	state           depState
-	onReady         []func()
-	onUnavailable   []func()
-	depStopped      bool
-	parentCtx       context.Context
-	lifecycleCancel context.CancelFunc
-	lifecycleDone   chan struct{}
+	mu               sync.Mutex
+	reloadMu         sync.Mutex
+	name             string
+	dep              core.Dependency
+	state            depState
+	onReady          []func()
+	onUnavailable    []func()
+	readyOnceWaiters []chan struct{}
+	depStopped       bool
+	parentCtx        context.Context
+	lifecycleCancel  context.CancelFunc
+	lifecycleDone    chan struct{}
 }
 
 func (e *depEntry) setState(s depState) {
@@ -110,11 +112,17 @@ func (s *DepSupervisor) Start(ctx context.Context, name string, onReady func(), 
 	if !ok {
 		return
 	}
-	depCtx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
 	e.mu.Lock()
 	e.onReady = append(e.onReady, onReady)
 	e.onUnavailable = append(e.onUnavailable, onUnavailable)
+	e.mu.Unlock()
+	s.launchLifecycle(ctx, e)
+}
+
+func (s *DepSupervisor) launchLifecycle(ctx context.Context, e *depEntry) {
+	depCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	e.mu.Lock()
 	e.parentCtx = ctx
 	e.lifecycleCancel = cancel
 	e.lifecycleDone = done
@@ -186,10 +194,18 @@ func (s *DepSupervisor) runLifecycle(ctx context.Context, e *depEntry) {
 		e.setState(depStateReady)
 		e.mu.Lock()
 		readyCbs := e.onReady
+		waiters := e.readyOnceWaiters
+		e.readyOnceWaiters = nil
 		e.mu.Unlock()
 		for _, fn := range readyCbs {
 			if fn != nil {
 				fn()
+			}
+		}
+		for _, ch := range waiters {
+			select {
+			case ch <- struct{}{}:
+			default:
 			}
 		}
 		delay = depInitialDelay
@@ -324,8 +340,10 @@ func (s *DepSupervisor) Reload(ctx context.Context, name string, sec awssso.SSOS
 	e, ok := s.entries[name]
 	s.mu.Unlock()
 	if !ok {
-		return fmt.Errorf("dependency %s: unknown", name)
+		return fmt.Errorf("dependency %s: not found", name)
 	}
+	e.reloadMu.Lock()
+	defer e.reloadMu.Unlock()
 	reloader, ok := e.dep.(secretReloader)
 	if !ok {
 		return fmt.Errorf("dependency %s: reload not supported", name)
@@ -355,12 +373,10 @@ func (s *DepSupervisor) Reload(ctx context.Context, name string, sec awssso.SSOS
 		parentCtx = ctx
 	}
 	readyCh := make(chan struct{}, 1)
-	s.Start(parentCtx, name, func() {
-		select {
-		case readyCh <- struct{}{}:
-		default:
-		}
-	}, nil)
+	e.mu.Lock()
+	e.readyOnceWaiters = append(e.readyOnceWaiters, readyCh)
+	e.mu.Unlock()
+	s.launchLifecycle(parentCtx, e)
 	select {
 	case <-readyCh:
 		return nil
