@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -112,6 +113,13 @@ func NewAgent(cfg AgentConfig) *Agent {
 
 func (a *Agent) Start() *httptest.Server {
 	return httptest.NewServer(a)
+}
+
+func (a *Agent) StartOn(ln net.Listener) *httptest.Server {
+	srv := httptest.NewUnstartedServer(a)
+	srv.Listener = ln
+	srv.Start()
+	return srv
 }
 
 func (a *Agent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
