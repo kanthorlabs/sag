@@ -267,13 +267,13 @@ These facts hold at commit `715799c`. The named layer changes each one.
 |---|---|
 | `docs/PRD.md` is revision 16 and has none of the PRD-devx 16 rows. | 0 |
 | `internal/config/config.go` rejects an empty `resources` map (`must hold at least one resource`). | 1 |
-| `e2e/harness/flags.go` holds `ProductFlags`, `ContainerFlags`, and `TestOnlyFlags` with `--log-driver k8s-file`. `e2e/ac01_test.go`, `e2e/ac32_test.go`, `e2e/harness/quadlet_test.go`, and `e2e/harness/flags_test.go` use them. | 1 |
+| `e2e/harness/flags.go` holds `ProductFlags`, `ContainerFlags`, and `TestOnlyFlags` with `--log-driver k8s-file`. `e2e/config_check_rejects_test.go`, `e2e/container_inspect_test.go`, `e2e/harness/quadlet_test.go`, and `e2e/harness/flags_test.go` use them. | 1 |
 | `deploy/sag.container` has `Image=localhost/sag:latest` and no log keys. | 1 |
 | `internal/cli/cli.go` has exit codes 0, 1, and 2 only. Code 3 is absent. | 2 |
 | Existing tests in `internal/cli/*_test.go` call `cli.Run` with `serve`, `jwt generate`, and `extension approve`. | 2 |
 | `deploy/Containerfile` copies only `go.mod`, `go.sum`, `cmd`, and `internal`. `internal/daemon/containerfile_test.go` checks the file. | 3 |
 | `go.mod` has no direct `golang.org/x/term`. `golang.org/x/sys` is only indirect. | 4 |
-| `internal/adapter/postgres/preflight.go`, `internal/cli/extension.go`, and `internal/cli/jwt_generate.go` hold the text `podman exec -it`. `e2e/ac11_test.go` expects that hint text. | 5 |
+| `internal/adapter/postgres/preflight.go`, `internal/cli/extension.go`, and `internal/cli/jwt_generate.go` hold the text `podman exec -it`. `e2e/extension_approval_test.go` expects that hint text. | 5 |
 | `internal/cli/jwt_generate.go` checks only standard output for a terminal. | 5 |
 | `internal/cli/extension.go` revoke behavior without an approval record differs from PRD-devx 16 row 9.2. The task verifies it. | 5 |
 | `internal/scrub.Scrubber` is an immutable value from `scrub.New`. PRD-devx 11.4 needs an add at `Load` time. | 8 |

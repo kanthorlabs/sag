@@ -15,11 +15,11 @@
 | Task | Owns |
 |---|---|
 | `D6.0` | `internal/agentsetup/agentsetup.go`, `types.go`, `paths.go`, stubs of the files below, `internal/bootstrap/steps.go` (calls of step 14 and step 15), `Makefile` (`e2e-devx-unit`), `.github/workflows/ci.yml` (Node step of `devx-unit`), `e2e/devx/suite_user_test.go`, `e2e/devx/suite_main_test.go`, stub of `e2e/devx/dxh/ensure_agent.go` |
-| `D6.1` | `internal/agentsetup/jsonwrite.go`, `register.go`, `jwt.go`, `catrust.go`, `plan.go`, `verify.go`, their tests, `internal/cli/agent_issue.go`, `internal/cli/agent_setup.go`, their tests, `e2e/devx/dxac39_test.go`, `e2e/devx/user_dxac39_test.go`, `e2e/devx/dxac45_test.go` |
+| `D6.1` | `internal/agentsetup/jsonwrite.go`, `register.go`, `jwt.go`, `catrust.go`, `plan.go`, `verify.go`, their tests, `internal/cli/agent_issue.go`, `internal/cli/agent_setup.go`, their tests, `e2e/devx/claude_code_setup_test.go`, `e2e/devx/user_dxac39_test.go`, `e2e/devx/agent_issue_test.go` |
 | `D6.2` | `internal/agentsetup/assets/*`, `internal/agentsetup/skill_test.go`, `e2e/devx/cmd/fakeharness/*` |
-| `D6.3` | `internal/agentsetup/control.go`, `profile.go`, their tests, `e2e/devx/dxh/ensure_agent.go`, `e2e/devx/dxh/ensure_agent_test.go`, `e2e/devx/dxac26_test.go`, `dxac40_test.go`, `dxac41_test.go`, `dxac42_test.go`, `dxac43_test.go` |
-| `D6.4` | `internal/agentsetup/remote.go`, `remote_test.go`, `e2e/devx/dxac51_test.go` |
-| `D6.5` | `internal/bootstrap/agents.go`, `internal/bootstrap/next.go`, their tests, `internal/cli/bootstrap.go`, `internal/cli/bootstrap_test.go`, `e2e/devx/dxac46_test.go` |
+| `D6.3` | `internal/agentsetup/control.go`, `profile.go`, their tests, `e2e/devx/dxh/ensure_agent.go`, `e2e/devx/dxh/ensure_agent_test.go`, `e2e/devx/deny_rules_test.go`, `dxac40_test.go`, `dxac41_test.go`, `dxac42_test.go`, `dxac43_test.go` |
+| `D6.4` | `internal/agentsetup/remote.go`, `remote_test.go`, `e2e/devx/remote_mode_test.go` |
+| `D6.5` | `internal/bootstrap/agents.go`, `internal/bootstrap/next.go`, their tests, `internal/cli/bootstrap.go`, `internal/cli/bootstrap_test.go`, `e2e/devx/bootstrap_agent_setup_test.go` |
 | `D6.6` | Every layer-6 file after `D6.1` to `D6.5` merge. `docs/reviews/devx-layer-6.md`. |
 
 ## D6.0 Contract

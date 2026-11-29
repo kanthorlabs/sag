@@ -18,9 +18,9 @@ A task is done only when its verify command passes and the task is merged (READM
 | Task | Owns |
 |---|---|
 | `T5.0` | `internal/mcpserver/types.go`, `internal/endpoint/server.go` (middleware chain), `e2e/harness/api.go` (amendments), all layer-5 stub files until their owner task takes them |
-| `T5.1` | `internal/endpoint/origin.go`, `e2e/ac28_test.go` |
-| `T5.2` | `internal/mcpserver/schemas.go`, `errors.go`, `list_resources.go`, `sql_tools.go`, `e2e/ac29_test.go`, `e2e/ac30_test.go` |
-| `T5.3` | `e2e/harness/claude.go`, `e2e/ac31_test.go` |
+| `T5.1` | `internal/endpoint/origin.go`, `e2e/endpoint_auth_origin_test.go` |
+| `T5.2` | `internal/mcpserver/schemas.go`, `errors.go`, `list_resources.go`, `sql_tools.go`, `e2e/authorization_test.go`, `e2e/tool_shapes_test.go` |
+| `T5.3` | `e2e/harness/claude.go`, `e2e/claude_code_e2e_test.go` |
 
 ## T5.0 Contract
 
@@ -41,7 +41,7 @@ A task is done only when its verify command passes and the task is merged (READM
 ## T5.1 Origin check
 
 - Goal: Reject a request with an `Origin` header outside `server.allowed_origins` with `403`. Accept a request without `Origin`.
-- Owns: `internal/endpoint/origin.go`, `e2e/ac28_test.go`.
+- Owns: `internal/endpoint/origin.go`, `e2e/endpoint_auth_origin_test.go`.
 - Reads: `internal/config`, `internal/endpoint/server.go`.
 - Depends on: `T5.0`.
 - Tests first: `origin_test.go`: `TestOriginOutsideListRejected`, `TestNoOriginPasses`, `TestEmptyListRejectsAnyOrigin`, `TestListedOriginPasses`.
@@ -53,7 +53,7 @@ A task is done only when its verify command passes and the task is merged (READM
 ## T5.2 Tool contract
 
 - Goal: Give each tool the annotations, the description sentence, the input and output schemas, and the error result of PRD section 13.3.
-- Owns: `internal/mcpserver/schemas.go`, `errors.go`, `list_resources.go`, `sql_tools.go`, `e2e/ac29_test.go`, `e2e/ac30_test.go`.
+- Owns: `internal/mcpserver/schemas.go`, `errors.go`, `list_resources.go`, `sql_tools.go`, `e2e/authorization_test.go`, `e2e/tool_shapes_test.go`.
 - Reads: `internal/mcpserver/types.go`, `internal/pipeline`, `internal/inventory`.
 - Depends on: `T5.0`.
 - Tests first: `schemas_test.go`: `TestAnnotations`, `TestDescriptionSentence`, `TestStructuredEqualsText`, `TestOutputMatchesSchema`; `errors_test.go`: `TestErrorCodesClosedSet`, `TestNotFoundForForeignResource`.
@@ -65,7 +65,7 @@ A task is done only when its verify command passes and the task is merged (READM
 ## T5.3 Claude Code check
 
 - Goal: Run `claude -p` against the e2e `sag` container and find the marker value of a fixture row.
-- Owns: `e2e/harness/claude.go`, `e2e/ac31_test.go`.
+- Owns: `e2e/harness/claude.go`, `e2e/claude_code_e2e_test.go`.
 - Reads: `e2e/harness/api.go`.
 - Depends on: `T5.0`.
 - Method: write a temporary MCP config file with mode 0600 and the JWT. Run `NODE_EXTRA_CA_CERTS=<test CA> claude -p "<prompt>" --mcp-config <file> --strict-mcp-config --allowedTools mcp__sag__list_resources,mcp__sag__sql_query`. Delete the file.

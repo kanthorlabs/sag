@@ -20,12 +20,12 @@ All paths below are in `internal/adapter/postgres/` unless the path starts with 
 | Task | Owns |
 |---|---|
 | `T3.0` | `go.mod`, `go.sum`, `tree.go`, `rejection.go`, `dialect.go`, all layer-3 stub files until their owner task takes them |
-| `T3.1` | `allowlist.go`, `walk.go`, `e2e/ac14_test.go` |
-| `T3.2` | `static.go`, `relations.go`, `e2e/ac13_test.go` |
+| `T3.1` | `allowlist.go`, `walk.go`, `e2e/field_allowlist_test.go` |
+| `T3.2` | `static.go`, `relations.go`, `e2e/static_rejects_test.go` |
 | `T3.3` | `funcrules.go` |
-| `T3.4` | `catalog.go`, `e2e/ac15_test.go` |
-| `T3.5` | `render.go`, `rowcap.go`, `e2e/ac16_test.go`, `e2e/ac17_test.go` |
-| `T3.6` | `e2e/ac18_test.go`, `e2e/ac19_test.go` |
+| `T3.4` | `catalog.go`, `e2e/c1_only_effects_test.go` |
+| `T3.5` | `render.go`, `rowcap.go`, `e2e/lexer_settings_test.go`, `e2e/rendered_text_only_test.go` |
+| `T3.6` | `e2e/view_write_blocked_test.go`, `e2e/integrity_test.go` |
 
 ## T3.0 Contract
 
@@ -47,7 +47,7 @@ All paths below are in `internal/adapter/postgres/` unless the path starts with 
 ## T3.1 Allowlist and walk
 
 - Goal: Walk every populated field of the pg_query tree with `protoreflect`. Reject a node type or a field outside the allowlist.
-- Owns: `allowlist.go`, `walk.go`, `e2e/ac14_test.go`.
+- Owns: `allowlist.go`, `walk.go`, `e2e/field_allowlist_test.go`.
 - Reads: `tree.go`, `rejection.go`.
 - Depends on: `T3.0`.
 - Allowlist content:
@@ -63,7 +63,7 @@ All paths below are in `internal/adapter/postgres/` unless the path starts with 
 ## T3.2 Statement rules and credential catalogs
 
 - Goal: Allow one statement only, of shape `SELECT`, `WITH` of `SELECT` parts, or `EXPLAIN` of an allowed `SELECT` with options `format`, `verbose`, `costs`. Reject writable CTEs, `INTO`, row locks, `ParamRef`. Reject the relations of PRD section 8.6 at any depth.
-- Owns: `static.go`, `relations.go`, `e2e/ac13_test.go`.
+- Owns: `static.go`, `relations.go`, `e2e/static_rejects_test.go`.
 - Reads: `tree.go`, `rejection.go`.
 - Depends on: `T3.0`.
 - Tests first: `static_test.go`: `TestAC13_StaticRejects` (24 statements of AC13, no connection), `TestExplainOptions`, `TestWritableCTE`; `relations_test.go`: `TestCredentialCatalogsAnyDepth`, `TestCredentialCatalogsAnySchema`.
@@ -86,7 +86,7 @@ All paths below are in `internal/adapter/postgres/` unless the path starts with 
 ## T3.4 Catalog rules and volatility gate
 
 - Goal: Implement rules 1, 2, and 4 of PRD section 8.4 through `pg_proc`, `pg_operator`, and `pg_namespace` inside the request transaction. Names go as bind values.
-- Owns: `catalog.go`, `e2e/ac15_test.go`.
+- Owns: `catalog.go`, `e2e/c1_only_effects_test.go`.
 - Reads: `tree.go`, `rejection.go`, `internal/sql`.
 - Depends on: `T3.0`.
 - Volatility rule: reject a function name if any `pg_catalog` match has `provolatile = 'v'`, except `random`, `clock_timestamp`, `gen_random_uuid`, `timeofday`.
@@ -99,7 +99,7 @@ All paths below are in `internal/adapter/postgres/` unless the path starts with 
 ## T3.5 Render and row cap
 
 - Goal: Render with `pg_query.Deparse`, parse and validate the rendered text again, and build `RowCapPlan` per PRD section 8.4.
-- Owns: `render.go`, `rowcap.go`, `e2e/ac16_test.go`, `e2e/ac17_test.go`.
+- Owns: `render.go`, `rowcap.go`, `e2e/lexer_settings_test.go`, `e2e/rendered_text_only_test.go`.
 - Reads: `tree.go`, `rejection.go`, `dialect.go`.
 - Depends on: `T3.0`.
 - Tests first: `render_test.go`: `TestDeparseIndependentOfSCS` (`'a\'` renders as `E'a\\'`), `TestRenderRevalidates`, `TestRenderNormalizesWhitespace`; `rowcap_test.go`: `TestOneDeclareRequired`, `TestFetchIsMaxRowsPlusOne`, `TestExplainNoCursor`.
@@ -111,7 +111,7 @@ All paths below are in `internal/adapter/postgres/` unless the path starts with 
 ## T3.6 C2 through a view, and integrity
 
 - Goal: Prove that C2 blocks a write in code that the AST does not show, and that the full suite changes no data.
-- Owns: `e2e/ac18_test.go`, `e2e/ac19_test.go`.
+- Owns: `e2e/view_write_blocked_test.go`, `e2e/integrity_test.go`.
 - Reads: `e2e/harness/api.go`.
 - Depends on: `T3.0`.
 - Tests first: the e2e subtests below. Each registers its fixture: function `f_insert` and view `v` in `sag_e2e` for AC18; the snapshot query for AC19.
