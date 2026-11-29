@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/prompt"
 	"github.com/kanthorlabs/sag/internal/secret"
+	"github.com/kanthorlabs/sag/internal/secret/awssso"
 	secretpodman "github.com/kanthorlabs/sag/internal/secret/podman"
 	"github.com/kanthorlabs/sag/internal/service"
 	"github.com/kanthorlabs/sag/internal/stepline"
@@ -95,6 +97,14 @@ func loadAWSBackend(cfgDir string) (secret.SecureStorage, error) {
 }
 
 func credentialCreate(args []string, std IO) int {
+	if len(args) >= 2 {
+		for i, a := range args {
+			if a == "--kind" && i+1 < len(args) && args[i+1] == "aws-ssm" {
+				return credentialCreateDep(args, std)
+			}
+		}
+	}
+
 	opts, ok := parseCredentialCreateFlags(args, std)
 	if !ok {
 		return ExitUsage
@@ -528,4 +538,141 @@ func credentialDelete(args []string, std IO) int {
 		return ExitRefusal
 	}
 	return fail(std, err)
+}
+
+func credentialRefresh(args []string, std IO) int {
+	if len(args) != 1 {
+		fmt.Fprintln(std.Err, "usage: sag credential refresh <dep>")
+		return ExitUsage
+	}
+	name := args[0]
+
+	cfg, release, err := buildCfgFn()
+	if err != nil {
+		return fail(std, err)
+	}
+	defer release()
+
+	runner, ok := cfg.Podman.(podman.Runner)
+	if !ok {
+		return fail(std, errors.New("internal: unexpected podman command type"))
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return fail(std, err)
+	}
+
+	var tty *os.File
+	ttyFile, ttyErr := openTTY()
+	if ttyErr == nil {
+		tty = ttyFile
+		defer tty.Close()
+	}
+
+	opts := credential.RefreshDepOptions{
+		CfgDir:  cfg.CfgDir,
+		HomeDir: home,
+		Backend: secretpodman.New(runner),
+		RunSSOLogin: func(ctx context.Context, profile string, t *os.File) error {
+			return runSSOLogin(ctx, profile, t)
+		},
+		ServiceRestart: func(ctx context.Context, out io.Writer) error {
+			return startFn(ctx, cfg, stepline.New(out))
+		},
+		Out: std.Out,
+		Err: std.Err,
+	}
+
+	err = credential.RefreshDependency(context.Background(), name, tty, opts)
+	if err == nil {
+		return ExitOK
+	}
+	msg := err.Error()
+	if len(msg) >= 6 && msg[:6] == "refuse" {
+		fmt.Fprintf(std.Err, "sag: %v\n", err)
+		return ExitRefusal
+	}
+	return fail(std, err)
+}
+
+func runSSOLogin(ctx context.Context, profile string, tty *os.File) error {
+	cmd := exec.CommandContext(ctx, "aws", "sso", "login", "--profile", profile)
+	cmd.Stdin = tty
+	cmd.Stdout = tty
+	cmd.Stderr = tty
+	return cmd.Run()
+}
+
+func credentialCreateDep(args []string, std IO) int {
+	if len(args) == 0 {
+		fmt.Fprintln(std.Err, "usage: sag credential create <name> --kind aws-ssm --target <id> --region <region> --profile <profile> [--document <doc>] [--accept-failed-check]")
+		return ExitUsage
+	}
+	name := args[0]
+	args = args[1:]
+
+	fs := flag.NewFlagSet("credential create aws-ssm", flag.ContinueOnError)
+	fs.SetOutput(std.Err)
+
+	var target, region, profile, document string
+	var acceptFailedCheck bool
+	fs.StringVar(&target, "target", "", "EC2 instance ID of the bastion")
+	fs.StringVar(&region, "region", "", "AWS region")
+	fs.StringVar(&profile, "profile", "", "named AWS profile")
+	fs.StringVar(&document, "document", "", "SSM document name")
+	fs.BoolVar(&acceptFailedCheck, "accept-failed-check", false, "skip credential check")
+
+	if err := fs.Parse(args); err != nil {
+		return ExitUsage
+	}
+	if target == "" || region == "" || profile == "" {
+		fmt.Fprintln(std.Err, "sag: credential create --kind aws-ssm: --target, --region, and --profile are required")
+		return ExitUsage
+	}
+
+	cfg, release, err := buildCfgFn()
+	if err != nil {
+		return fail(std, err)
+	}
+	defer release()
+
+	runner, ok := cfg.Podman.(podman.Runner)
+	if !ok {
+		return fail(std, errors.New("internal: unexpected podman command type"))
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return fail(std, err)
+	}
+
+	opts := credential.CreateDepOptions{
+		Name:              name,
+		Target:            target,
+		Region:            region,
+		Profile:           profile,
+		Document:          document,
+		AcceptFailedCheck: acceptFailedCheck,
+		CfgDir:            cfg.CfgDir,
+		HomeDir:           home,
+		OpenTTY:           openTTY,
+		Backend:           secretpodman.New(runner),
+		RunSSOLogin: func(ctx context.Context, p string, t *os.File) error {
+			return runSSOLogin(ctx, p, t)
+		},
+		ServiceRestart: func(ctx context.Context, out io.Writer) error {
+			return startFn(ctx, cfg, stepline.New(out))
+		},
+		CheckCredentials: func(ctx context.Context, s awssso.SSOSecret) error {
+			return nil
+		},
+		Out: std.Out,
+		Err: std.Err,
+	}
+
+	if err := credential.CreateDep(context.Background(), opts); err != nil {
+		return fail(std, err)
+	}
+	return ExitOK
 }
