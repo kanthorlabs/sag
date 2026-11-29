@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"path/filepath"
 
 	"github.com/kanthorlabs/sag/internal/agentsetup"
+	"github.com/kanthorlabs/sag/internal/cloud"
 )
 
 func (d Deps) printEndpoint(ctx context.Context, s *State, as *agentRunState) error {
@@ -35,10 +37,40 @@ func (d Deps) printEndpoint(ctx context.Context, s *State, as *agentRunState) er
 		printTailscaleSteps(d.Print, s.TailscaleState.Address)
 	}
 
+	suggestCloudLogins(d.Print, s)
+	pathEnv := ""
+	if d.Environ != nil {
+		if env := d.Environ(); env != nil {
+			pathEnv = env["PATH"]
+		}
+	}
+	detectUnsupportedCLIs(d.Print, pathEnv)
+
 	if as.caConflict {
 		return errCATrustConflict
 	}
 	return nil
+}
+
+func suggestCloudLogins(w io.Writer, s *State) {
+	configPath := filepath.Join(s.Home, ".aws", "config")
+	profiles, err := cloud.AWS.SSOProfiles(configPath)
+	if err != nil || len(profiles) == 0 {
+		return
+	}
+	for _, p := range profiles {
+		fmt.Fprintln(w, "info aws profile "+p+" found; to create a dependency:")
+		fmt.Fprintln(w, "info   sag credential create <dep> --kind aws-ssm --profile "+p+" --target <id> --region <region>")
+		fmt.Fprintln(w, "info   sag agent setup claude-code --login-hook yes")
+	}
+}
+
+func detectUnsupportedCLIs(w io.Writer, pathEnv string) {
+	for _, p := range []cloud.Provider{cloud.Az, cloud.GCloud} {
+		if p.InPATH(pathEnv) {
+			fmt.Fprintln(w, "info "+p.Name()+" cli found; not supported in this version")
+		}
+	}
 }
 
 func printTailscaleSteps(w io.Writer, addr string) {

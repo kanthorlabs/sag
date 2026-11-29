@@ -76,6 +76,78 @@ func ParseAWSConfig(configPath, profile string) (map[string]string, error) {
 	return result, nil
 }
 
+func ListSSOProfiles(configPath string) ([]string, error) {
+	f, err := os.Open(configPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("open aws config: %w", err)
+	}
+	defer f.Close()
+
+	type section struct {
+		name   string
+		fields map[string]string
+	}
+	var sections []section
+	var current *section
+	ssoSessions := map[string]bool{}
+
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			inner := line[1 : len(line)-1]
+			current = &section{fields: map[string]string{}}
+			if strings.HasPrefix(inner, "profile ") {
+				current.name = strings.TrimPrefix(inner, "profile ")
+				sections = append(sections, *current)
+				current = &sections[len(sections)-1]
+			} else if inner == "default" {
+				current.name = "default"
+				sections = append(sections, *current)
+				current = &sections[len(sections)-1]
+			} else if strings.HasPrefix(inner, "sso-session ") {
+				sessName := strings.TrimPrefix(inner, "sso-session ")
+				ssoSessions[sessName] = true
+				current = nil
+			} else {
+				current = nil
+			}
+			continue
+		}
+		if current == nil {
+			continue
+		}
+		parts := strings.SplitN(line, "=", 2)
+		if len(parts) == 2 {
+			k := strings.TrimSpace(parts[0])
+			v := strings.TrimSpace(parts[1])
+			current.fields[k] = v
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("read aws config: %w", err)
+	}
+
+	var profiles []string
+	for _, sec := range sections {
+		if sec.fields["sso_start_url"] != "" {
+			profiles = append(profiles, sec.name)
+			continue
+		}
+		sess := sec.fields["sso_session"]
+		if sess != "" && ssoSessions[sess] {
+			profiles = append(profiles, sec.name)
+		}
+	}
+	return profiles, nil
+}
+
 func cacheKey(startUrl, ssoSession string) string {
 	key := startUrl
 	if ssoSession != "" {
