@@ -120,3 +120,12 @@ func isAWSGroupRef(ref string) (item, key string, ok bool) {
 	item, key, ok = strings.Cut(bare, "#")
 	return item, key, ok
 }
+
+func LoadAWSGroupKey(ctx context.Context, loader AWSLoader, item, key string) (secret.Credential, error) {
+	cred, err := loader.Load(ctx, item)
+	if err != nil {
+		return secret.Credential{}, err
+	}
+	raw := cred.Reveal()
+	return ExtractGroupKey(raw, item, key)
+}

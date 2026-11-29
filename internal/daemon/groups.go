@@ -3,12 +3,30 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strings"
 
 	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/secret"
 )
+
+func ExtractGroupKey(blob []byte, item, key string) (secret.Credential, error) {
+	var m map[string]string
+	parseErr := json.Unmarshal(blob, &m)
+	for i := range blob {
+		blob[i] = 0
+	}
+	if parseErr != nil {
+		return secret.Credential{}, fmt.Errorf("group item %s: invalid JSON", item)
+	}
+	val, ok := m[key]
+	if !ok {
+		return secret.Credential{}, fmt.Errorf("group item %s: key %s not found", item, key)
+	}
+	credKey := item + "#" + key
+	return secret.NewCredential(credKey, []byte(val)), nil
+}
 
 func decodeGroupItems(ctx context.Context, log *slog.Logger, cfg *config.Config, creds map[string]secret.Credential) {
 	type groupRef struct {

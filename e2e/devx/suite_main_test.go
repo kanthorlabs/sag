@@ -245,6 +245,9 @@ func TestDevxMain(t *testing.T) {
 	awsOrder := []string{
 		"DXAC31_AWSBackend",
 		"DXAC32_AWSUnavailable",
+		"SGAC21_AWSGroupCredential",
+		"SGAC24_AWSGroupContainerE2E",
+		"SGAC26_ResourceTestGrouped",
 	}
 	dxh.RunGroup(t, ctx, r, tcfg, "aws", tagImage, func(t *testing.T) {
 		dxh.EnsureLocalStack(t)

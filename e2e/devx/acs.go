@@ -377,4 +377,10 @@ var ACTable = []ACRow{
 		RunBy: "agent",
 		Tests: []ACTest{{Name: "SGAC24_AWSGroupContainerE2E", Layer: 10}},
 	},
+	{
+		ID:    "SG-AC26",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "SGAC26_ResourceTestGrouped", Layer: 10}},
+	},
 }

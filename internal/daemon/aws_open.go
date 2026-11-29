@@ -36,11 +36,20 @@ func LoadAWSRefs(ctx context.Context, loader AWSLoader, r config.Resource, creds
 		out = map[string]secret.Credential{}
 	}
 	for _, ref := range AWSRefs(r) {
-		cred, err := loader.Load(ctx, strings.TrimPrefix(string(ref), secret.BackendAWSSM+":"))
-		if err != nil {
-			return nil, err
+		item, key, isGroup := isAWSGroupRef(string(ref))
+		if isGroup {
+			cred, err := LoadAWSGroupKey(ctx, loader, item, key)
+			if err != nil {
+				return nil, err
+			}
+			out[string(ref)] = cred
+		} else {
+			cred, err := loader.Load(ctx, strings.TrimPrefix(string(ref), secret.BackendAWSSM+":"))
+			if err != nil {
+				return nil, err
+			}
+			out[string(ref)] = cred
 		}
-		out[string(ref)] = cred
 	}
 	return out, nil
 }
