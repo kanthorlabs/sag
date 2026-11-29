@@ -441,7 +441,7 @@ Port check:
 ```
 sag credential create <name> --kind <kind> --agent <sub> [--agent <sub>]... [--description <text>]
     [--tls verify-full|insecure-skip-verify|disable] [--tls-ca <pem-file>]
-    [--backend podman|aws-sm] [--stdin] [--accept-failed-check]
+    [--backend podman|aws-sm] [--group <group>] [--existing-key <key>] [--stdin] [--accept-failed-check]
 ```
 
 ### 7.2 Kind registry
@@ -545,7 +545,7 @@ sag credential inspect <name> [--json]
 
 - List and inspect never print a secret value, a part of a value, the value length, or a hash of the value.
 - List and inspect never call `Load`.
-- No source file outside tests contains the string `--showsecret`.
+- Exactly one source file outside tests contains the string `--showsecret`: the file of the Podman `ReadGroup` (PRD-groups 4.4).
 - When less than 30 days remain on `<cfg>/ca.pem`, list writes `warn endpoint certificate expires <date>; run sag bootstrap` to standard error.
 - An unreachable backend gives a `warn` line on standard error and exit 0.
 - `--json` of list: `{"credentials": [<object>]}`. `--json` of inspect: one object. The object has exactly the fields of the table.
@@ -638,6 +638,7 @@ type SecureStorage interface {
 | `List` | Return the metadata of each secret whose labels contain each key and value of `selector`. Never read a value. |
 
 - The daemon calls only `Load`. The host commands call `Put`, `Delete`, `Metadata`, and `List`, and never `Load`.
+- Exception: `GroupEditor` reads a group value on the host (PRD-groups 4.3).
 - An error never holds a value or a part of a value.
 - Each AWS call has a timeout of 10 s.
 
@@ -1035,7 +1036,7 @@ Each criterion has one e2e test, except DX-AC44, which is a Node test, and DX-AC
 | DX-AC30 | A binary with an embedded test digest pulls the image by that digest. A binary without a digest writes the dev build `warn` line. | Test build, local registry | A, B |
 | DX-AC31 | A resource with `connection: aws-sm:<name>` passes `sag resource test`. `create --backend aws-sm`, `list`, and `delete` work on the AWS backend. The tags of each created AWS secret are exactly the three labels of section 7.5. | LocalStack | A, B |
 | DX-AC32 | Three resources reference `aws-sm:` secrets, one resource references a Podman secret, and the AWS endpoint drops packets. `/healthz` returns 200 within 30 s after `sag service start`. The Podman resource is served, and each AWS resource returns `resource_unavailable`. Within 120 s after the endpoint returns, each AWS resource is served. | LocalStack | A, B |
-| DX-AC33 | The product binary ignores each `SAG_TEST_*` variable. Its symbol table has no `devxtest` symbol. No non-test source file contains `--showsecret`. | Build check | A, B |
+| DX-AC33 | The product binary ignores each `SAG_TEST_*` variable. Its symbol table has no `devxtest` symbol. Exactly one non-test source file contains `--showsecret`, the Podman `ReadGroup` file. | Build check | A, B |
 | DX-AC34 | On macOS with an installed Podman, `bootstrap --autostart yes --agent-setup claude-code=no --agent-setup pi=no` writes an `ok` or `warn` line for Podman and does not change it. `answers.json` holds the absolute `podman_path`. `/healthz` returns 200. `launchctl print gui/<uid>/net.kanthorlabs.sag` shows the agent. After `sag service stop`, `launchctl kickstart -k gui/<uid>/net.kanthorlabs.sag` gives `/healthz` 200 within 30 s. | macOS | A |
 | DX-AC35 | On macOS, `credential create`, `list`, and `delete` behave as DX-AC9, DX-AC17, and DX-AC20. The PostgreSQL container uses a free host port. | macOS, PostgreSQL container | A |
 | DX-AC36 | `sag agent issue a`, `sag credential check`, and `sag serve` on the host exit 2. A host command exits 1 while another process holds `<cfg>/lock`. Phase B: each host command as UID 0 exits 1. | Phase B clause: `sudo -n` | A, B |
