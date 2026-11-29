@@ -164,10 +164,6 @@ func (d *Dep) ReplaceSecret(sec awssso.SSOSecret) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.closed = false
-	if d.lastCh != nil {
-		_ = d.lastCh.conn.Close()
-		d.lastCh = nil
-	}
 }
 
 func buildSSMClient(region, accessKeyId, secretKey, sessionToken string) *awsssmsdk.Client {
