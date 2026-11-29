@@ -60,7 +60,7 @@ Do not run these targets — they require Podman and build container images:
 
 ## Commits and PRs
 
-The history uses conventional commits: a lowercase type, an optional scope in parentheses, a colon, a space, and a lowercase description. Examples: `docs: README`, `feat(awssm): AWS Secrets Manager backend`, `fix(ssm): dial deadline on data channel`.
+Use conventional commits: a lowercase type, an optional scope in parentheses, a colon, a space, and a lowercase description. Examples: `docs: README`, `feat(awssm): AWS Secrets Manager backend`, `fix(ssm): dial deadline on data channel`.
 
 - Do not add attribution lines to commits or PR bodies.
 - Never push to `main`. Never force-push a shared branch.
