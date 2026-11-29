@@ -1,6 +1,7 @@
 package agentsetup
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -302,17 +303,19 @@ func resolveAnswers(opts Options, asker prompt.Asker) (ResolvedAnswers, error) {
 
 		loginFile := filepath.Join(paths.Dir, "extensions", "sag-login.ts")
 		if _, err := os.Stat(loginFile); os.IsNotExist(err) {
-			storedVal := ""
-			if stored.LoginHook != nil {
-				storedVal = stored.LoginHook[loginFile]
-			}
-			val, err := prompt.ResolveYesNo(asker, opts.LoginHook, storedVal, "Install session-start hook for sag credential refresh? [y/N] ", "--login-hook")
-			if err != nil {
-				return ResolvedAnswers{}, err
-			}
-			answers.LoginHook = val
-			if opts.AnswersPath != "" && val != storedVal {
-				answers.pending = append(answers.pending, func() { saveAnswerLoginHook(opts.AnswersPath, loginFile, val) })
+			if hasAWSSSMDep(opts.SAGYamlPath) || opts.LoginHook == "yes" {
+				storedVal := ""
+				if stored.LoginHook != nil {
+					storedVal = stored.LoginHook[loginFile]
+				}
+				val, err := prompt.ResolveYesNo(asker, opts.LoginHook, storedVal, "Install session-start hook for sag credential refresh? [y/N] ", "--login-hook")
+				if err != nil {
+					return ResolvedAnswers{}, err
+				}
+				answers.LoginHook = val
+				if opts.AnswersPath != "" && val != storedVal {
+					answers.pending = append(answers.pending, func() { saveAnswerLoginHook(opts.AnswersPath, loginFile, val) })
+				}
 			}
 		} else {
 			answers.LoginHook = opts.LoginHook
@@ -326,18 +329,20 @@ func resolveAnswers(opts Options, asker prompt.Asker) (ResolvedAnswers, error) {
 		settingsPath := paths.SettingsFile
 		present, _ := loginHookClaudeCodePresent(settingsPath)
 		if !present {
-			storedVal := ""
-			if stored.LoginHook != nil {
-				storedVal = stored.LoginHook[settingsPath]
-			}
-			question := "Install session-start hook for sag credential refresh? [y/N] "
-			val, err := prompt.ResolveYesNo(asker, opts.LoginHook, storedVal, question, "--login-hook")
-			if err != nil {
-				return ResolvedAnswers{}, err
-			}
-			answers.LoginHook = val
-			if opts.AnswersPath != "" && val != storedVal {
-				answers.pending = append(answers.pending, func() { saveAnswerLoginHook(opts.AnswersPath, settingsPath, val) })
+			if hasAWSSSMDep(opts.SAGYamlPath) || opts.LoginHook == "yes" {
+				storedVal := ""
+				if stored.LoginHook != nil {
+					storedVal = stored.LoginHook[settingsPath]
+				}
+				question := "Install session-start hook for sag credential refresh? [y/N] "
+				val, err := prompt.ResolveYesNo(asker, opts.LoginHook, storedVal, question, "--login-hook")
+				if err != nil {
+					return ResolvedAnswers{}, err
+				}
+				answers.LoginHook = val
+				if opts.AnswersPath != "" && val != storedVal {
+					answers.pending = append(answers.pending, func() { saveAnswerLoginHook(opts.AnswersPath, settingsPath, val) })
+				}
 			}
 		} else {
 			answers.LoginHook = opts.LoginHook
@@ -637,4 +642,12 @@ func shellLabel(shell string) string {
 		return "an unknown shell"
 	}
 	return shell
+}
+
+func hasAWSSSMDep(path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	return bytes.Contains(data, []byte("kind: aws-ssm"))
 }

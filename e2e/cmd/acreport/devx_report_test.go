@@ -288,3 +288,25 @@ func TestDevxTestPhaseA(t *testing.T) {
 		t.Errorf("phase A gate failing = %v, want DXAC39_DefaultPath", rA.Gate.Failing)
 	}
 }
+
+func TestCLAC15NestedSubtestRecognized(t *testing.T) {
+	main := devxParsed(t, "Main",
+		devxSkeletonPass("Main"),
+		[]event{
+			{Action: "run", Test: "TestDevxMain/deps/DPAC29_ContainerSSME2E/CLAC15_DaemonReloadDepReady"},
+			{Action: "pass", Test: "TestDevxMain/deps/DPAC29_ContainerSSME2E/CLAC15_DaemonReloadDepReady", Elapsed: 0.1},
+		},
+	)
+	r := buildDevxReport(10, "A", "", []suiteRun{main}, devx.ACTable, reportVersion{Commit: "abc123"})
+
+	for _, ac := range r.ACs {
+		if ac.ID != "CL-AC15" {
+			continue
+		}
+		if ac.Status != statusPass {
+			t.Errorf("CL-AC15 status = %s; want %s", ac.Status, statusPass)
+		}
+		return
+	}
+	t.Fatal("CL-AC15 not found in report")
+}

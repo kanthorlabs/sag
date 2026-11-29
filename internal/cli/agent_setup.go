@@ -32,6 +32,7 @@ func agentSetup(args []string, std IO) int {
 	}
 	opts.CfgDir = hsPaths.Cfg
 	opts.AnswersPath = hsPaths.AnswersJSON
+	opts.SAGYamlPath = hsPaths.SAGYaml
 
 	opts.Env = makeAbsoluteConfigDirs(opts.Env)
 

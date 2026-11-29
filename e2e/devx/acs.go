@@ -357,7 +357,7 @@ var ACTable = []ACRow{
 		ID:    "CL-AC15",
 		Run:   "AB",
 		RunBy: "agent",
-		Tests: []ACTest{{Name: "DPAC29_ContainerSSME2E/CLAC15_DaemonReloadDepReady", Layer: 10}},
+		Tests: []ACTest{{Name: "CLAC15_DaemonReloadDepReady", Layer: 10}},
 	},
 	{
 		ID:    "SG-AC8",

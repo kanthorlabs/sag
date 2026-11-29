@@ -34,6 +34,7 @@ type Options struct {
 	ShellProfile string
 	Guard        string
 	LoginHook    string
+	SAGYamlPath  string
 	UnderLock    bool
 	DeferCATrust bool
 	AnswersPath  string
