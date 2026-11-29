@@ -279,7 +279,7 @@ Changes to PRD-devx 9.3:
 - Step 3 prints the grouped reference with the owned secret names.
 - Step 8 calls `RemoveKey` for an owned grouped key.
 - Step 9 prints `skip <reference> in read-only group <g>; not removed` for a key in a read-only group.
-- The pending record of an interrupted delete holds the grouped reference. A second `delete` calls `RemoveKey` again. `RemoveKey` of an absent key is a no-op.
+- The pending record of an interrupted delete gets the field `owned_group_refs`, a list of the owned grouped references. `delete` writes it together with `unowned`. A second `delete` reads the references from the record, not from a label search, and calls `RemoveKey` again. `RemoveKey` of an absent key is a no-op.
 
 ### 5.4 `sag credential list` and `inspect`
 
@@ -291,7 +291,7 @@ For a grouped reference:
 | `secrets[].backend` | The backend of the group |
 | `secrets[].role` | `connection` |
 | `secrets[].exists` | `Metadata` of the item. `null` when the backend is unreachable. It does not prove that the key exists. |
-| `secrets[].owned` | Section 5.2 |
+| `secrets[].owned` | Section 5.2: `true` when the `connection` of the `sag.yaml` entry names this key and the group is writable. `list` never derives it from a backend label for a grouped reference. |
 | `secrets[].created_at` | The creation time of the item |
 | `secrets[].mounted` | Podman only: the item is in the secret list of the container |
 
@@ -308,7 +308,9 @@ For a grouped reference:
 - The daemon reads each group item at start with `secret.Load`, as PRD 6 states.
 - Before the scrubber starts, the daemon decodes each group item that a resource references, once per item. It adds one credential per referenced key under the name `<item>#<key>`.
 - The scrubber gets every extracted value. The scrubber rules for a connection value apply, so the password part is also scrubbed.
+- After the extraction, the daemon sets every byte of the group item value to zero and removes the item from the credential map. The scrubber never gets the item value.
 - An invalid group value or an absent key makes only the resources of that reference unavailable. Every other resource is served.
+- An absent group item stops the daemon start through the existing `secret.Load` path, as for an absent dedicated Podman secret.
 
 ### 6.2 AWS groups
 
@@ -316,6 +318,7 @@ For a grouped reference:
 - The daemon reads one item at most once per 30 s. Opens that run inside that window share the value. Two resources in one group that open at start cause exactly one `GetSecretValue` call.
 - The open retry of PRD 9.1 (every 60 s) reads the item again.
 - The scrubber gets each extracted value at the time of the read.
+- After the extraction, the daemon sets every byte of the item value to zero. The 30 s window shares the extracted key values, not the item value.
 - An unreachable item, an invalid value, or an absent key makes only the resources of that reference unavailable.
 
 ### 6.3 Log events
@@ -378,11 +381,12 @@ The PRD text wins over the plan and over the tests. A test that conflicts with t
 | SG-AC8 | `sag credential create orders --group personal` on a Podman group stores the key `orders.conn` in the item, writes `connection: secret:sag-group-personal#orders.conn`, and leaves the label `sag.group=personal` as the only label of the item. `sag credential create users --group personal` adds `users.conn` and keeps `orders.conn`. | e2e (Podman) | 1 |
 | SG-AC9 | After SG-AC8, SAG serves both resources: `SELECT 1` through the MCP tool returns `1` for `orders` and for `users`. The `podman run` arguments and the Quadlet mount the item once. | e2e (Podman) | 1 |
 | SG-AC10 | `sag credential delete orders` on a grouped resource removes `orders.conn` and keeps `users.conn`. `sag credential delete users` leaves the value `{}`, and the item still exists. A second `delete users` gives `resource users not found` and changes nothing. | e2e (Podman) | 1 |
-| SG-AC11 | `sag credential list --json` and `inspect --json` of a grouped resource show the fields of section 5.4 with exactly the field set of PRD-devx 8. A recording `podman` runner and a recording AWS client see zero `--showsecret`, `GetSecretValue` and `Load` calls. The output holds no credential value. | unit | 1 |
+| SG-AC25 | Interrupted delete: a delete of a grouped resource that stops after the `sag.yaml` change writes `owned_group_refs` with the grouped reference. A second `delete` removes the key from the group item. | unit | 1 |
+| SG-AC11 | `sag credential list --json` and `inspect --json` of a grouped resource show the fields of section 5.4 with exactly the field set of PRD-devx 8. `owned` is `true` for a resource in a writable group and `false` for a resource in a read-only group. A recording `podman` runner and a recording AWS client see zero `--showsecret`, `GetSecretValue` and `Load` calls. The output holds no credential value. | unit | 1 |
 | SG-AC12 | `--group` with `--backend` gives exit 2 and the exact text. An unknown group, a read-only group without `--existing-key`, and `--existing-key` on a writable group each give exit 1 and the exact text of section 5.1. No secret and no `sag.yaml` change exist after each failure. | unit | 1 |
 | SG-AC13 | `default_group`: `create` without `--group` and without `--backend` groups the key into the default group. `create --backend podman` with a default group set creates the dedicated secret `sag-res-<name>.conn`. | unit | 1 |
 | SG-AC14 | Rollback: a failed `sag service start` after a grouped `AddKey` restores `sag.yaml` and removes the key. The other keys of the group stay. | unit | 1 |
-| SG-AC15 | Daemon Podman path: with two resources in one group and one dedicated resource, the daemon extracts both keys, registers each value and its password part with the scrubber, and opens all three. A third grouped resource whose key is absent is unavailable, logs `group key missing`, and the other three are served. An invalid group value makes only its resources unavailable. | unit | 1 |
+| SG-AC15 | Daemon Podman path: with two resources in one group and one dedicated resource, the daemon extracts both keys, registers each value and its password part with the scrubber, and opens all three. A third grouped resource whose key is absent is unavailable, logs `group key missing`, and the other three are served. An invalid group value makes only its resources unavailable. After the start, the credential map holds no entry for the group item, and the bytes of the loaded item value are zero. With the group item absent from the secrets directory, the daemon start fails with the secrets stage error. | unit | 1 |
 | SG-AC16 | DX-AC33 as changed by section 11: `--showsecret` occurs in exactly one non-test source file, the Podman `ReadGroup` file. The test fails when a second non-test file contains it. | build check | 1 |
 | SG-AC17 | e2e teardown removes a group secret by the label `sag.group`: a test creates `sag-group-e2e` with that label, runs teardown, and asserts that the secret is absent. | e2e (Podman) | 1 |
 | SG-AC18 | `create --group <ro> --existing-key infra-db.conn` on a read-only group writes only the `sag.yaml` entry with `<prefix>:<item>#infra-db.conn`. Run it for a read-only `podman` group and a read-only `aws-sm` group. A recording `podman` runner and a recording AWS client see zero mutating calls and zero value reads. `create` reads nothing from standard input or the terminal. | unit | 1 |
