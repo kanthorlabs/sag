@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestDPAC22_ParseAWSConfigMissingProfile(t *testing.T) {
+func TestParseAWSConfigMissingProfile(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "config")
 
@@ -26,7 +26,7 @@ func TestDPAC22_ParseAWSConfigMissingProfile(t *testing.T) {
 	}
 }
 
-func TestDPAC22_ParseAWSConfigFileAbsent(t *testing.T) {
+func TestParseAWSConfigFileAbsent(t *testing.T) {
 	dir := t.TempDir()
 	_, err := ParseAWSConfig(filepath.Join(dir, "nonexistent"), "myprofile")
 	if err == nil {

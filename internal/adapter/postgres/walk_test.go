@@ -135,7 +135,7 @@ func TestReadCorpusAcceptedAfterRender(t *testing.T) {
 	}
 }
 
-func TestAC14_FieldOutsideAllowlist(t *testing.T) {
+func TestWalkFieldOutsideAllowlist(t *testing.T) {
 	cases := []struct {
 		name   string
 		text   string
@@ -195,7 +195,7 @@ func TestAC14_FieldOutsideAllowlist(t *testing.T) {
 	}
 }
 
-func TestAC14_EveryExcludedFieldRejects(t *testing.T) {
+func TestWalkEveryExcludedFieldRejects(t *testing.T) {
 	checked := 0
 	for typeName, fields := range allowedNodeFields {
 		mt, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(pgQueryPackage + "." + typeName))

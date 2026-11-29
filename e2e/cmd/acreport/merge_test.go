@@ -57,7 +57,7 @@ func setAC(r report, id, status, message string) {
 	}
 }
 
-func TestAC35NeedsAllMajors(t *testing.T) {
+func TestReportNeedsAllMajors(t *testing.T) {
 	all := mergeReports(mergeInput{Reports: ciReports(19, 14, 15, 16, 17, 18), MacOSBuild: macOSSuccess}, e2e.ACTable)
 	ac35 := find(t, all, ciAC)
 	if ac35.Status != statusPass || ac35.Message != "" || len(ac35.ByMajor) != 0 {
@@ -111,7 +111,7 @@ func TestAC35NeedsAllMajors(t *testing.T) {
 	}
 }
 
-func TestAC35NeedsMacOSBuild(t *testing.T) {
+func TestReportNeedsMacOSBuild(t *testing.T) {
 	for _, result := range []string{"failure", "cancelled", "skipped"} {
 		r := mergeReports(mergeInput{Reports: ciReports(14, 15, 16, 17, 18, 19), MacOSBuild: result}, e2e.ACTable)
 		if got := find(t, r, ciAC); got.Status != statusFail || !strings.Contains(got.Message, "build-macos") || !strings.Contains(got.Message, result) {
@@ -123,7 +123,7 @@ func TestAC35NeedsMacOSBuild(t *testing.T) {
 	}
 }
 
-func TestAC31ExcludedInCI(t *testing.T) {
+func TestReportExcludesCIOnlyACs(t *testing.T) {
 	cases := map[string]func(r *report){
 		"excluded": func(*report) {},
 		"failed":   func(r *report) { setAC(*r, ciExcludedAC, statusFail, "no login") },
@@ -155,7 +155,7 @@ func TestAC31ExcludedInCI(t *testing.T) {
 	}
 }
 
-func TestAC35NeedsEachRow(t *testing.T) {
+func TestReportNeedsEachRow(t *testing.T) {
 	removeAC := func(r *report, id string) {
 		r.ACs = slices.DeleteFunc(r.ACs, func(ac acResult) bool { return ac.ID == id })
 	}

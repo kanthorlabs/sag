@@ -160,7 +160,7 @@ func waitPGReady(t *testing.T, host, port string) {
 	}
 }
 
-func TestDPAC16_PostgresQueryThroughFakeSSMAgent(t *testing.T) {
+func TestPostgresQueryThroughFakeSSMAgent(t *testing.T) {
 	t.Cleanup(func() {
 		goleak.VerifyNone(t,
 			goleak.IgnoreTopFunction("github.com/coder/websocket.(*Conn).reader"),

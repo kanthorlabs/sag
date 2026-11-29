@@ -68,7 +68,7 @@ func TestStdinNotTerminalRefused(t *testing.T) {
 	}
 }
 
-func TestAC04_RefusesNoTerminal(t *testing.T) {
+func TestJWTGenerateRefusesNoTerminal(t *testing.T) {
 	f := &fakeIssuer{}
 	f.install(t, "ac04")
 	std, out, errOut := jwtIO(false)
@@ -87,7 +87,7 @@ func TestAC04_RefusesNoTerminal(t *testing.T) {
 	}
 }
 
-func TestAC04_RefusesUnknownSub(t *testing.T) {
+func TestJWTGenerateRefusesUnknownSub(t *testing.T) {
 	f := &fakeIssuer{}
 	f.install(t, "ac04")
 	std, out, errOut := jwtIO(true)
@@ -105,7 +105,7 @@ func TestAC04_RefusesUnknownSub(t *testing.T) {
 	}
 }
 
-func TestAC04_RefusesIssuerLoadError(t *testing.T) {
+func TestJWTGenerateRefusesIssuerLoadError(t *testing.T) {
 	saved := loadJWTIssuer
 	t.Cleanup(func() { loadJWTIssuer = saved })
 	loadJWTIssuer = func() (jwtIssuer, error) { return jwtIssuer{}, errors.New("no config") }
@@ -118,7 +118,7 @@ func TestAC04_RefusesIssuerLoadError(t *testing.T) {
 	}
 }
 
-func TestAC04_RefusesBadUsage(t *testing.T) {
+func TestJWTGenerateRefusesBadUsage(t *testing.T) {
 	f := &fakeIssuer{}
 	f.install(t, "ac04")
 	for _, args := range [][]string{

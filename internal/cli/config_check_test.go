@@ -28,7 +28,7 @@ func runConfigCheck(args ...string) (int, string, string) {
 	return code, out.String(), errOut.String()
 }
 
-func TestAC01_ConfigCheckRejects(t *testing.T) {
+func TestConfigCheckRejects(t *testing.T) {
 	setConfigCheckPaths(t, Paths{Config: configFixture("ac01-valid"), Secrets: filepath.Join(t.TempDir(), "absent"), SecretUID: os.Getuid()})
 	for _, name := range []string{"ac01-inline-dsn", "ac01-unknown-key", "ac01-max-rows", "ac01-recheck-5s"} {
 		t.Run(name, func(t *testing.T) {
@@ -43,7 +43,7 @@ func TestAC01_ConfigCheckRejects(t *testing.T) {
 	}
 }
 
-func TestAC01_ValidWithoutSecretsDir(t *testing.T) {
+func TestConfigValidWithoutSecretsDir(t *testing.T) {
 	setConfigCheckPaths(t, Paths{Config: configFixture("ac01-valid"), Secrets: filepath.Join(t.TempDir(), "absent"), SecretUID: os.Getuid()})
 	if code, _, errOut := runConfigCheck("--config", configFixture("ac01-valid")); code != ExitOK {
 		t.Fatalf("exit = %d; want %d; stderr %q", code, ExitOK, errOut)

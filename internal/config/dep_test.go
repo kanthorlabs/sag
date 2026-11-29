@@ -7,7 +7,7 @@ import (
 	_ "github.com/kanthorlabs/sag/internal/dep/awsssm"
 )
 
-func TestDPAC1_ViaMoreThanOne(t *testing.T) {
+func TestDepRejectsMultipleVia(t *testing.T) {
 	mustReject(t,
 		minimal+`    via: [dep-a, dep-b]
 `,
@@ -15,7 +15,7 @@ func TestDPAC1_ViaMoreThanOne(t *testing.T) {
 	)
 }
 
-func TestDPAC1_ViaUnknownDependency(t *testing.T) {
+func TestDepViaUnknownDepRejected(t *testing.T) {
 	mustReject(t,
 		minimal+`    via: [nonexistent]
 `,
@@ -23,7 +23,7 @@ func TestDPAC1_ViaUnknownDependency(t *testing.T) {
 	)
 }
 
-func TestDPAC1_DependencyKindRequired(t *testing.T) {
+func TestDepKindRequired(t *testing.T) {
 	cfg := `version: 1
 server:
   tls_cert: secret:sag-tls-cert
@@ -42,7 +42,7 @@ resources:
 	mustReject(t, cfg, "dependency dep-a: kind is required")
 }
 
-func TestDPAC1_DependencyUnknownKind(t *testing.T) {
+func TestDepUnknownKindRejected(t *testing.T) {
 	cfg := `version: 1
 server:
   tls_cert: secret:sag-tls-cert
@@ -62,7 +62,7 @@ resources:
 	mustReject(t, cfg, "dependency dep-a: unknown kind unknown-kind")
 }
 
-func TestDPAC1_DependencyTargetRequired(t *testing.T) {
+func TestDepTargetRequired(t *testing.T) {
 	cfg := `version: 1
 server:
   tls_cert: secret:sag-tls-cert
@@ -81,7 +81,7 @@ resources:
 	mustReject(t, cfg, "dependency dep-a: target is required")
 }
 
-func TestDPAC1_DependencyRegionRequired(t *testing.T) {
+func TestDepRegionRequired(t *testing.T) {
 	cfg := `version: 1
 server:
   tls_cert: secret:sag-tls-cert
@@ -100,7 +100,7 @@ resources:
 	mustReject(t, cfg, "dependency dep-a: region is required")
 }
 
-func TestDPAC1_DependencyProfileRequired(t *testing.T) {
+func TestDepProfileRequired(t *testing.T) {
 	cfg := `version: 1
 server:
   tls_cert: secret:sag-tls-cert
@@ -119,7 +119,7 @@ resources:
 	mustReject(t, cfg, "dependency dep-a: profile is required")
 }
 
-func TestDPAC1_DependencyViaOnDepRejected(t *testing.T) {
+func TestDepViaOnDepRejected(t *testing.T) {
 	cfg := `version: 1
 server:
   tls_cert: secret:sag-tls-cert
@@ -140,7 +140,7 @@ resources:
 	mustReject(t, cfg, "dependency dep-a: via on a dependency is not supported in this version")
 }
 
-func TestDPAC1_DependencyNamePatternRejected(t *testing.T) {
+func TestDepNamePatternRejected(t *testing.T) {
 	cfg := `version: 1
 server:
   tls_cert: secret:sag-tls-cert
@@ -160,7 +160,7 @@ resources:
 	mustReject(t, cfg, "name must match")
 }
 
-func TestDPAC1_UnknownFieldInDependency(t *testing.T) {
+func TestDepUnknownFieldRejected(t *testing.T) {
 	cfg := `version: 1
 server:
   tls_cert: secret:sag-tls-cert
@@ -181,7 +181,7 @@ resources:
 	mustReject(t, cfg, "dependency dep-a: unknown field unknown_field")
 }
 
-func TestDPAC1_ValidDependency(t *testing.T) {
+func TestDepValidConfig(t *testing.T) {
 	cfg, err := Load(filepath.Join("testdata", "dp-ac1-valid-dep.yaml"))
 	if err != nil {
 		t.Fatalf("Load: %v", err)

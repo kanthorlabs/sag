@@ -499,7 +499,7 @@ resources:
     via: [bastion]
 `
 
-func TestDPAC_B2b_AWSDialRoutesThroughDep(t *testing.T) {
+func TestAWSDialRoutesThroughDep(t *testing.T) {
 	fake := resetFake(t)
 
 	cfg, err := config.Parse([]byte(awsUnitConfigWithVia))
@@ -559,7 +559,7 @@ func TestDPAC_B2b_AWSDialRoutesThroughDep(t *testing.T) {
 	sup.Wait()
 }
 
-func TestDPAC_B2b_NilSupGivesNilDial(t *testing.T) {
+func TestNilSupGivesNilDial(t *testing.T) {
 	fake := resetFake(t)
 
 	cfg, err := config.Parse([]byte(awsUnitConfigWithVia))
