@@ -122,6 +122,14 @@ func credentialCreate(args []string, std IO) int {
 	}
 
 	podmanBackend := secretpodman.New(runner)
+
+	if opts.Group == "" && !opts.BackendExplicit {
+		sagCfg, err := loadSAGConfig(cfg.CfgDir)
+		if err == nil && sagCfg.Storage.DefaultGroup != "" {
+			opts.Group = sagCfg.Storage.DefaultGroup
+		}
+	}
+
 	var storage secret.SecureStorage
 	if opts.Group != "" {
 		sagCfg, err := loadSAGConfig(cfg.CfgDir)
@@ -280,6 +288,12 @@ func parseCredentialCreateFlags(args []string, std IO) (credential.CreateOptions
 		fmt.Fprintln(std.Err, credentialCreateUsage)
 		return credential.CreateOptions{}, false
 	}
+	backendExplicit := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "backend" {
+			backendExplicit = true
+		}
+	})
 	if group != "" && backend != "" {
 		fmt.Fprintln(std.Err, "sag: credential create: --group and --backend are mutually exclusive")
 		return credential.CreateOptions{}, false
@@ -323,6 +337,7 @@ func parseCredentialCreateFlags(args []string, std IO) (credential.CreateOptions
 		Name:              name,
 		Kind:              kind,
 		Backend:           backend,
+		BackendExplicit:   backendExplicit,
 		Group:             group,
 		ExistingKey:       existingKey,
 		Agents:            []string(agents),

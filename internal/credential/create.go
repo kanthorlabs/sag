@@ -26,12 +26,13 @@ type CreateOptions struct {
 	AcceptFailedCheck bool
 	Backend           string
 
-	Group         string
-	GroupItem     string
-	GroupBackend  string
-	GroupWritable bool
-	ExistingKey   string
-	GroupStorage  secret.GroupStorage
+	Group           string
+	GroupItem       string
+	GroupBackend    string
+	GroupWritable   bool
+	ExistingKey     string
+	GroupStorage    secret.GroupStorage
+	BackendExplicit bool
 
 	CfgDir string
 
