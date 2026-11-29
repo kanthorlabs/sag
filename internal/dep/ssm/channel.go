@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"sync"
 	"time"
 
@@ -80,15 +81,15 @@ type channelConn struct {
 	readBuf    []byte
 	inExpected int64
 	inBuf      map[int64][]byte
-	readDL     time.Time
+	readDL     *connDeadline
 
 	writeMu   sync.Mutex
 	pauseCond *sync.Cond
 	paused    bool
 	seqOut    int64
 	closed    bool
-	writeDL   time.Time
 	outBuf    map[int64]outBufEntry
+	writeDL   *connDeadline
 
 	agentVersion string
 	connHost     string
@@ -134,6 +135,8 @@ func openChannel(ctx context.Context, streamURL, tokenValue, connHost, connPort 
 		retxInterval: retxInterval,
 		pingNotify:   opts.pingNotify,
 		stopCh:       make(chan struct{}),
+		readDL:       newConnDeadline(),
+		writeDL:      newConnDeadline(),
 	}
 	c.pauseCond = sync.NewCond(&c.writeMu)
 
@@ -435,19 +438,15 @@ func (c *channelConn) Read(b []byte) (int, error) {
 	c.readMu.Lock()
 	defer c.readMu.Unlock()
 
+	expired := c.readDL.wait()
+	if isClosedChan(expired) {
+		return 0, os.ErrDeadlineExceeded
+	}
+
 	if len(c.readBuf) > 0 {
 		n := copy(b, c.readBuf)
 		c.readBuf = c.readBuf[n:]
 		return n, nil
-	}
-
-	var ctx context.Context
-	var cancel context.CancelFunc
-	if !c.readDL.IsZero() {
-		ctx, cancel = context.WithDeadline(c.wsCtx, c.readDL)
-		defer cancel()
-	} else {
-		ctx = c.wsCtx
 	}
 
 	select {
@@ -464,8 +463,10 @@ func (c *channelConn) Read(b []byte) (int, error) {
 			copy(c.readBuf, item.data[n:])
 		}
 		return n, nil
-	case <-ctx.Done():
-		return 0, ctx.Err()
+	case <-expired:
+		return 0, os.ErrDeadlineExceeded
+	case <-c.wsCtx.Done():
+		return 0, c.wsCtx.Err()
 	}
 }
 
@@ -474,24 +475,34 @@ func (c *channelConn) Write(b []byte) (int, error) {
 		return 0, nil
 	}
 
+	expired := c.writeDL.wait()
+	writeCtx, cancel := context.WithCancel(c.wsCtx)
+	defer cancel()
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		select {
+		case <-expired:
+			cancel()
+			c.writeMu.Lock()
+			c.pauseCond.Broadcast()
+			c.writeMu.Unlock()
+		case <-done:
+		}
+	}()
+
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 
-	for c.paused {
+	for c.paused && !c.closed && !isClosedChan(expired) {
 		c.pauseCond.Wait()
 	}
 
 	if c.closed {
 		return 0, net.ErrClosed
 	}
-
-	var writeCtx context.Context
-	var cancel context.CancelFunc
-	if !c.writeDL.IsZero() {
-		writeCtx, cancel = context.WithDeadline(c.wsCtx, c.writeDL)
-		defer cancel()
-	} else {
-		writeCtx = c.wsCtx
+	if isClosedChan(expired) {
+		return 0, os.ErrDeadlineExceeded
 	}
 
 	payload := make([]byte, len(b))
@@ -513,6 +524,9 @@ func (c *channelConn) Write(b []byte) (int, error) {
 	if err := c.ws.Write(writeCtx, websocket.MessageBinary, encoded); err != nil {
 		delete(c.outBuf, seq)
 		c.seqOut--
+		if isClosedChan(expired) {
+			return 0, os.ErrDeadlineExceeded
+		}
 		return 0, err
 	}
 	return len(b), nil
@@ -595,26 +609,18 @@ func (c *channelConn) LocalAddr() net.Addr  { return ssmAddr{} }
 func (c *channelConn) RemoteAddr() net.Addr { return ssmAddr{} }
 
 func (c *channelConn) SetDeadline(t time.Time) error {
-	c.readMu.Lock()
-	c.readDL = t
-	c.readMu.Unlock()
-	c.writeMu.Lock()
-	c.writeDL = t
-	c.writeMu.Unlock()
+	c.readDL.set(t)
+	c.writeDL.set(t)
 	return nil
 }
 
 func (c *channelConn) SetReadDeadline(t time.Time) error {
-	c.readMu.Lock()
-	c.readDL = t
-	c.readMu.Unlock()
+	c.readDL.set(t)
 	return nil
 }
 
 func (c *channelConn) SetWriteDeadline(t time.Time) error {
-	c.writeMu.Lock()
-	c.writeDL = t
-	c.writeMu.Unlock()
+	c.writeDL.set(t)
 	return nil
 }
 
