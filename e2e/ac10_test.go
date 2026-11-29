@@ -17,42 +17,42 @@ import (
 )
 
 const (
-	ac10Sub     = "ac10"
-	ac10Strict  = "strict"
-	ac10Skip    = "skip"
-	ac10Warning = "resource preflight warning"
-	ac10Failed  = "resource preflight failed"
-	ac10TLS     = "preflight TLS handshake failed"
+	tlsSub             = "ac10"
+	strictTLS          = "strict"
+	skipTLS            = "skip"
+	preflightWarning   = "resource preflight warning"
+	preflightFailed    = "resource preflight failed"
+	tlsHandshakeFailed = "preflight TLS handshake failed"
 )
 
-var ac10Results = []string{"resource served", "resource preflight refused", "resource preflight failed"}
+var preflightResultMessages = []string{"resource served", "resource preflight refused", "resource preflight failed"}
 
 func init() {
 	harness.Register(harness.AC{
 		ID:     "AC10",
 		Phase:  harness.PhaseParallel,
-		Agents: []harness.AgentSpec{{Sub: ac10Sub, Name: "AC10"}},
+		Agents: []harness.AgentSpec{{Sub: tlsSub, Name: "AC10"}},
 		Resources: []harness.ResourceSpec{
 			{
-				Name:       ac10Strict,
+				Name:       strictTLS,
 				Containers: []string{harness.ContainerSAG},
 				TLS:        core.TLSVerifyFull,
 				NoTLSCA:    true,
-				Agents:     []string{ac10Sub},
+				Agents:     []string{tlsSub},
 			},
 			{
-				Name:       ac10Skip,
+				Name:       skipTLS,
 				Containers: []string{harness.ContainerSAG},
 				TLS:        core.TLSInsecureSkipVerify,
 				NoTLSCA:    true,
-				Agents:     []string{ac10Sub},
+				Agents:     []string{tlsSub},
 			},
 		},
 		Run: runAC10,
 	})
 }
 
-type ac10LogLine struct {
+type preflightLogLine struct {
 	Msg      string `json:"msg"`
 	Resource string `json:"resource"`
 	Cause    string `json:"cause"`
@@ -62,63 +62,63 @@ func runAC10(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	strict, err := env.Exec(ctx, harness.ContainerSAG, "sag", "resource", "test", ac10Strict)
+	strict, err := env.Exec(ctx, harness.ContainerSAG, "sag", "resource", "test", strictTLS)
 	if err != nil {
-		t.Fatalf("podman exec sag resource test %s: %v", ac10Strict, err)
+		t.Fatalf("podman exec sag resource test %s: %v", strictTLS, err)
 	}
 	if strict.ExitCode == 0 {
-		t.Fatalf("sag resource test %s exited 0 with verify-full and an unknown CA; output %q", ac10Strict, strict.Stdout+strict.Stderr)
+		t.Fatalf("sag resource test %s exited 0 with verify-full and an unknown CA; output %q", strictTLS, strict.Stdout+strict.Stderr)
 	}
-	if !strings.Contains(strict.Stdout, ac10TLS) {
-		t.Fatalf("sag resource test %s output %q; want the cause %q", ac10Strict, strict.Stdout+strict.Stderr, ac10TLS)
+	if !strings.Contains(strict.Stdout, tlsHandshakeFailed) {
+		t.Fatalf("sag resource test %s output %q; want the cause %q", strictTLS, strict.Stdout+strict.Stderr, tlsHandshakeFailed)
 	}
 
-	skip, err := env.Exec(ctx, harness.ContainerSAG, "sag", "resource", "test", ac10Skip)
+	skip, err := env.Exec(ctx, harness.ContainerSAG, "sag", "resource", "test", skipTLS)
 	if err != nil {
-		t.Fatalf("podman exec sag resource test %s: %v", ac10Skip, err)
+		t.Fatalf("podman exec sag resource test %s: %v", skipTLS, err)
 	}
 	if skip.ExitCode != 0 || strings.Count(skip.Stdout, "warning: ") != 1 {
-		t.Fatalf("sag resource test %s exited %d; output %q; want exit 0 with exactly one warning", ac10Skip, skip.ExitCode, skip.Stdout+skip.Stderr)
+		t.Fatalf("sag resource test %s exited %d; output %q; want exit 0 with exactly one warning", skipTLS, skip.ExitCode, skip.Stdout+skip.Stderr)
 	}
 
-	names := ac10ListResources(ctx, t, env)
-	if !slices.Contains(names, ac10Skip) || slices.Contains(names, ac10Strict) {
-		t.Fatalf("list_resources = %v; want %s and no %s", names, ac10Skip, ac10Strict)
+	names := listTLSResources(ctx, t, env)
+	if !slices.Contains(names, skipTLS) || slices.Contains(names, strictTLS) {
+		t.Fatalf("list_resources = %v; want %s and no %s", names, skipTLS, strictTLS)
 	}
 
 	logs, err := env.Logs(ctx, harness.ContainerSAG)
 	if err != nil {
 		t.Fatalf("podman logs: %v", err)
 	}
-	skipRuns, skipWarnings, _ := ac10PreflightRuns(logs, ac10Skip)
+	skipRuns, skipWarnings, _ := preflightRunStats(logs, skipTLS)
 	if skipRuns < 1 {
-		t.Fatalf("daemon log has no preflight result for %s:\n%s", ac10Skip, logs)
+		t.Fatalf("daemon log has no preflight result for %s:\n%s", skipTLS, logs)
 	}
 	for i, n := range skipWarnings {
 		if n != 1 {
-			t.Fatalf("preflight run %d of %s logged %d warnings; want exactly one:\n%s", i+1, ac10Skip, n, logs)
+			t.Fatalf("preflight run %d of %s logged %d warnings; want exactly one:\n%s", i+1, skipTLS, n, logs)
 		}
 	}
-	strictRuns, strictWarnings, strictServed := ac10PreflightRuns(logs, ac10Strict)
+	strictRuns, strictWarnings, strictServed := preflightRunStats(logs, strictTLS)
 	if strictRuns < 1 || slices.ContainsFunc(strictWarnings, func(n int) bool { return n != 0 }) {
-		t.Fatalf("daemon log for %s has %d runs with warnings %v; want at least one run and no warning:\n%s", ac10Strict, strictRuns, strictWarnings, logs)
+		t.Fatalf("daemon log for %s has %d runs with warnings %v; want at least one run and no warning:\n%s", strictTLS, strictRuns, strictWarnings, logs)
 	}
 	if strictServed {
-		t.Fatalf("daemon log serves %s:\n%s", ac10Strict, logs)
+		t.Fatalf("daemon log serves %s:\n%s", strictTLS, logs)
 	}
-	if causes := ac10ResultCauses(logs, ac10Strict); len(causes) < 1 || slices.ContainsFunc(causes, func(c string) bool { return c != ac10TLS }) {
-		t.Fatalf("daemon log result causes for %s = %q; want each %q:\n%s", ac10Strict, causes, ac10TLS, logs)
+	if causes := preflightFailureCauses(logs, strictTLS); len(causes) < 1 || slices.ContainsFunc(causes, func(c string) bool { return c != tlsHandshakeFailed }) {
+		t.Fatalf("daemon log result causes for %s = %q; want each %q:\n%s", strictTLS, causes, tlsHandshakeFailed, logs)
 	}
 }
 
-func ac10ResultCauses(logs, resource string) []string {
+func preflightFailureCauses(logs, resource string) []string {
 	var causes []string
 	for _, line := range strings.Split(logs, "\n") {
-		var l ac10LogLine
-		if json.Unmarshal([]byte(line), &l) != nil || l.Resource != resource || !slices.Contains(ac10Results, l.Msg) {
+		var l preflightLogLine
+		if json.Unmarshal([]byte(line), &l) != nil || l.Resource != resource || !slices.Contains(preflightResultMessages, l.Msg) {
 			continue
 		}
-		if l.Msg != ac10Failed {
+		if l.Msg != preflightFailed {
 			causes = append(causes, l.Msg)
 			continue
 		}
@@ -127,20 +127,20 @@ func ac10ResultCauses(logs, resource string) []string {
 	return causes
 }
 
-func ac10PreflightRuns(logs, resource string) (int, []int, bool) {
+func preflightRunStats(logs, resource string) (int, []int, bool) {
 	var warnings []int
 	pending := 0
 	served := false
 	for _, line := range strings.Split(logs, "\n") {
-		var l ac10LogLine
+		var l preflightLogLine
 		if json.Unmarshal([]byte(strings.TrimSpace(line)), &l) != nil || l.Resource != resource {
 			continue
 		}
 		switch {
-		case l.Msg == ac10Warning:
+		case l.Msg == preflightWarning:
 			pending++
-		case slices.Contains(ac10Results, l.Msg):
-			served = served || l.Msg == ac10Results[0]
+		case slices.Contains(preflightResultMessages, l.Msg):
+			served = served || l.Msg == preflightResultMessages[0]
 			warnings = append(warnings, pending)
 			pending = 0
 		}
@@ -148,9 +148,9 @@ func ac10PreflightRuns(logs, resource string) (int, []int, bool) {
 	return len(warnings), warnings, served
 }
 
-func ac10ListResources(ctx context.Context, t *testing.T, env harness.Env) []string {
+func listTLSResources(ctx context.Context, t *testing.T, env harness.Env) []string {
 	t.Helper()
-	session, err := env.Client(ctx, harness.ContainerSAG, ac10Sub)
+	session, err := env.Client(ctx, harness.ContainerSAG, tlsSub)
 	if err != nil {
 		t.Fatalf("MCP client: %v", err)
 	}

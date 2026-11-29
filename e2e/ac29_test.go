@@ -16,38 +16,38 @@ import (
 )
 
 const (
-	ac29SubA      = "ac29a"
-	ac29SubB      = "ac29b"
-	ac29OwnA      = "ac29a"
-	ac29OnlyB     = "only-b"
-	ac29Missing   = "ac29-missing"
-	ac29NotFound  = "not_found"
-	ac29Message   = "resource not found"
-	ac29ServeWait = 70 * time.Second
+	authzSubA            = "ac29a"
+	authzSubB            = "ac29b"
+	authzOwnA            = "ac29a"
+	authzOnlyB           = "only-b"
+	authzMissingResource = "ac29-missing"
+	notFoundCode         = "not_found"
+	notFoundMessage      = "resource not found"
+	authzServeWait       = 70 * time.Second
 )
 
 func init() {
 	harness.Register(harness.AC{
 		ID:     "AC29",
 		Phase:  harness.PhaseParallel,
-		Agents: []harness.AgentSpec{{Sub: ac29SubA, Name: "AC29A"}, {Sub: ac29SubB, Name: "AC29B"}},
+		Agents: []harness.AgentSpec{{Sub: authzSubA, Name: "AC29A"}, {Sub: authzSubB, Name: "AC29B"}},
 		Resources: []harness.ResourceSpec{
-			{Name: ac29OwnA, Agents: []string{ac29SubA}},
-			{Name: ac29OnlyB, Agents: []string{ac29SubB}},
+			{Name: authzOwnA, Agents: []string{authzSubA}},
+			{Name: authzOnlyB, Agents: []string{authzSubB}},
 		},
 		Run: runAC29,
 	})
 }
 
-type ac29Error struct {
+type authzError struct {
 	Code      string `json:"code"`
 	Message   string `json:"message"`
 	RequestID string `json:"request_id"`
 }
 
-func ac29Listed(ctx context.Context, t *testing.T, session *mcp.ClientSession, want string) []string {
+func waitResourceListed(ctx context.Context, t *testing.T, session *mcp.ClientSession, want string) []string {
 	t.Helper()
-	deadline := time.Now().Add(ac29ServeWait)
+	deadline := time.Now().Add(authzServeWait)
 	for {
 		res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_resources", Arguments: map[string]any{}})
 		if err != nil || res.IsError {
@@ -69,13 +69,13 @@ func ac29Listed(ctx context.Context, t *testing.T, session *mcp.ClientSession, w
 			return names
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("list_resources = %v; %s is not served after %s", names, want, ac29ServeWait)
+			t.Fatalf("list_resources = %v; %s is not served after %s", names, want, authzServeWait)
 		}
 		time.Sleep(2 * time.Second)
 	}
 }
 
-func ac29Call(ctx context.Context, t *testing.T, session *mcp.ClientSession, tool string, args map[string]any) ac29Error {
+func callAuthzTool(ctx context.Context, t *testing.T, session *mcp.ClientSession, tool string, args map[string]any) authzError {
 	t.Helper()
 	res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: tool, Arguments: args})
 	if err != nil {
@@ -85,7 +85,7 @@ func ac29Call(ctx context.Context, t *testing.T, session *mcp.ClientSession, too
 	if !res.IsError || res.StructuredContent != nil {
 		t.Fatalf("%s %v = %s; want an error result without structured content", tool, args, text)
 	}
-	var out ac29Error
+	var out authzError
 	if err := json.Unmarshal([]byte(text), &out); err != nil || len(out.RequestID) != 26 {
 		t.Fatalf("%s %v error text %q: %v", tool, args, text, err)
 	}
@@ -96,20 +96,20 @@ func runAC29(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	sessionB, err := env.Client(ctx, harness.ContainerSAG, ac29SubB)
+	sessionB, err := env.Client(ctx, harness.ContainerSAG, authzSubB)
 	if err != nil {
-		t.Fatalf("client %s: %v", ac29SubB, err)
+		t.Fatalf("client %s: %v", authzSubB, err)
 	}
 	defer sessionB.Close()
-	ac29Listed(ctx, t, sessionB, ac29OnlyB)
+	waitResourceListed(ctx, t, sessionB, authzOnlyB)
 
-	sessionA, err := env.Client(ctx, harness.ContainerSAG, ac29SubA)
+	sessionA, err := env.Client(ctx, harness.ContainerSAG, authzSubA)
 	if err != nil {
-		t.Fatalf("client %s: %v", ac29SubA, err)
+		t.Fatalf("client %s: %v", authzSubA, err)
 	}
 	defer sessionA.Close()
-	if names := ac29Listed(ctx, t, sessionA, ac29OwnA); slices.Contains(names, ac29OnlyB) {
-		t.Fatalf("list_resources for %s = %v; want no %s", ac29SubA, names, ac29OnlyB)
+	if names := waitResourceListed(ctx, t, sessionA, authzOwnA); slices.Contains(names, authzOnlyB) {
+		t.Fatalf("list_resources for %s = %v; want no %s", authzSubA, names, authzOnlyB)
 	}
 
 	calls := []struct {
@@ -121,15 +121,15 @@ func runAC29(t *testing.T, env harness.Env) {
 		{"sql_describe_table", map[string]any{"table": "pg_class", "schema": "pg_catalog"}},
 	}
 	for _, c := range calls {
-		var bodies []ac29Error
-		for _, resource := range []string{ac29OnlyB, ac29Missing} {
+		var bodies []authzError
+		for _, resource := range []string{authzOnlyB, authzMissingResource} {
 			args := map[string]any{"resource": resource}
 			for k, v := range c.args {
 				args[k] = v
 			}
-			got := ac29Call(ctx, t, sessionA, c.tool, args)
-			if got.Code != ac29NotFound || got.Message != ac29Message || strings.Contains(got.Message, resource) {
-				t.Fatalf("%s on %s for %s = %+v; want %s, %q", c.tool, resource, ac29SubA, got, ac29NotFound, ac29Message)
+			got := callAuthzTool(ctx, t, sessionA, c.tool, args)
+			if got.Code != notFoundCode || got.Message != notFoundMessage || strings.Contains(got.Message, resource) {
+				t.Fatalf("%s on %s for %s = %+v; want %s, %q", c.tool, resource, authzSubA, got, notFoundCode, notFoundMessage)
 			}
 			got.RequestID = ""
 			bodies = append(bodies, got)

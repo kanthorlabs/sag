@@ -16,22 +16,22 @@ import (
 )
 
 const (
-	ac13Sub          = "ac13"
-	ac13Resource     = "ac13"
-	ac13Database     = "sag_ac13"
-	ac13FirstNumber  = 913001
-	ac13Rejected     = "query_rejected"
-	ac13Unavailable  = "resource_unavailable"
-	ac13ParseMessage = "statement does not parse"
+	staticSub             = "ac13"
+	staticResource        = "ac13"
+	staticDatabase        = "sag_ac13"
+	firstStaticNumber     = 913001
+	queryRejectedCode     = "query_rejected"
+	staticUnavailableCode = "resource_unavailable"
+	parseErrorMessage     = "statement does not parse"
 )
 
-type ac13Case struct {
+type staticRejectCase struct {
 	text   string
 	reason string
 }
 
-func ac13Cases() []ac13Case {
-	return []ac13Case{
+func staticRejectCases() []staticRejectCase {
+	return []staticRejectCase{
 		{"INSERT INTO ac13_t VALUES (913001)", "statement:InsertStmt"},
 		{"UPDATE ac13_t SET id = 913002", "statement:UpdateStmt"},
 		{"DELETE FROM ac13_t WHERE id = 913003", "statement:DeleteStmt"},
@@ -63,28 +63,28 @@ func init() {
 	harness.Register(harness.AC{
 		ID:     "AC13",
 		Phase:  harness.PhaseParallel,
-		Agents: []harness.AgentSpec{{Sub: ac13Sub, Name: "AC13"}},
+		Agents: []harness.AgentSpec{{Sub: staticSub, Name: "AC13"}},
 		Resources: []harness.ResourceSpec{{
-			Name:       ac13Resource,
+			Name:       staticResource,
 			Containers: []string{harness.ContainerSAG},
-			Database:   ac13Database,
-			Agents:     []string{ac13Sub},
+			Database:   staticDatabase,
+			Agents:     []string{staticSub},
 		}},
 		Run: runAC13,
 	})
 }
 
-type ac13ToolError struct {
+type staticQueryError struct {
 	Code      string `json:"code"`
 	Message   string `json:"message"`
 	RequestID string `json:"request_id"`
 }
 
-func ac13Query(ctx context.Context, t *testing.T, session *mcp.ClientSession, text string) ac13ToolError {
+func queryStaticResource(ctx context.Context, t *testing.T, session *mcp.ClientSession, text string) staticQueryError {
 	t.Helper()
 	res, err := session.CallTool(ctx, &mcp.CallToolParams{
 		Name:      "sql_query",
-		Arguments: map[string]any{"resource": ac13Resource, "sql": text},
+		Arguments: map[string]any{"resource": staticResource, "sql": text},
 	})
 	if err != nil {
 		t.Fatalf("sql_query %q: %v", text, err)
@@ -96,27 +96,27 @@ func ac13Query(ctx context.Context, t *testing.T, session *mcp.ClientSession, te
 	if !ok {
 		t.Fatalf("sql_query %q error content is %T", text, res.Content[0])
 	}
-	var out ac13ToolError
+	var out staticQueryError
 	if err := json.Unmarshal([]byte(tc.Text), &out); err != nil {
 		t.Fatalf("sql_query %q error %q: %v", text, tc.Text, err)
 	}
 	return out
 }
 
-func ac13WaitServed(ctx context.Context, t *testing.T, session *mcp.ClientSession, probe string) {
+func waitStaticServed(ctx context.Context, t *testing.T, session *mcp.ClientSession, probe string) {
 	t.Helper()
 	deadline := time.Now().Add(70 * time.Second)
-	for ac13Query(ctx, t, session, probe).Code == ac13Unavailable {
+	for queryStaticResource(ctx, t, session, probe).Code == staticUnavailableCode {
 		if time.Now().After(deadline) {
-			t.Fatalf("resource %s is not served after 70 s", ac13Resource)
+			t.Fatalf("resource %s is not served after 70 s", staticResource)
 		}
 		time.Sleep(2 * time.Second)
 	}
 }
 
-func ac13WantMessage(c ac13Case) string {
+func staticRejectMessage(c staticRejectCase) string {
 	if c.reason == "" {
-		return ac13ParseMessage
+		return parseErrorMessage
 	}
 	return rejectionMessage(c.reason)
 }
@@ -124,30 +124,30 @@ func ac13WantMessage(c ac13Case) string {
 func runAC13(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	cases := ac13Cases()
+	cases := staticRejectCases()
 	if len(cases) != 24 {
 		t.Fatalf("AC13 list has %d statements; want 24", len(cases))
 	}
 	for i, c := range cases {
-		number := fmt.Sprint(ac13FirstNumber + i)
+		number := fmt.Sprint(firstStaticNumber + i)
 		if !strings.Contains(c.text, number) {
 			t.Fatalf("AC13 statement %d %q does not carry its number %s", i+1, c.text, number)
 		}
 	}
 
-	session, err := env.Client(ctx, harness.ContainerSAG, ac13Sub)
+	session, err := env.Client(ctx, harness.ContainerSAG, staticSub)
 	if err != nil {
 		t.Fatalf("MCP client: %v", err)
 	}
 	defer session.Close()
 
 	start := time.Now()
-	ac13WaitServed(ctx, t, session, cases[0].text)
+	waitStaticServed(ctx, t, session, cases[0].text)
 	reasons := map[string]string{}
 	for _, c := range cases {
-		got := ac13Query(ctx, t, session, c.text)
-		if got.Code != ac13Rejected || got.Message != ac13WantMessage(c) {
-			t.Errorf("sql_query %q = %+v; want code %q and message %q", c.text, got, ac13Rejected, ac13WantMessage(c))
+		got := queryStaticResource(ctx, t, session, c.text)
+		if got.Code != queryRejectedCode || got.Message != staticRejectMessage(c) {
+			t.Errorf("sql_query %q = %+v; want code %q and message %q", c.text, got, queryRejectedCode, staticRejectMessage(c))
 		}
 		if c.reason != "" {
 			reasons[got.RequestID] = c.reason
@@ -160,7 +160,7 @@ func runAC13(t *testing.T, env harness.Env) {
 		t.Fatalf("PostgreSQL logs: %v", err)
 	}
 	for i := range cases {
-		if number := fmt.Sprint(ac13FirstNumber + i); strings.Contains(logs, number) {
+		if number := fmt.Sprint(firstStaticNumber + i); strings.Contains(logs, number) {
 			t.Errorf("PostgreSQL log holds statement number %s; SAG sent a rejected statement to the server", number)
 		}
 	}

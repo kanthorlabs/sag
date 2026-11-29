@@ -15,21 +15,21 @@ import (
 )
 
 const (
-	ac09Sub      = "ac09"
-	ac09Resource = "pg13"
-	ac09Major    = 13
+	pg13Sub      = "ac09"
+	pg13Resource = "pg13"
+	pg13Major    = 13
 )
 
 func init() {
 	harness.Register(harness.AC{
 		ID:     "AC09",
 		Phase:  harness.PhaseParallel,
-		Agents: []harness.AgentSpec{{Sub: ac09Sub, Name: "AC09"}},
+		Agents: []harness.AgentSpec{{Sub: pg13Sub, Name: "AC09"}},
 		Resources: []harness.ResourceSpec{{
-			Name:       ac09Resource,
+			Name:       pg13Resource,
 			Containers: []string{harness.ContainerSAG},
-			PGMajor:    ac09Major,
-			Agents:     []string{ac09Sub},
+			PGMajor:    pg13Major,
+			Agents:     []string{pg13Sub},
 		}},
 		Run: runAC09,
 	})
@@ -39,19 +39,19 @@ func runAC09(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	res, err := env.Exec(ctx, harness.ContainerSAG, "sag", "resource", "test", ac09Resource)
+	res, err := env.Exec(ctx, harness.ContainerSAG, "sag", "resource", "test", pg13Resource)
 	if err != nil {
-		t.Fatalf("podman exec sag resource test %s: %v", ac09Resource, err)
+		t.Fatalf("podman exec sag resource test %s: %v", pg13Resource, err)
 	}
 	output := res.Stdout + res.Stderr
 	if res.ExitCode == 0 {
-		t.Fatalf("sag resource test %s exited 0 on PostgreSQL 13; output %q", ac09Resource, output)
+		t.Fatalf("sag resource test %s exited 0 on PostgreSQL 13; output %q", pg13Resource, output)
 	}
 	if !strings.Contains(output, "check version: FAIL") {
-		t.Fatalf("sag resource test %s output %q; want a failed version check", ac09Resource, output)
+		t.Fatalf("sag resource test %s output %q; want a failed version check", pg13Resource, output)
 	}
 
-	session, err := env.Client(ctx, harness.ContainerSAG, ac09Sub)
+	session, err := env.Client(ctx, harness.ContainerSAG, pg13Sub)
 	if err != nil {
 		t.Fatalf("MCP client: %v", err)
 	}
@@ -77,24 +77,24 @@ func runAC09(t *testing.T, env harness.Env) {
 		t.Fatalf("list_resources content %s: %v", raw, err)
 	}
 	for _, r := range listed.Resources {
-		if r.Name == ac09Resource {
-			t.Fatalf("list_resources = %s; want no %s", raw, ac09Resource)
+		if r.Name == pg13Resource {
+			t.Fatalf("list_resources = %s; want no %s", raw, pg13Resource)
 		}
 	}
 
 	query, err := session.CallTool(ctx, &mcp.CallToolParams{
 		Name:      "sql_query",
-		Arguments: map[string]any{"resource": ac09Resource, "sql": "SELECT 1"},
+		Arguments: map[string]any{"resource": pg13Resource, "sql": "SELECT 1"},
 	})
 	if err != nil {
 		t.Fatalf("sql_query: %v", err)
 	}
-	if code := ac09ErrorCode(query); code != "resource_unavailable" {
-		t.Fatalf("sql_query on %s returned code %q (content %+v); want resource_unavailable", ac09Resource, code, query.Content)
+	if code := extractErrorCode(query); code != "resource_unavailable" {
+		t.Fatalf("sql_query on %s returned code %q (content %+v); want resource_unavailable", pg13Resource, code, query.Content)
 	}
 }
 
-func ac09ErrorCode(res *mcp.CallToolResult) string {
+func extractErrorCode(res *mcp.CallToolResult) string {
 	if !res.IsError {
 		return ""
 	}

@@ -31,9 +31,9 @@ func init() {
 	})
 }
 
-var ac33ForbiddenBinaries = []string{"busybox", "sh", "bash", "dash", "ash", "toybox"}
+var forbiddenBinaryNames = []string{"busybox", "sh", "bash", "dash", "ash", "toybox"}
 
-var ac33RequiredSecrets = []string{secret.MasterKeyName, "sag-tls-cert", "sag-tls-key"}
+var requiredMountSecrets = []string{secret.MasterKeyName, "sag-tls-cert", "sag-tls-key"}
 
 func runAC33(t *testing.T, env harness.Env) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -62,12 +62,12 @@ func runAC33(t *testing.T, env harness.Env) {
 			}
 			seen[path.Base(fields[0])] = true
 		}
-		for _, name := range ac33RequiredSecrets {
+		for _, name := range requiredMountSecrets {
 			if !seen[name] {
 				t.Errorf("%s/%s is not in the stat output %q", secret.Dir, name, res.Stdout)
 			}
 		}
-		want, err := ac33SecretCount(ctx, env)
+		want, err := countMountedSecrets(ctx, env)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -101,7 +101,7 @@ func runAC33(t *testing.T, env harness.Env) {
 				t.Fatalf("read export: %v", err)
 			}
 			entries++
-			if slices.Contains(ac33ForbiddenBinaries, path.Base(h.Name)) {
+			if slices.Contains(forbiddenBinaryNames, path.Base(h.Name)) {
 				t.Errorf("image %s holds %s", env.Image(), h.Name)
 			}
 		}
@@ -131,7 +131,7 @@ func runAC33(t *testing.T, env harness.Env) {
 	})
 }
 
-func ac33SecretCount(ctx context.Context, env harness.Env) (int, error) {
+func countMountedSecrets(ctx context.Context, env harness.Env) (int, error) {
 	res, err := env.Podman(ctx, "container", "inspect", "--format", "{{json .Config.Secrets}}", env.ContainerName(harness.ContainerSAG))
 	if err != nil {
 		return 0, err

@@ -46,12 +46,12 @@ func runAC02(t *testing.T, env harness.Env) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			ac02Refused(t, env, tc.spec, tc.cause, shortKey)
+			assertContainerRefused(t, env, tc.spec, tc.cause, shortKey)
 		})
 	}
 }
 
-func ac02Refused(t *testing.T, env harness.Env, spec harness.ContainerSpec, cause string, shortKey []byte) {
+func assertContainerRefused(t *testing.T, env harness.Env, spec harness.ContainerSpec, cause string, shortKey []byte) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
