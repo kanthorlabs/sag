@@ -94,7 +94,7 @@ func (f *fakeGroupStorage) getBlob(item string) []byte {
 	return f.items[item].blob
 }
 
-func TestSGAC11_ListGroupedOwned(t *testing.T) {
+func TestListGroupedOwned(t *testing.T) {
 	dir := t.TempDir()
 	writeSAGYAML(t, dir, `version: 1
 server:
@@ -154,7 +154,7 @@ resources:
 	}
 }
 
-func TestSGAC14_RollbackGroupedAddKey(t *testing.T) {
+func TestRollbackGroupedAddKey(t *testing.T) {
 	dir := t.TempDir()
 	writeSAGYAML(t, dir, `version: 1
 server:
@@ -244,7 +244,7 @@ resources:
 	}
 }
 
-func TestSGAC18_ExistingKeyReadOnlyGroup(t *testing.T) {
+func TestExistingKeyReadOnlyGroup(t *testing.T) {
 	t.Run("podman", func(t *testing.T) {
 		dir := t.TempDir()
 		writeSAGYAML(t, dir, `version: 1
@@ -375,7 +375,7 @@ resources: {}
 	})
 }
 
-func TestSGAC25_InterruptedGroupedDelete(t *testing.T) {
+func TestInterruptedGroupedDelete(t *testing.T) {
 	dir := t.TempDir()
 	writeSAGYAML(t, dir, `version: 1
 server:
@@ -443,7 +443,7 @@ resources:
 	}
 }
 
-func TestSGAC25_PendingRecordWrittenWithGroupRefs(t *testing.T) {
+func TestPendingRecordGroupRefs(t *testing.T) {
 	dir := t.TempDir()
 	writeSAGYAML(t, dir, `version: 1
 server:

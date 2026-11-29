@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestSGAC16_ShowSecretSingleFile(t *testing.T) {
+func TestShowSecretSingleFile(t *testing.T) {
 	_, file, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Fatal("SGAC16: cannot determine test file path")

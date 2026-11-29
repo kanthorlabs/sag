@@ -7,7 +7,7 @@ import (
 	"github.com/kanthorlabs/sag/internal/config"
 )
 
-func TestSGAC09_GroupItemMountedOnce(t *testing.T) {
+func TestGroupItemMountedOnce(t *testing.T) {
 	const item = "sag-test-sg-personal"
 	cfg := &config.Config{
 		Resources: map[string]config.Resource{

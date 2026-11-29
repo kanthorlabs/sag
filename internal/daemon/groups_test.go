@@ -40,7 +40,7 @@ func newTestLogger() (*slog.Logger, *logRecorder) {
 	return slog.New(h), h
 }
 
-func TestSGAC15_DaemonGroupDecode(t *testing.T) {
+func TestDaemonGroupDecode(t *testing.T) {
 	t.Run("two resources one group plus dedicated", func(t *testing.T) {
 		cfg := &config.Config{
 			Resources: map[string]config.Resource{
@@ -245,7 +245,7 @@ func TestSGAC15_DaemonGroupDecode(t *testing.T) {
 	})
 }
 
-func TestSGAC15_ScrubbingAfterDecode(t *testing.T) {
+func TestGroupScrubbingAfterDecode(t *testing.T) {
 	password := "hunter2secret"
 	dsn := "postgres://user:" + password + "@localhost/orders"
 	cfg := &config.Config{

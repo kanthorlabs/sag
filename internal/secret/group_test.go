@@ -96,7 +96,7 @@ func copyLabels(m map[string]string) map[string]string {
 	return out
 }
 
-func TestSGAC02_GroupEditor(t *testing.T) {
+func TestGroupEditorAddRemove(t *testing.T) {
 	ctx := context.Background()
 	store := &fakeGroupStorage{}
 	ed := secret.NewGroupEditor(store, "personal")
@@ -152,7 +152,7 @@ func TestSGAC02_GroupEditor(t *testing.T) {
 	}
 }
 
-func TestSGAC03_SizeLimit(t *testing.T) {
+func TestGroupEditorSizeLimit(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("over_limit", func(t *testing.T) {
@@ -202,7 +202,7 @@ func TestSGAC03_SizeLimit(t *testing.T) {
 	})
 }
 
-func TestSGAC04_InvalidJSON(t *testing.T) {
+func TestGroupEditorInvalidJSON(t *testing.T) {
 	ctx := context.Background()
 
 	for _, bad := range [][]byte{[]byte("[1]"), []byte(`{"a":1}`), []byte("not json")} {
@@ -224,7 +224,7 @@ func TestSGAC04_InvalidJSON(t *testing.T) {
 	}
 }
 
-func TestSGAC05_ConflictRetry(t *testing.T) {
+func TestGroupEditorConflictRetry(t *testing.T) {
 	ctx := context.Background()
 
 	store := &fakeGroupStorage{
@@ -341,7 +341,7 @@ func (w *wrappedGroupStorage) WriteGroup(ctx context.Context, item, token string
 	return w.inner.WriteGroup(ctx, item, token, blob, labels)
 }
 
-func TestSGAC06_ConcurrentWriters(t *testing.T) {
+func TestGroupEditorConcurrentWriters(t *testing.T) {
 	ctx := context.Background()
 	store := &fakeGroupStorage{}
 	ed := secret.NewGroupEditor(store, "shared")

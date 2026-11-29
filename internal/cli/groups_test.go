@@ -26,7 +26,7 @@ func makeGroupStdErr() (IO, *bytes.Buffer) {
 	}, errBuf
 }
 
-func TestSGAC12_CreateGroupValidation(t *testing.T) {
+func TestCreateGroupValidation(t *testing.T) {
 	t.Run("group_and_backend_exit2", func(t *testing.T) {
 		std, errBuf := makeGroupStdErr()
 		code := credentialCreate([]string{"orders", "--kind", "fakedb", "--group", "personal", "--backend", "podman"}, std)
@@ -126,7 +126,7 @@ storage:
 	})
 }
 
-func TestSGAC13_DefaultGroupRouting(t *testing.T) {
+func TestDefaultGroupRouting(t *testing.T) {
 	t.Run("no_group_no_backend_sets_BackendExplicit_false", func(t *testing.T) {
 		opts, ok := parseCredentialCreateFlags([]string{"orders", "--kind", "postgres"}, hostStd())
 		if !ok {

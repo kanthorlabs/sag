@@ -13,7 +13,7 @@ import (
 	secretpodman "github.com/kanthorlabs/sag/internal/secret/podman"
 )
 
-func TestSGAC07_PodmanGroupStorage(t *testing.T) {
+func TestPodmanGroupStorage(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 

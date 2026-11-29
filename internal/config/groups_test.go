@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestSGAC01_ConfigCheck(t *testing.T) {
+func TestGroupConfigCheckRejects(t *testing.T) {
 	base := `
 version: 1
 server:
