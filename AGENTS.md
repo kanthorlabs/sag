@@ -54,7 +54,7 @@ Do not run these targets — they require Podman and build container images:
   - Register devx entry functions in `e2e/devx/acs.go`. Example: `DXAC01_Bootstrap` is registered under `DX-AC01`.
   - Register main e2e subtest names in `e2e/acs.go`. Example: `AC01_ConfigCheckRejects` is registered under `AC01`.
   - Wrapper functions, helpers, and test files follow the main rule.
-  - Name a test file after its job. Example: `e2e/ac01_test.go` becomes `config_check_rejects_test.go`.
+  - Name a test file after its job. Example: `e2e/config_check_rejects_test.go` holds `AC01_ConfigCheckRejects`.
 
 ## Testing
 
