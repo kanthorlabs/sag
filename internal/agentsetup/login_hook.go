@@ -29,7 +29,9 @@ func installLoginHookClaudeCode(opts Options, paths HarnessPaths) error {
 		return nil
 	}
 	if opts.LoginHook != "yes" {
-		out.Line(stepline.StatusSkip, "login-hook claude-code", "")
+		if opts.LoginHook == "no" {
+			out.Line(stepline.StatusSkip, "login-hook claude-code", "")
+		}
 		return nil
 	}
 
@@ -123,7 +125,9 @@ func installLoginHookPi(opts Options, paths HarnessPaths) error {
 	}
 
 	if opts.LoginHook != "yes" {
-		out.Line(stepline.StatusSkip, "login-hook pi", "")
+		if opts.LoginHook == "no" {
+			out.Line(stepline.StatusSkip, "login-hook pi", "")
+		}
 		return nil
 	}
 

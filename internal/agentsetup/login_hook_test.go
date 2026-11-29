@@ -1,6 +1,7 @@
 package agentsetup
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -142,5 +143,32 @@ func TestInstallLoginHookPiNo(t *testing.T) {
 	loginFile := filepath.Join(paths.Dir, "extensions", "sag-login.ts")
 	if _, err := os.Stat(loginFile); err == nil {
 		t.Fatal("sag-login.ts should not exist after --login-hook no")
+	}
+}
+
+func TestInstallLoginHookWithoutAnswerPrintsNothing(t *testing.T) {
+	dir := t.TempDir()
+	restore := testWriteJSON(t)
+	defer restore()
+	var buf bytes.Buffer
+	SetOut(&buf)
+	defer SetOut(os.Stdout)
+
+	if err := installLoginHookClaudeCode(Options{Harness: HarnessClaudeCode, CfgDir: dir}, ClaudeCodePaths(dir, dir)); err != nil {
+		t.Fatalf("claude-code install without answer: %v", err)
+	}
+	if err := installLoginHookPi(Options{Harness: HarnessPi, CfgDir: dir}, PiPaths(dir, dir)); err != nil {
+		t.Fatalf("pi install without answer: %v", err)
+	}
+	if buf.Len() != 0 {
+		t.Fatalf("output without a login-hook answer = %q; want empty", buf.String())
+	}
+
+	buf.Reset()
+	if err := installLoginHookPi(Options{Harness: HarnessPi, LoginHook: "no", CfgDir: dir}, PiPaths(dir, dir)); err != nil {
+		t.Fatalf("pi install with no: %v", err)
+	}
+	if !strings.Contains(buf.String(), "skip login-hook pi") {
+		t.Fatalf("output with --login-hook no = %q; want skip line", buf.String())
 	}
 }
