@@ -62,7 +62,7 @@ func DXAC15_CreateSecretExists(t *testing.T, ctx context.Context) {
 	idBefore := ac15SecretField(ctx, t, connSecretName, "{{.ID}}")
 	updBefore := ac15SecretField(ctx, t, connSecretName, "{{.UpdatedAt}}")
 
-	code, combined := runSAGWithInput(t, ctx, []byte(dsn),
+	code, combined := runSAG(t, ctx, []byte(dsn),
 		"credential", "create", name,
 		"--kind", "postgres",
 		"--agent", "pi",

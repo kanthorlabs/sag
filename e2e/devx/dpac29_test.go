@@ -114,11 +114,11 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 		t.Fatalf("DPAC29: patch sag.yaml: %v", err)
 	}
 
-	out, err := runSAG(t, ctx, "service", "stop")
+	out, err := runSAGOutput(t, ctx, "service", "stop")
 	if err != nil {
 		t.Fatalf("DPAC29: service stop: %v\n%s", err, out)
 	}
-	out, err = runSAG(t, ctx, "service", "start")
+	out, err = runSAGOutput(t, ctx, "service", "start")
 	if err != nil {
 		t.Fatalf("DPAC29: service start: %v\n%s", err, out)
 	}
@@ -127,10 +127,10 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 		if err := os.WriteFile(sagYAML, origYAML, 0o644); err != nil {
 			t.Logf("DPAC29: restore sag.yaml before restart: %v", err)
 		}
-		if _, err := runSAG(t, ctx2, "service", "stop"); err != nil {
+		if _, err := runSAGOutput(t, ctx2, "service", "stop"); err != nil {
 			t.Logf("DPAC29: cleanup service stop: %v", err)
 		}
-		if _, err := runSAG(t, ctx2, "service", "start"); err != nil {
+		if _, err := runSAGOutput(t, ctx2, "service", "start"); err != nil {
 			t.Logf("DPAC29: cleanup service start: %v", err)
 		}
 	})
@@ -143,7 +143,7 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	vpcDSN := dp29VpcOnlyDSN(pgDSN)
 	createCtx, createCancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer createCancel()
-	code, credOut := runSAGWithInput(t, createCtx, []byte(vpcDSN),
+	code, credOut := runSAG(t, createCtx, []byte(vpcDSN),
 		"credential", "create", "dp29-db",
 		"--kind", "postgres",
 		"--agent", "claude-code-dev",

@@ -50,7 +50,7 @@ func DXAC14_CreateStdin(t *testing.T, ctx context.Context) {
 	}
 
 	t.Run("stdin_exit_0", func(t *testing.T) {
-		code, _ := runSAGWithInput(t, ctx, []byte(validDSN("mydb-14a")),
+		code, _ := runSAG(t, ctx, []byte(validDSN("mydb-14a")),
 			"credential", "create", "mydb-14a",
 			"--kind", "postgres",
 			"--agent", "pi",
@@ -60,7 +60,7 @@ func DXAC14_CreateStdin(t *testing.T, ctx context.Context) {
 		if code != 0 {
 			t.Fatalf("DXAC14: create with stdin: exit %d; want 0", code)
 		}
-		listOut, err := runSAG(t, ctx, "credential", "list")
+		listOut, err := runSAGOutput(t, ctx, "credential", "list")
 		if err != nil {
 			t.Fatalf("DXAC14: credential list: %v", err)
 		}
@@ -74,7 +74,7 @@ func DXAC14_CreateStdin(t *testing.T, ctx context.Context) {
 		for i := range oversized {
 			oversized[i] = 'x'
 		}
-		code, combined := runSAGWithInput(t, ctx, oversized,
+		code, combined := runSAG(t, ctx, oversized,
 			"credential", "create", "mydb-14b",
 			"--kind", "postgres",
 			"--agent", "pi",
@@ -91,7 +91,7 @@ func DXAC14_CreateStdin(t *testing.T, ctx context.Context) {
 
 	t.Run("nul_byte", func(t *testing.T) {
 		nulInput := append([]byte(validDSN("mydb-14c")), '\x00', 'r', 'e', 's', 't')
-		code, combined := runSAGWithInput(t, ctx, nulInput,
+		code, combined := runSAG(t, ctx, nulInput,
 			"credential", "create", "mydb-14c",
 			"--kind", "postgres",
 			"--agent", "pi",
@@ -117,18 +117,6 @@ func DXAC14_CreateStdin(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC14: piped without --stdin (setsid): exit %d; want 3", code)
 		}
 	})
-}
-
-func canaryPGPort(ctx context.Context, r dxh.Runner) (string, error) {
-	out, err := r.Output(ctx, "podman", "port", "sag-canary-pg", "5432/tcp")
-	if err != nil {
-		return "", fmt.Errorf("podman port sag-canary-pg 5432/tcp: %w", err)
-	}
-	line := strings.TrimSpace(string(out))
-	if i := strings.LastIndex(line, ":"); i >= 0 {
-		return line[i+1:], nil
-	}
-	return "", fmt.Errorf("unexpected port output: %q", line)
 }
 
 func runSAGSetsid(t *testing.T, ctx context.Context, stdin []byte, args ...string) (int, string) {

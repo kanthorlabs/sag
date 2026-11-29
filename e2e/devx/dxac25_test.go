@@ -59,7 +59,7 @@ func DXAC25_Logs(t *testing.T, ctx context.Context) {
 	dsn := fmt.Sprintf("postgres://dxu%016x:dxp%016x@127.0.0.1:1/dxdb%016x",
 		n, n^0x5a5a5a5a5a5a5a5a, n^0x2b2b2b2b2b2b2b2b)
 
-	code25, out25 := runSAGWithInput(t, ctx, []byte(dsn),
+	code25, out25 := runSAG(t, ctx, []byte(dsn),
 		"credential", "create", "dxac25r",
 		"--kind", "postgres",
 		"--agent", "dxac25pi",
@@ -85,10 +85,10 @@ func DXAC25_Logs(t *testing.T, ctx context.Context) {
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("DXAC25: wait idle after create: %v", err)
 	}
-	if out, err := runSAG(t, ctx, "service", "stop"); err != nil {
+	if out, err := runSAGOutput(t, ctx, "service", "stop"); err != nil {
 		t.Fatalf("DXAC25: service stop: %v\n%s", err, out)
 	}
-	if out, err := runSAG(t, ctx, "service", "start"); err != nil {
+	if out, err := runSAGOutput(t, ctx, "service", "start"); err != nil {
 		t.Fatalf("DXAC25: service start: %v\n%s", err, out)
 	}
 

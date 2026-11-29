@@ -23,7 +23,7 @@ func DXAC27_Autostart(t *testing.T, ctx context.Context) {
 	uid := fmt.Sprintf("%d", os.Getuid())
 
 	t.Logf("step 1 (bootstrap yes) at %s", time.Now().Format(time.RFC3339))
-	out, err := runSAG(t, ctx, "bootstrap",
+	out, err := runSAGOutput(t, ctx, "bootstrap",
 		"--autostart", "yes",
 		"--agent-setup", "claude-code=no",
 		"--agent-setup", "pi=no")
@@ -62,7 +62,7 @@ func DXAC27_Autostart(t *testing.T, ctx context.Context) {
 	}
 
 	t.Logf("step 2 (bootstrap no) at %s", time.Now().Format(time.RFC3339))
-	out, err = runSAG(t, ctx, "bootstrap",
+	out, err = runSAGOutput(t, ctx, "bootstrap",
 		"--autostart", "no",
 		"--agent-setup", "claude-code=no",
 		"--agent-setup", "pi=no")
@@ -94,7 +94,7 @@ func DXAC27_Autostart(t *testing.T, ctx context.Context) {
 	}
 
 	t.Logf("step 3 (bootstrap yes) at %s", time.Now().Format(time.RFC3339))
-	out, err = runSAG(t, ctx, "bootstrap",
+	out, err = runSAGOutput(t, ctx, "bootstrap",
 		"--autostart", "yes",
 		"--agent-setup", "claude-code=no",
 		"--agent-setup", "pi=no")
@@ -133,7 +133,7 @@ func DXAC27_Autostart(t *testing.T, ctx context.Context) {
 	}
 
 	t.Logf("step 4 (service stop) at %s", time.Now().Format(time.RFC3339))
-	out, err = runSAG(t, ctx, "service", "stop")
+	out, err = runSAGOutput(t, ctx, "service", "stop")
 	if err != nil {
 		t.Fatalf("service stop: %v\n%s", err, out)
 	}

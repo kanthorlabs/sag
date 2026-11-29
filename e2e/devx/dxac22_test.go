@@ -44,7 +44,7 @@ func DXAC22_DeleteResume(t *testing.T, ctx context.Context) {
 
 	const name = "dxac22-pg"
 
-	code, _ := runSAGWithInput(t, ctx, []byte(dsn),
+	code, _ := runSAG(t, ctx, []byte(dsn),
 		"credential", "create", name,
 		"--kind", "postgres",
 		"--agent", "pi",

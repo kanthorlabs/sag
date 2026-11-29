@@ -36,7 +36,7 @@ func DXAC24_HostJWTGenerate(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC24: wait launch agent idle: %v", err)
 	}
 
-	code, out := runSAGWithInput(t, ctx,
+	code, out := runSAG(t, ctx,
 		[]byte("postgres://u:p@127.0.0.1:1/db"),
 		"credential", "create", "dxac24jwt",
 		"--kind", "postgres",
@@ -52,10 +52,10 @@ func DXAC24_HostJWTGenerate(t *testing.T, ctx context.Context) {
 	if err := dxh.WaitLaunchAgentIdle(ctx, dxh.NewRunner(), uid); err != nil {
 		t.Fatalf("DXAC24: wait launch agent idle after create: %v", err)
 	}
-	if _, err := runSAG(t, ctx, "service", "stop"); err != nil {
+	if _, err := runSAGOutput(t, ctx, "service", "stop"); err != nil {
 		t.Fatalf("DXAC24: service stop: %v", err)
 	}
-	if _, err := runSAG(t, ctx, "service", "start"); err != nil {
+	if _, err := runSAGOutput(t, ctx, "service", "start"); err != nil {
 		t.Fatalf("DXAC24: service start: %v", err)
 	}
 

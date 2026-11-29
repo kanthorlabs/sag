@@ -47,7 +47,7 @@ func DXAC23_DeleteForeignSecret(t *testing.T, ctx context.Context) {
 	const name = "dxac23-pg"
 	connSecret := "sag-res-" + name + ".conn"
 
-	code, _ := runSAGWithInput(t, ctx, []byte(dsn),
+	code, _ := runSAG(t, ctx, []byte(dsn),
 		"credential", "create", name,
 		"--kind", "postgres",
 		"--agent", "pi",

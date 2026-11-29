@@ -46,7 +46,7 @@ func DXAC11_CreateRejectsForm(t *testing.T, ctx context.Context) {
 	ac11Case := func(t *testing.T, name, dsn, wantMsg string) {
 		t.Helper()
 		secretsBefore := ac11SecretNames(ctx, t, r)
-		code, combined := runSAGWithInput(t, ctx, []byte(dsn),
+		code, combined := runSAG(t, ctx, []byte(dsn),
 			"credential", "create", name,
 			"--kind", "postgres",
 			"--agent", "pi",
@@ -99,7 +99,7 @@ func DXAC11_CreateRejectsForm(t *testing.T, ctx context.Context) {
 	})
 
 	t.Run("invalid_name", func(t *testing.T) {
-		code, combined := runSAGWithInput(t, ctx, []byte(baseURL.String()),
+		code, combined := runSAG(t, ctx, []byte(baseURL.String()),
 			"credential", "create", "Bad_Name",
 			"--kind", "postgres",
 			"--agent", "pi",

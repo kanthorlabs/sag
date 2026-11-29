@@ -4,18 +4,12 @@ package devx_test
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
-	"errors"
 	"fmt"
-	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
 )
@@ -23,7 +17,7 @@ import (
 func DXAC01_Bootstrap(t *testing.T, ctx context.Context) {
 	t.Helper()
 
-	out, err := runSAG(t, ctx, "bootstrap",
+	out, err := runSAGOutput(t, ctx, "bootstrap",
 		"--autostart", "yes",
 		"--agent-setup", "claude-code=no",
 		"--agent-setup", "pi=no")
@@ -53,49 +47,6 @@ func DXAC01_Bootstrap(t *testing.T, ctx context.Context) {
 		lOut, lErr := r.Output(ctx, "launchctl", "print", "gui/"+uid+"/net.kanthorlabs.sag")
 		if lErr != nil {
 			t.Fatalf("launchctl print gui/%s/net.kanthorlabs.sag: %v\n%s", uid, lErr, lOut)
-		}
-	}
-}
-
-func healthzOK(ctx context.Context, caPath string) error {
-	pem, err := os.ReadFile(caPath)
-	if err != nil {
-		return err
-	}
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(pem) {
-		return fmt.Errorf("ca.pem: no certificate found")
-	}
-	client := &http.Client{
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{RootCAs: pool},
-		},
-		Timeout: 5 * time.Second,
-	}
-
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://localhost:8443/healthz", nil)
-		if err != nil {
-			return err
-		}
-		resp, err := client.Do(req)
-		if err == nil {
-			resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return nil
-			}
-		}
-		if time.Now().After(deadline) {
-			if err != nil {
-				return fmt.Errorf("healthz timeout: %w", err)
-			}
-			return fmt.Errorf("healthz timeout: status %d", resp.StatusCode)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(time.Second):
 		}
 	}
 }
@@ -147,20 +98,6 @@ func quadletContent(home string) (string, error) {
 func healthzFails(ctx context.Context, caPath string) bool {
 	err := healthzOK(ctx, caPath)
 	return err != nil
-}
-
-func runSAG(t *testing.T, ctx context.Context, args ...string) ([]byte, error) {
-	t.Helper()
-	bin, err := dxh.TestBinary()
-	if err != nil {
-		return nil, err
-	}
-	out, err := dxh.NewProductRunner(t).Output(ctx, bin, args...)
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
-		return out, fmt.Errorf("%w; stderr: %s", err, exitErr.Stderr)
-	}
-	return out, err
 }
 
 func containerRunning(ctx context.Context) bool {

@@ -3,14 +3,11 @@
 package devx_test
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"net"
 	"net/url"
 	"os"
-	"os/exec"
-	"strings"
 	"testing"
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
@@ -39,7 +36,7 @@ func DXAC12_ConnectionCheck(t *testing.T, ctx context.Context) {
 
 	t.Run("exit_1_no_secret", func(t *testing.T) {
 		name := "dxac12a"
-		code, combined := runSAGWithInput(t, ctx, []byte(dsn12),
+		code, combined := runSAG(t, ctx, []byte(dsn12),
 			"credential", "create", name,
 			"--kind", "postgres",
 			"--agent", "claude-code",
@@ -56,7 +53,7 @@ func DXAC12_ConnectionCheck(t *testing.T, ctx context.Context) {
 
 	t.Run("accept_failed_check", func(t *testing.T) {
 		name := "dxac12b"
-		code, combined := runSAGWithInput(t, ctx, []byte(dsn12),
+		code, combined := runSAG(t, ctx, []byte(dsn12),
 			"credential", "create", name,
 			"--kind", "postgres",
 			"--agent", "claude-code",
@@ -75,72 +72,4 @@ func DXAC12_ConnectionCheck(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC12: secret sag-res-%s.conn absent after --accept-failed-check", name)
 		}
 	})
-}
-
-func freePort(t *testing.T) int {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := ln.Addr().(*net.TCPAddr).Port
-	ln.Close()
-	return port
-}
-
-func portString(port int) string {
-	return fmt.Sprintf("%d", port)
-}
-
-func runSAGWithInput(t *testing.T, ctx context.Context, stdin []byte, args ...string) (int, string) {
-	t.Helper()
-	bin, err := dxh.TestBinary()
-	if err != nil {
-		t.Fatalf("TestBinary: %v", err)
-	}
-	groupDir := t.TempDir()
-	binDir := t.TempDir()
-	env, err := dxh.ChildEnv(os.Environ(), groupDir)
-	if err != nil {
-		t.Fatalf("ChildEnv: %v", err)
-	}
-	env = append(env, "PATH="+dxh.TestPATH(binDir))
-
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Env = env
-	cmd.Stdin = bytes.NewReader(stdin)
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-
-	runErr := cmd.Run()
-	code := 0
-	if runErr != nil {
-		if exitErr, ok := runErr.(*exec.ExitError); ok {
-			code = exitErr.ExitCode()
-		} else {
-			t.Fatalf("runSAGWithInput(%v): %v", args, runErr)
-		}
-	}
-	return code, out.String()
-}
-
-func countWarnLines(output string) int {
-	count := 0
-	for _, line := range strings.Split(output, "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "warn ") {
-			count++
-		}
-	}
-	return count
-}
-
-func secretExists(ctx context.Context, t *testing.T, name string) bool {
-	t.Helper()
-	r := dxh.NewRunner()
-	out, err := r.Output(ctx, "podman", "secret", "ls", "--filter", "name=^"+name+"$", "--format", "{{.Name}}")
-	if err != nil {
-		t.Fatalf("podman secret ls %s: %v", name, err)
-	}
-	return strings.TrimSpace(string(out)) == name
 }

@@ -173,7 +173,7 @@ func DXAC45_AgentIssue(t *testing.T, ctx context.Context) {
 	credName := fmt.Sprintf("dxac45-%d", time.Now().UnixMilli()%100000)
 
 	t.Run("credential_create_with_agent", func(t *testing.T) {
-		code, out := runSAGWithInput(t, ctx, []byte(canaryDSN),
+		code, out := runSAG(t, ctx, []byte(canaryDSN),
 			"credential", "create", credName,
 			"--kind", "postgres",
 			"--agent", "claude-code",
@@ -259,10 +259,10 @@ func DXAC45_AgentIssue(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC45-9: bump auth.version: %v", err)
 		}
 
-		if _, err := runSAG(t, ctx, "service", "stop"); err != nil {
+		if _, err := runSAGOutput(t, ctx, "service", "stop"); err != nil {
 			t.Fatalf("DXAC45-9: service stop: %v", err)
 		}
-		if _, err := runSAG(t, ctx, "service", "start"); err != nil {
+		if _, err := runSAGOutput(t, ctx, "service", "start"); err != nil {
 			t.Fatalf("DXAC45-9: service start: %v", err)
 		}
 		if err := dxh.WaitLaunchAgentIdle(ctx, dxh.NewRunner(), uid); err != nil {

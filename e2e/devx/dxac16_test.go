@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -55,7 +54,7 @@ func DXAC16_CreateRollback(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC16: read sag.yaml before: %v", err)
 	}
 
-	code, combined := runSAGWithInputAndEnv(t, ctx, []byte(dsn),
+	code, combined := runSAGWithEnv(t, ctx, []byte(dsn),
 		[]string{"SAG_TEST_FAIL_CRED_CREATE=1"},
 		"credential", "create", name,
 		"--kind", "postgres",
@@ -86,38 +85,4 @@ func DXAC16_CreateRollback(t *testing.T, ctx context.Context) {
 	if err := healthzOK(ctx, caPath); err != nil {
 		t.Fatalf("DXAC16: /healthz after rollback: %v", err)
 	}
-}
-
-func runSAGWithInputAndEnv(t *testing.T, ctx context.Context, stdin []byte, extraEnv []string, args ...string) (int, string) {
-	t.Helper()
-	bin, err := dxh.TestBinary()
-	if err != nil {
-		t.Fatalf("TestBinary: %v", err)
-	}
-	groupDir := t.TempDir()
-	binDir := t.TempDir()
-	baseEnv := append(os.Environ(), extraEnv...)
-	env, err := dxh.ChildEnv(baseEnv, groupDir)
-	if err != nil {
-		t.Fatalf("ChildEnv: %v", err)
-	}
-	env = append(env, "PATH="+dxh.TestPATH(binDir))
-
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Env = env
-	cmd.Stdin = bytes.NewReader(stdin)
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-
-	runErr := cmd.Run()
-	code := 0
-	if runErr != nil {
-		if exitErr, ok := runErr.(*exec.ExitError); ok {
-			code = exitErr.ExitCode()
-		} else {
-			t.Fatalf("runSAGWithInputAndEnv(%v): %v", args, runErr)
-		}
-	}
-	return code, out.String()
 }

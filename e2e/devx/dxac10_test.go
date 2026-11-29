@@ -54,14 +54,14 @@ func DXAC10_CanaryNoLeak(t *testing.T, ctx context.Context) {
 	t.Log("collect sources")
 	namedSources := map[string]string{}
 
-	listOut, listErr, listRunErr := runSAGWithStderr(t, ctx, "credential", "list")
+	listOut, listErr, listRunErr := runSAGSeparate(t, ctx, "credential", "list")
 	if listRunErr != nil {
 		t.Fatalf("credential list: %v", listRunErr)
 	}
 	namedSources["credential list stdout"] = listOut
 	namedSources["credential list stderr"] = listErr
 
-	inspectOut, inspectErr, inspectRunErr := runSAGWithStderr(t, ctx, "credential", "inspect", "canary")
+	inspectOut, inspectErr, inspectRunErr := runSAGSeparate(t, ctx, "credential", "inspect", "canary")
 	if inspectRunErr != nil {
 		t.Fatalf("credential inspect canary: %v", inspectRunErr)
 	}

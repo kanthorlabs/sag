@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"testing"
@@ -38,7 +37,7 @@ func DXAC29_CertRenewal(t *testing.T, ctx context.Context) {
 	if err := dxh.WaitLaunchAgentIdle(ctx, dxh.NewRunner(), uid); err != nil {
 		t.Fatalf("waitLaunchAgentIdle (step 1): %v", err)
 	}
-	out, err := runSAG(t, ctx,
+	out, err := runSAGOutput(t, ctx,
 		"bootstrap",
 		"--autostart", "yes",
 		"--agent-setup", "claude-code=no",
@@ -54,7 +53,7 @@ func DXAC29_CertRenewal(t *testing.T, ctx context.Context) {
 	if err := dxh.WaitLaunchAgentIdle(ctx, dxh.NewRunner(), uid); err != nil {
 		t.Fatalf("waitLaunchAgentIdle (step 2): %v", err)
 	}
-	credStdout, credStderr, credRunErr := runSAGWithStderr(t, ctx, "credential", "list")
+	credStdout, credStderr, credRunErr := runSAGSeparate(t, ctx, "credential", "list")
 	_ = credStdout
 	if credRunErr != nil {
 		t.Fatalf("credential list (step 2): want exit 0, got %v", credRunErr)
@@ -72,7 +71,7 @@ func DXAC29_CertRenewal(t *testing.T, ctx context.Context) {
 	if err := dxh.WaitLaunchAgentIdle(ctx, dxh.NewRunner(), uid); err != nil {
 		t.Fatalf("waitLaunchAgentIdle (step 3): %v", err)
 	}
-	out, err = runSAG(t, ctx,
+	out, err = runSAGOutput(t, ctx,
 		"bootstrap",
 		"--autostart", "yes",
 		"--agent-setup", "claude-code=no",
@@ -99,7 +98,7 @@ func DXAC29_CertRenewal(t *testing.T, ctx context.Context) {
 	if err := dxh.WaitLaunchAgentIdle(ctx, dxh.NewRunner(), uid); err != nil {
 		t.Fatalf("waitLaunchAgentIdle (step 4): %v", err)
 	}
-	_, hookErr := runSAG(t, ctx,
+	_, hookErr := runSAGOutput(t, ctx,
 		"bootstrap",
 		"--autostart", "yes",
 		"--agent-setup", "claude-code=no",
@@ -116,7 +115,7 @@ func DXAC29_CertRenewal(t *testing.T, ctx context.Context) {
 	if err := dxh.WaitLaunchAgentIdle(ctx, dxh.NewRunner(), uid); err != nil {
 		t.Fatalf("waitLaunchAgentIdle (step 5): %v", err)
 	}
-	out, err = runSAG(t, ctx,
+	out, err = runSAGOutput(t, ctx,
 		"bootstrap",
 		"--autostart", "yes",
 		"--agent-setup", "claude-code=no",
@@ -130,28 +129,4 @@ func DXAC29_CertRenewal(t *testing.T, ctx context.Context) {
 	if err := healthzOK(ctx, caPath); err != nil {
 		t.Fatalf("healthz with final ca.pem (step 5): %v", err)
 	}
-}
-
-func runSAGWithStderr(t *testing.T, ctx context.Context, args ...string) (stdout, stderr string, err error) {
-	t.Helper()
-	bin, binErr := dxh.TestBinary()
-	if binErr != nil {
-		t.Fatalf("TestBinary: %v", binErr)
-	}
-
-	groupDir := t.TempDir()
-	binDir := t.TempDir()
-	env, envErr := dxh.ChildEnv(os.Environ(), groupDir)
-	if envErr != nil {
-		t.Fatalf("ChildEnv: %v", envErr)
-	}
-	env = append(env, "PATH="+dxh.TestPATH(binDir))
-
-	var stdoutBuf, stderrBuf bytes.Buffer
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Env = env
-	cmd.Stdout = &stdoutBuf
-	cmd.Stderr = &stderrBuf
-	err = cmd.Run()
-	return stdoutBuf.String(), stderrBuf.String(), err
 }

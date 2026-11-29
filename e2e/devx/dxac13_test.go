@@ -31,7 +31,7 @@ func DXAC13_LoopbackWarn(t *testing.T, ctx context.Context) {
 	dsn13 := "postgres://testuser:testpass@127.0.0.1:5432/testdb"
 	name := "dxac13loop"
 
-	_, combined := runSAGWithInput(t, ctx, []byte(dsn13),
+	_, combined := runSAG(t, ctx, []byte(dsn13),
 		"credential", "create", name,
 		"--kind", "postgres",
 		"--agent", "claude-code",

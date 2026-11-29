@@ -136,7 +136,7 @@ func DXAC32_AWSUnavailable(t *testing.T, ctx context.Context) {
 		}
 	})
 
-	if _, err := runSAG(t, ctx, "service", "stop"); err != nil {
+	if _, err := runSAGOutput(t, ctx, "service", "stop"); err != nil {
 		t.Fatalf("DXAC32: service stop before pause: %v", err)
 	}
 
@@ -148,7 +148,7 @@ func DXAC32_AWSUnavailable(t *testing.T, ctx context.Context) {
 		_, _ = r.Output(cctx, "podman", "unpause", ac32LSContainer)
 	})
 
-	if _, err := runSAG(t, ctx, "service", "start"); err != nil {
+	if _, err := runSAGOutput(t, ctx, "service", "start"); err != nil {
 		t.Fatalf("DXAC32: service start with LocalStack paused: %v", err)
 	}
 

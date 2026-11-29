@@ -29,7 +29,7 @@ func DXAC53_PortHolder(t *testing.T, ctx context.Context) {
 		ln := listenRetry(t, "127.0.0.1:8443")
 		t.Cleanup(func() { _ = ln.Close() })
 
-		out, runErr := runSAG(t, ctx, "bootstrap", "--autostart", "no")
+		out, runErr := runSAGOutput(t, ctx, "bootstrap", "--autostart", "no")
 		var exitErr *exec.ExitError
 		if !errors.As(runErr, &exitErr) || exitErr.ExitCode() != 1 {
 			t.Fatalf("bootstrap with process holder: exit err = %v; output:\n%s", runErr, out)
@@ -59,7 +59,7 @@ func DXAC53_PortHolder(t *testing.T, ctx context.Context) {
 
 		waitContainerRunning(t, ctx, r, "dx53-holder")
 
-		out, runErr := runSAG(t, ctx, "bootstrap", "--autostart", "no")
+		out, runErr := runSAGOutput(t, ctx, "bootstrap", "--autostart", "no")
 		var exitErr *exec.ExitError
 		if !errors.As(runErr, &exitErr) || exitErr.ExitCode() != 1 {
 			t.Fatalf("bootstrap with container holder: exit err = %v; output:\n%s", runErr, out)
@@ -75,7 +75,7 @@ func DXAC53_PortHolder(t *testing.T, ctx context.Context) {
 	dxh.EnsureBootstrapped(t)
 	r := dxh.NewRunner()
 
-	if out, err := runSAG(t, ctx, "service", "stop"); err != nil {
+	if out, err := runSAGOutput(t, ctx, "service", "stop"); err != nil {
 		t.Fatalf("service stop before service start tests: %v\n%s", err, out)
 	}
 
@@ -85,7 +85,7 @@ func DXAC53_PortHolder(t *testing.T, ctx context.Context) {
 		ln := listenRetry(t, "127.0.0.1:8443")
 		t.Cleanup(func() { _ = ln.Close() })
 
-		out, runErr := runSAG(t, ctx, "service", "start")
+		out, runErr := runSAGOutput(t, ctx, "service", "start")
 		var exitErr *exec.ExitError
 		if !errors.As(runErr, &exitErr) || exitErr.ExitCode() != 1 {
 			t.Fatalf("service start with process holder: exit err = %v; output:\n%s", runErr, out)
@@ -115,7 +115,7 @@ func DXAC53_PortHolder(t *testing.T, ctx context.Context) {
 
 		waitContainerRunning(t, ctx, r, "dx53-holder2")
 
-		out, runErr := runSAG(t, ctx, "service", "start")
+		out, runErr := runSAGOutput(t, ctx, "service", "start")
 		var exitErr *exec.ExitError
 		if !errors.As(runErr, &exitErr) || exitErr.ExitCode() != 1 {
 			t.Fatalf("service start with container holder: exit err = %v; output:\n%s", runErr, out)
