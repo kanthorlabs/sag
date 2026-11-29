@@ -20,6 +20,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -55,8 +56,11 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 		}
 	})
 
-	pgPort := dp29ExtractPort(t, pgDSN)
-	pgHostAddr := net.JoinHostPort("127.0.0.1", pgPort)
+	pgPublish, err := dxh.PublishAddr(ctx, r)
+	if err != nil {
+		t.Fatalf("DPAC29: publish address: %v", err)
+	}
+	pgHostAddr := net.JoinHostPort(pgPublish, dp29ExtractPort(t, pgDSN))
 
 	oidcLn := dp29Listen(t)
 	ssoLn := dp29Listen(t)
@@ -65,7 +69,7 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 
 	oidcSrv := dp29StartOIDCSrv(t, oidcLn)
 	ssoSrv := dp29StartSSOSrv(t, ssoLn)
-	proxy := dp29StartProxy(t, proxyLn, pgHostAddr)
+	proxy, relay := dp29StartProxy(t, proxyLn, pgHostAddr)
 	proxyPort := dp29AddrPort(proxy.Listener.Addr())
 	ssmAPISrv := dp29StartSSMAPISrv(t, ssmAPILn, proxyPort)
 
@@ -120,6 +124,9 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	}
 	t.Cleanup(func() {
 		ctx2 := context.WithoutCancel(ctx)
+		if err := os.WriteFile(sagYAML, origYAML, 0o644); err != nil {
+			t.Logf("DPAC29: restore sag.yaml before restart: %v", err)
+		}
 		if _, err := runSAG(t, ctx2, "service", "stop"); err != nil {
 			t.Logf("DPAC29: cleanup service stop: %v", err)
 		}
@@ -134,7 +141,9 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	}
 
 	vpcDSN := dp29VpcOnlyDSN(pgDSN)
-	code, credOut := runSAGWithInput(t, ctx, []byte(vpcDSN),
+	createCtx, createCancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer createCancel()
+	code, credOut := runSAGWithInput(t, createCtx, []byte(vpcDSN),
 		"credential", "create", "dp29-db",
 		"--kind", "postgres",
 		"--agent", "claude-code-dev",
@@ -144,6 +153,9 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	)
 	if code != 0 {
 		t.Fatalf("DPAC29: credential create dp29-db: exit %d; output: %s", code, credOut)
+	}
+	if relay.sessions.Load() < 1 {
+		t.Fatal("DPAC29: credential check did not reach PostgreSQL through the SSM tunnel")
 	}
 	t.Cleanup(func() {
 		ctx2 := context.WithoutCancel(ctx)
@@ -250,6 +262,9 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	if !strings.Contains(rpcResp.Result.Content[0].Text, "1") {
 		t.Fatalf("DPAC29: sql_query result does not contain '1'; got: %s", rpcResp.Result.Content[0].Text)
 	}
+	if relay.sessions.Load() < 2 {
+		t.Fatal("DPAC29: the serve container did not reach PostgreSQL through its own SSM tunnel session")
+	}
 }
 
 func dp29Listen(t *testing.T) net.Listener {
@@ -303,63 +318,76 @@ func dp29StartSSOSrv(t *testing.T, ln net.Listener) *httptest.Server {
 }
 
 type dp29Proxy struct {
+	pgAddr   string
+	sessions atomic.Int64
+}
+
+type dp29Session struct {
 	agent  *ssmfake.Agent
 	pgAddr string
+	relay  *atomic.Int64
 
 	mu     sync.Mutex
 	pgConn net.Conn
 	seqOut int64
 }
 
-func dp29StartProxy(t *testing.T, ln net.Listener, pgAddr string) *httptest.Server {
+func dp29StartProxy(t *testing.T, ln net.Listener, pgAddr string) (*httptest.Server, *dp29Proxy) {
 	t.Helper()
 	p := &dp29Proxy{pgAddr: pgAddr}
-	p.agent = ssmfake.NewAgent(ssmfake.AgentConfig{
-		OnData: func(payload []byte) []byte {
-			p.mu.Lock()
-			if p.pgConn == nil {
-				conn, err := net.DialTimeout("tcp", p.pgAddr, 5*time.Second)
-				if err != nil {
-					p.mu.Unlock()
-					return nil
-				}
-				p.pgConn = conn
-				go p.readLoop()
-			}
-			pgConn := p.pgConn
-			p.mu.Unlock()
-			_, _ = pgConn.Write(payload)
-			return nil
-		},
-	})
-	return p.agent.StartOn(ln)
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s := &dp29Session{pgAddr: p.pgAddr, relay: &p.sessions}
+		s.agent = ssmfake.NewAgent(ssmfake.AgentConfig{OnData: s.onData})
+		s.agent.ServeHTTP(w, r)
+		s.mu.Lock()
+		if s.pgConn != nil {
+			_ = s.pgConn.Close()
+		}
+		s.mu.Unlock()
+	}))
+	srv.Listener = ln
+	srv.Start()
+	return srv, p
 }
 
-func (p *dp29Proxy) readLoop() {
+func (s *dp29Session) onData(payload []byte) []byte {
+	s.mu.Lock()
+	if s.pgConn == nil {
+		conn, err := net.DialTimeout("tcp", s.pgAddr, 5*time.Second)
+		if err != nil {
+			s.mu.Unlock()
+			_ = s.agent.SendFlag(context.Background(), ssmfake.FlagConnectToPortError)
+			return nil
+		}
+		s.pgConn = conn
+		s.relay.Add(1)
+		go s.readLoop(conn)
+	}
+	pgConn := s.pgConn
+	s.mu.Unlock()
+	_, _ = pgConn.Write(payload)
+	return nil
+}
+
+func (s *dp29Session) readLoop(conn net.Conn) {
 	buf := make([]byte, 32*1024)
 	ctx := context.Background()
 	for {
-		p.mu.Lock()
-		conn := p.pgConn
-		p.mu.Unlock()
-		if conn == nil {
-			return
-		}
 		n, err := conn.Read(buf)
 		if n > 0 {
 			payload := make([]byte, n)
 			copy(payload, buf[:n])
-			p.mu.Lock()
-			seq := p.seqOut
-			p.seqOut++
-			p.mu.Unlock()
+			s.mu.Lock()
+			seq := s.seqOut
+			s.seqOut++
+			s.mu.Unlock()
 			var id [16]byte
 			id[0] = byte(seq & 0xff)
 			id[1] = byte((seq >> 8) & 0xff)
-			_ = p.agent.SendOutputWithID(ctx, seq, 0, id, payload)
+			_ = s.agent.SendOutputWithID(ctx, seq, 0, id, payload)
 		}
 		if err != nil {
-			_ = p.agent.SendFlag(ctx, ssmfake.FlagTerminateSession)
+			_ = s.agent.SendFlag(ctx, ssmfake.FlagTerminateSession)
 			return
 		}
 	}
