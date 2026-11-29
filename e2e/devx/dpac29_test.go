@@ -248,9 +248,13 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	}
 	var rpcResp struct {
 		Result struct {
+			IsError bool `json:"isError"`
 			Content []struct {
 				Text string `json:"text"`
 			} `json:"content"`
+			StructuredContent struct {
+				Rows [][]any `json:"rows"`
+			} `json:"structuredContent"`
 		} `json:"result"`
 	}
 	if err := json.Unmarshal([]byte(strings.TrimSpace(mcpJSON)), &rpcResp); err != nil {
@@ -259,8 +263,12 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	if len(rpcResp.Result.Content) == 0 {
 		t.Fatalf("DPAC29: sql_query response has no content; body: %s", respBody)
 	}
-	if !strings.Contains(rpcResp.Result.Content[0].Text, "1") {
-		t.Fatalf("DPAC29: sql_query result does not contain '1'; got: %s", rpcResp.Result.Content[0].Text)
+	if rpcResp.Result.IsError {
+		t.Fatalf("DPAC29: sql_query returned a tool error: %s", rpcResp.Result.Content[0].Text)
+	}
+	rows := rpcResp.Result.StructuredContent.Rows
+	if len(rows) != 1 || len(rows[0]) != 1 || fmt.Sprint(rows[0][0]) != "1" {
+		t.Fatalf("DPAC29: sql_query rows = %v; want [[1]]", rows)
 	}
 	if relay.sessions.Load() < 2 {
 		t.Fatal("DPAC29: the serve container did not reach PostgreSQL through its own SSM tunnel session")
