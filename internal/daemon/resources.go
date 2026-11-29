@@ -43,6 +43,7 @@ func (s *resourceSet) all() []core.Resource {
 }
 
 func openResources(ctx context.Context, log *slog.Logger, cfg *config.Config, creds map[string]secret.Credential, loader AWSLoader, scrubber scrub.Scrubber, inv *inventory.Inventory, approvals core.ApprovalVerifier, wrap func(sql.Dialect) sql.Dialect, sched resourceScheduler, sup *DepSupervisor) (*resourceSet, error) {
+	groupCache := newAWSGroupCache()
 	opened := &resourceSet{}
 	for _, name := range slices.Sorted(maps.Keys(cfg.Resources)) {
 		r := cfg.Resources[name]
@@ -67,7 +68,7 @@ func openResources(ctx context.Context, log *slog.Logger, cfg *config.Config, cr
 			if err := inv.Add(entry); err != nil {
 				return opened, fmt.Errorf("%s: %w", name, err)
 			}
-			openFn := awsOpenFunc(log, loader, scrubber, inv, opened, name, r, creds, adapter, approvals, wrap, sup)
+			openFn := awsOpenFunc(log, loader, groupCache, scrubber, inv, opened, name, r, creds, adapter, approvals, wrap, sup)
 			sched.AddUnopenedImmediate(name, openFn, timeout)
 			continue
 		}

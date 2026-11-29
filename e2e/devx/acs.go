@@ -341,4 +341,46 @@ var ACTable = []ACRow{
 		RunBy: "agent",
 		Tests: []ACTest{{Name: "DPAC29_ContainerSSME2E", Layer: 10}},
 	},
+	{
+		ID:    "SG-AC8",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "SGAC08_CreateGroupedCredential", Layer: 10}},
+	},
+	{
+		ID:    "SG-AC9",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "SGAC09_GroupedResources", Layer: 10}},
+	},
+	{
+		ID:    "SG-AC10",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "SGAC10_DeleteGroupedCredential", Layer: 10}},
+	},
+	{
+		ID:    "SG-AC17",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "SGAC17_TeardownGroupSecrets", Layer: 10}},
+	},
+	{
+		ID:    "SG-AC21",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "SGAC21_AWSGroupCredential", Layer: 10}},
+	},
+	{
+		ID:    "SG-AC24",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "SGAC24_AWSGroupContainerE2E", Layer: 10}},
+	},
+	{
+		ID:    "SG-AC26",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "SGAC26_ResourceTestGrouped", Layer: 10}},
+	},
 }

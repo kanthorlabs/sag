@@ -21,7 +21,7 @@ func SecretMounts(cfg *config.Config) []string {
 	}
 	for _, r := range cfg.Resources {
 		if r.Connection != "" && !isAWSRef(r.Connection) {
-			names[string(r.Connection)] = struct{}{}
+			names[groupItemOrRef(r.Connection)] = struct{}{}
 		}
 		if r.TLSCA != "" && !isAWSRef(r.TLSCA) {
 			names[string(r.TLSCA)] = struct{}{}
@@ -45,4 +45,12 @@ func DepSecretNames(cfg *config.Config) []string {
 
 func isAWSRef(ref config.SecretRef) bool {
 	return strings.HasPrefix(string(ref), "aws-sm:")
+}
+
+func groupItemOrRef(ref config.SecretRef) string {
+	s := string(ref)
+	if item, _, ok := strings.Cut(s, "#"); ok {
+		return item
+	}
+	return s
 }

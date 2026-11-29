@@ -28,14 +28,15 @@ var (
 )
 
 type DeleteOptions struct {
-	CfgDir       string
-	Backend      secret.SecureStorage
-	AWSBackend   secret.SecureStorage
-	Podman       podman.Command
-	ServiceStart func(ctx context.Context, out io.Writer) error
-	Out          io.Writer
-	Err          io.Writer
-	Image        string
+	CfgDir        string
+	Backend       secret.SecureStorage
+	AWSBackend    secret.SecureStorage
+	GroupStorages map[string]secret.GroupStorage
+	Podman        podman.Command
+	ServiceStart  func(ctx context.Context, out io.Writer) error
+	Out           io.Writer
+	Err           io.Writer
+	Image         string
 }
 
 func ParseDeleteArgs(args []string) (string, error) {
@@ -69,12 +70,19 @@ type ownedSecret struct {
 	backend secret.SecureStorage
 }
 
+type ownedGroupKey struct {
+	item  string
+	key   string
+	group string
+}
+
 type deleteState struct {
-	hasEntry bool
-	kind     string
-	agents   []string
-	owned    []ownedSecret
-	unowned  []string
+	hasEntry      bool
+	kind          string
+	agents        []string
+	owned         []ownedSecret
+	unowned       []string
+	ownedGroupKey *ownedGroupKey
 }
 
 type backendPair struct {
@@ -90,6 +98,27 @@ func backendsFromOpts(opts DeleteOptions) []backendPair {
 		pairs = append(pairs, backendPair{name: secret.BackendAWSSM, backend: opts.AWSBackend})
 	}
 	return pairs
+}
+
+func resolveGroupedKey(ref string, cfg *config.Config) *ownedGroupKey {
+	var backend, itemRef string
+	if strings.HasPrefix(ref, secret.BackendAWSSM+":") {
+		backend = "aws-sm"
+		itemRef = strings.TrimPrefix(ref, secret.BackendAWSSM+":")
+	} else {
+		backend = "podman"
+		itemRef = ref
+	}
+	item, key, ok := strings.Cut(itemRef, "#")
+	if !ok {
+		return nil
+	}
+	for gname, g := range cfg.Storage.Groups {
+		if g.Item == item && g.Backend == backend && g.Writable {
+			return &ownedGroupKey{item: item, key: key, group: gname}
+		}
+	}
+	return nil
 }
 
 func secretRef(backend, name string) string {
@@ -114,7 +143,12 @@ func collectDeleteState(ctx context.Context, name, cfgDir string, opts DeleteOpt
 		info.kind = res.Kind
 		info.agents = res.Agents
 		if res.Connection != "" {
-			referenced = append(referenced, string(res.Connection))
+			connStr := string(res.Connection)
+			if gk := resolveGroupedKey(connStr, cfg); gk != nil {
+				info.ownedGroupKey = gk
+			} else {
+				referenced = append(referenced, connStr)
+			}
 		}
 		if res.TLSCA != "" {
 			referenced = append(referenced, string(res.TLSCA))
@@ -269,10 +303,17 @@ func deleteFromMapping(root *yaml.Node, mapKey, entryKey string) bool {
 	return false
 }
 
+type pendingGroupRef struct {
+	Item  string `json:"item"`
+	Key   string `json:"key"`
+	Group string `json:"group"`
+}
+
 type pendingRecord struct {
-	Name       string   `json:"name"`
-	WasRunning bool     `json:"was_running"`
-	Unowned    []string `json:"unowned"`
+	Name           string            `json:"name"`
+	WasRunning     bool              `json:"was_running"`
+	Unowned        []string          `json:"unowned"`
+	OwnedGroupRefs []pendingGroupRef `json:"owned_group_refs,omitempty"`
 }
 
 func pendingRecordPath(cfgDir, name string) string {
@@ -294,12 +335,15 @@ func loadPendingRecord(cfgDir, name string) (pendingRecord, bool, error) {
 	return rec, true, nil
 }
 
-func writePendingRecord(cfgDir, name string, wasRunning bool, unowned []string) error {
+func writePendingRecord(cfgDir, name string, wasRunning bool, unowned []string, gk *ownedGroupKey) error {
 	dir := filepath.Join(cfgDir, "delete-pending")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	rec := pendingRecord{Name: name, WasRunning: wasRunning, Unowned: unowned}
+	if gk != nil {
+		rec.OwnedGroupRefs = []pendingGroupRef{{Item: gk.item, Key: gk.key, Group: gk.group}}
+	}
 	data, err := json.Marshal(rec)
 	if err != nil {
 		return err
@@ -365,7 +409,7 @@ func Delete(ctx context.Context, name string, tty *os.File, opts DeleteOptions) 
 	}
 
 	if entryExists {
-		if err := writePendingRecord(opts.CfgDir, name, wasRunning, info.unowned); err != nil {
+		if err := writePendingRecord(opts.CfgDir, name, wasRunning, info.unowned, info.ownedGroupKey); err != nil {
 			return err
 		}
 	}
@@ -394,6 +438,25 @@ func Delete(ctx context.Context, name string, tty *os.File, opts DeleteOptions) 
 	for _, s := range info.owned {
 		if err := s.backend.Delete(ctx, s.name); err != nil {
 			return fmt.Errorf("delete secret %s: %w", s.name, err)
+		}
+	}
+
+	var gksToRemove []ownedGroupKey
+	if info.ownedGroupKey != nil {
+		gksToRemove = []ownedGroupKey{*info.ownedGroupKey}
+	} else if hasPending {
+		for _, pgr := range pending.OwnedGroupRefs {
+			gksToRemove = append(gksToRemove, ownedGroupKey{item: pgr.Item, key: pgr.Key, group: pgr.Group})
+		}
+	}
+	for _, gk := range gksToRemove {
+		gs := opts.GroupStorages[gk.group]
+		if gs == nil {
+			return fmt.Errorf("no group storage for group %s", gk.group)
+		}
+		editor := secret.NewGroupEditor(gs, gk.group)
+		if err := editor.RemoveKey(ctx, gk.item, gk.key); err != nil {
+			return fmt.Errorf("remove group key %s: %w", gk.key, err)
 		}
 	}
 

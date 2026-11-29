@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/approval"
@@ -29,6 +30,9 @@ type resourceTarget struct {
 var (
 	loadResource  = resourceFromPaths
 	loadApprovals = approvalsFromPaths
+	newAWSBackend = func(ctx context.Context, region, creds string) (daemon.AWSLoader, error) {
+		return awssm.NewDaemon(ctx, region, creds)
+	}
 )
 
 func approvalsFromPaths() (*approval.Store, error) {
@@ -63,17 +67,40 @@ func resourceFromPaths(name string) (resourceTarget, error) {
 
 	names := []string{secret.MasterKeyName}
 	for _, ref := range []config.SecretRef{r.Connection, r.TLSCA} {
-		if ref != "" && !slices.Contains(daemon.AWSRefs(r), ref) {
-			names = append(names, string(ref))
+		if ref == "" || slices.Contains(daemon.AWSRefs(r), ref) {
+			continue
+		}
+		s := string(ref)
+		if item, _, isGroup := strings.Cut(s, "#"); isGroup {
+			names = append(names, item)
+		} else {
+			names = append(names, s)
 		}
 	}
 	creds, err := secret.Load(paths.Secrets, paths.SecretUID, names)
 	if err != nil {
 		return resourceTarget{}, err
 	}
+	for _, ref := range []config.SecretRef{r.Connection, r.TLSCA} {
+		if ref == "" || slices.Contains(daemon.AWSRefs(r), ref) {
+			continue
+		}
+		s := string(ref)
+		item, key, isGroup := strings.Cut(s, "#")
+		if !isGroup {
+			continue
+		}
+		blob := creds[item].Reveal()
+		cred, groupErr := daemon.ExtractGroupKey(blob, item, key)
+		if groupErr != nil {
+			return resourceTarget{}, fmt.Errorf("resource %q: %w", name, groupErr)
+		}
+		delete(creds, item)
+		creds[s] = cred
+	}
 	if len(daemon.AWSRefs(r)) > 0 {
 		ctx := context.Background()
-		backend, err := awssm.NewDaemon(ctx, cfg.Storage.AWS.Region, string(cfg.Storage.AWS.Credentials))
+		backend, err := newAWSBackend(ctx, cfg.Storage.AWS.Region, string(cfg.Storage.AWS.Credentials))
 		if err != nil {
 			return resourceTarget{}, fmt.Errorf("resource %q: aws-sm backend: %w", name, err)
 		}

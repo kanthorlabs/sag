@@ -38,6 +38,10 @@ type createCall struct {
 	labels map[string]string
 }
 
+func (f *fakeRunner) Run(_ context.Context, _ io.Reader, _ ...string) ([]byte, error) {
+	return nil, nil
+}
+
 func (f *fakeRunner) SecretCreate(_ context.Context, name string, value io.Reader, labels map[string]string) error {
 	data, _ := io.ReadAll(value)
 	f.createCalls = append(f.createCalls, createCall{name: name, stdin: data, labels: labels})
