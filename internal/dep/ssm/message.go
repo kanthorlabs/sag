@@ -32,7 +32,7 @@ const (
 	flagTerminateSession   = uint32(2)
 	flagConnectToPortError = uint32(3)
 
-	clientVersion = "1.3.0.0"
+	basicPortForwardingClientVersion = "1.1.61.0"
 )
 
 type agentMsg struct {

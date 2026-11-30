@@ -96,6 +96,7 @@ type Agent struct {
 	firstMsgIsText bool
 	conn           *websocket.Conn
 	seqOut         int64
+	muxSelected    bool
 }
 
 func NewAgent(cfg AgentConfig) *Agent {
@@ -205,6 +206,7 @@ func (a *Agent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			a.mu.Lock()
 			a.handshakeResp = &hResp
+			a.muxSelected = SelectsMuxPortForwarding(hResp.ClientVersion)
 			a.mu.Unlock()
 			gotResp = true
 		}
@@ -305,10 +307,11 @@ func (a *Agent) dataLoop(ctx context.Context, conn *websocket.Conn) {
 
 		a.mu.Lock()
 		a.received = append(a.received, msg)
+		muxSelected := a.muxSelected
 		a.mu.Unlock()
 
 		if msg.MessageType == msgTypeInputStreamData {
-			if a.cfg.OnData != nil && msg.PayloadType == payloadTypeOutput {
+			if a.cfg.OnData != nil && msg.PayloadType == payloadTypeOutput && !muxSelected {
 				resp := a.cfg.OnData(msg.Payload)
 				if resp != nil {
 					a.mu.Lock()

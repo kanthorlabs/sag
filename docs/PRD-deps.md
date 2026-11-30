@@ -305,7 +305,8 @@ The implementation must conform to the Session Manager Plugin protocol. These re
 **Open data channel (B1, B2).**
 
 - Send the `open_data_channel` payload as a WebSocket **text** frame containing JSON.
-- The JSON object must include `TokenValue` (from `StartSession` response), `ClientId` (a stable per-process UUID, generated once at startup), and `ClientVersion` (`"1.3.0.0"`).
+- The JSON object must include `TokenValue` (from `StartSession` response), `ClientId` (a stable per-process UUID, generated once at startup), and `ClientVersion` (`"1.1.61.0"`).
+- The agent selects smux port forwarding when `ClientVersion` is `1.1.70` or later. SAG does not implement smux. Send a `ClientVersion` below `1.1.70` so that the agent selects basic port forwarding.
 - Do not wrap this payload in a binary `ClientMessage` frame.
 
 **Binary `AgentMessage` format.**
@@ -335,7 +336,7 @@ The implementation must conform to the Session Manager Plugin protocol. These re
 **Handshake (B3, B4, S10).**
 
 - On receipt of `handshake_request`, send `handshake_response` with:
-  - `ClientVersion`: `"1.3.0.0"`.
+  - `ClientVersion`: `"1.1.61.0"`. The value is the same as in `open_data_channel`.
   - `ProcessedClientActions`: one entry per requested action with `ActionStatus` as an **integer** (`1` for Success, `3` for Unsupported). Do not use string values.
   - `Errors`: empty slice (not nil).
   - `ActionResult`: nil for Unsupported actions.
@@ -634,6 +635,7 @@ The PRD text wins over the plan and over the tests. A test that conflicts with t
 | DP-AC30 | pgx `MaxConnIdleTime`. Open a pgx pool for a resource with an `aws-ssm` dependency. Assert that `pgxpool.Config.MaxConnIdleTime` equals 15 minutes. Open a pgx pool for a resource with no dependency. Assert that `MaxConnIdleTime` is not set to 15 minutes by the dependency code. | unit | A |
 | DP-AC31 | `credential create --kind postgres --via <dep>` writes `via`. Run `sag credential create orders --kind postgres --via prod-bastion ...` where `prod-bastion` exists in `sag.yaml`. Assert exit 0 and that `resources.orders.via` equals `[prod-bastion]` in `sag.yaml`. Run `sag credential create orders2 --kind postgres --via unknown ...` where `unknown` does not exist. Assert exit 1 and that the output contains `dependency unknown: not found`. | unit | A |
 | DP-AC32 | Real AWS dogfood. Configure the `aws-ssm` dependency with a real bastion instance and a real PostgreSQL database. Run `sag credential refresh <dep>`. Assert exit 0. Run `sag resource test <name>`. Assert exit 0 and no errors. Run `SELECT 1` through the MCP tool. Assert the result is `1`. **This criterion is dogfood by Ulrich. It is not part of the CI gate.** | dogfood (real AWS) | manual |
+| DP-AC33 | Basic port forwarding mode. The fake SSM agent applies the real agent rule: a handshake `ClientVersion` of `1.1.70` or later selects smux port forwarding, and the fake agent then does not relay raw data. Assert that the `ClientVersion` in `open_data_channel` and in `handshake_response` selects basic port forwarding. Assert that bytes written to the dialed connection reach the fake agent relay and that the reply returns. | integration (fake agent) | A |
 
 ---
 
