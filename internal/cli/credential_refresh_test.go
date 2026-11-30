@@ -58,11 +58,12 @@ func setupRefreshExpiredHome(t *testing.T, tokenExpiry time.Time) string {
 
 func withFakeRunnerCfgDir(t *testing.T, dir string) {
 	t.Helper()
-	old := buildCfgFn
-	buildCfgFn = func() (service.Config, func(), error) {
+	oldLock, oldNoLock := buildCfgFn, buildCfgNoLockFn
+	build := func() (service.Config, func(), error) {
 		return service.Config{CfgDir: dir, Podman: podman.Runner{Path: "/usr/bin/false"}}, func() {}, nil
 	}
-	t.Cleanup(func() { buildCfgFn = old })
+	buildCfgFn, buildCfgNoLockFn = build, build
+	t.Cleanup(func() { buildCfgFn, buildCfgNoLockFn = oldLock, oldNoLock })
 }
 
 func TestRefreshExpiredQuiet(t *testing.T) {

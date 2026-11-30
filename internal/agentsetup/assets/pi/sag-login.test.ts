@@ -16,9 +16,24 @@ test("registers a session_start handler", () => {
   assert.strictEqual(typeof handler, "function");
 });
 
-test("session_start handler resolves without throwing", async () => {
-  const handler = loadHandler();
-  await assert.doesNotReject(() => handler({}, {}));
+test("session_start handler runs the refresh command and resolves on failure", async () => {
+  const { mkdtempSync, writeFileSync, readFileSync, chmodSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "sag-login-"));
+  const marker = join(dir, "args");
+  const stub = join(dir, "sag");
+  writeFileSync(stub, `#!/bin/sh\nprintf '%s ' "$@" > "${marker}"\nexit 3\n`);
+  chmodSync(stub, 0o755);
+  const oldPath = process.env.PATH;
+  process.env.PATH = dir;
+  try {
+    const handler = loadHandler();
+    await assert.doesNotReject(() => handler({}, {}));
+  } finally {
+    process.env.PATH = oldPath;
+  }
+  assert.strictEqual(readFileSync(marker, "utf8").trim(), "credential refresh --expired --quiet");
 });
 
 test("file has managed marker in line 1", async () => {

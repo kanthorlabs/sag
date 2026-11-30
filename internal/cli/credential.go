@@ -703,7 +703,11 @@ func runCredentialRefresh(args []string, std IO) int {
 		return ExitUsage
 	}
 
-	cfg, release, err := buildCfgFn()
+	build := buildCfgFn
+	if *expired {
+		build = buildCfgNoLockFn
+	}
+	cfg, release, err := build()
 	if err != nil {
 		return fail(std, err)
 	}
