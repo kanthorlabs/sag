@@ -67,7 +67,8 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	ssmAPILn := listenOnRandomPort(t)
 	proxyLn := listenOnRandomPort(t)
 
-	oidcSrv := startFakeOIDCServer(t, oidcLn)
+	var oidcCalls atomic.Int64
+	oidcSrv := startFakeOIDCServer(t, oidcLn, &oidcCalls)
 	ssoSrv := startFakeSSOServer(t, ssoLn)
 	proxy, relay := startFakeSSMAgentProxy(t, proxyLn, pgHostAddr)
 	proxyPort := portFromAddr(proxy.Listener.Addr())
@@ -347,6 +348,10 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	t.Run("LCAC11_DependencyRefreshErrors", func(t *testing.T) {
 		runDependencyRefreshErrors(t, ctx, mcpClient, jwt)
 	})
+
+	t.Run("LCAC15_RestartUsesStoredToken", func(t *testing.T) {
+		runRestartUsesStoredToken(t, ctx, mcpClient, jwt, caPath, &oidcCalls)
+	})
 }
 
 func listenOnRandomPort(t *testing.T) net.Listener {
@@ -363,9 +368,10 @@ func portFromAddr(addr net.Addr) string {
 	return port
 }
 
-func startFakeOIDCServer(t *testing.T, ln net.Listener) *httptest.Server {
+func startFakeOIDCServer(t *testing.T, ln net.Listener, calls *atomic.Int64) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
 		resp := map[string]any{
 			"accessToken":  "dp29-new-access-token",
 			"expiresIn":    28800,

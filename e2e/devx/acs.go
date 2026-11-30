@@ -378,6 +378,12 @@ var ACTable = []ACRow{
 		Tests: []ACTest{{Name: "LCAC11_DependencyRefreshErrors", Layer: 10}},
 	},
 	{
+		ID:    "LC-AC15",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "LCAC15_RestartUsesStoredToken", Layer: 10}},
+	},
+	{
 		ID:    "SG-AC8",
 		Run:   "AB",
 		RunBy: "agent",
