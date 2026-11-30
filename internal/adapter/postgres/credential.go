@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"net"
 
 	"github.com/jackc/pgx/v5"
@@ -12,9 +11,8 @@ import (
 )
 
 var (
-	errCheckConnect = errors.New("credential check: cannot connect")
-	errCheckEngine  = errors.New("credential check: engine is not PostgreSQL")
-	errCheckVersion = errors.New("credential check: version is not supported")
+	errCheckEngine  = &core.CheckFailure{Stage: core.CheckStageServer, Detail: "engine is not PostgreSQL"}
+	errCheckVersion = &core.CheckFailure{Stage: core.CheckStageServer, Detail: "version is not supported"}
 )
 
 var _ core.CredentialKind = Adapter{}
@@ -43,13 +41,17 @@ func (Adapter) CheckCredential(ctx context.Context, cfg core.ResourceConfig, cre
 	if cfg.PoolSize < 1 {
 		cfg.PoolSize = 1
 	}
+	f, err := parseDSN(string(cred.Reveal()))
+	if err != nil {
+		return err
+	}
 	cc, err := connConfig(cfg, cred)
 	if err != nil {
-		return errCheckConnect
+		return &core.CheckFailure{Stage: core.CheckStageTLS, Detail: redactPassword(err.Error(), f.password)}
 	}
 	pgxConn, err := pgx.ConnectConfig(ctx, cc)
 	if err != nil {
-		return errCheckConnect
+		return connectFailure(err, f)
 	}
 	closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
 	defer cancel()
@@ -57,13 +59,17 @@ func (Adapter) CheckCredential(ctx context.Context, cfg core.ResourceConfig, cre
 	return credentialCheckServer(ctx, &conn{pc: pgxConn})
 }
 
+func catalogQueryFailure(err error) *core.CheckFailure {
+	return &core.CheckFailure{Stage: core.CheckStageServer, Detail: "catalog query failed: " + err.Error()}
+}
+
 func credentialCheckServer(ctx context.Context, r sql.CatalogReader) error {
 	if err := pinSearchPath(ctx, r); err != nil {
-		return errCheckConnect
+		return catalogQueryFailure(err)
 	}
 	engine, version, err := checkServer(ctx, r)
 	if err != nil {
-		return errCheckConnect
+		return catalogQueryFailure(err)
 	}
 	if !engine.Passed {
 		return errCheckEngine

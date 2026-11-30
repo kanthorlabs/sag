@@ -1,14 +1,15 @@
 package cli
 
 import (
-	"context"
-	"errors"
+	"encoding/json"
+	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/kanthorlabs/sag/internal/core"
-	"github.com/kanthorlabs/sag/internal/secret"
 )
+
+const checkTestValue = "postgres://reader:fake-check-pw@db.example.com:5432/appdb"
 
 func checkIO() (IO, *strings.Builder, *strings.Builder) {
 	out := &strings.Builder{}
@@ -22,69 +23,92 @@ func checkIO() (IO, *strings.Builder, *strings.Builder) {
 	}, out, errOut
 }
 
-func TestReadsStdinJSON(t *testing.T) {
-	var gotCfg core.ResourceConfig
-	var gotCred secret.Credential
-
-	saved := runCredentialCheck
-	defer func() { runCredentialCheck = saved }()
-	runCredentialCheck = func(_ context.Context, cfg core.ResourceConfig, cred secret.Credential) error {
-		gotCfg = cfg
-		gotCred = cred
-		return nil
+func fakeCheckSocket(t *testing.T, answer checkSocketResponse) <-chan checkSocketRequest {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "sag-chk")
+	if err != nil {
+		t.Fatal(err)
 	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "r.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	old := reloadSocket
+	reloadSocket = sock
+	t.Cleanup(func() { reloadSocket = old })
+	got := make(chan checkSocketRequest, 1)
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		var req checkSocketRequest
+		if err := json.NewDecoder(conn).Decode(&req); err != nil {
+			return
+		}
+		got <- req
+		_ = json.NewEncoder(conn).Encode(answer)
+	}()
+	return got
+}
 
-	input := `{"value":"postgres://user:pass@host:5432/db","tls_ca":null}`
+func TestCredentialCheckSendsCheckOperation(t *testing.T) {
+	got := fakeCheckSocket(t, checkSocketResponse{OK: true})
 	std, _, _ := checkIO()
-	std.In = strings.NewReader(input)
+	std.In = strings.NewReader(`{"value":"` + checkTestValue + `","tls_ca":"-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n"}`)
 
-	code := credentialCheck([]string{"--kind", "postgres", "--tls", "verify-full"}, std)
+	code := credentialCheck([]string{"--kind", "postgres", "--tls", "verify-full", "--via", "bastion", "--name", "orders"}, std)
 	if code != ExitOK {
-		t.Fatalf("credentialCheck exit %d; want %d", code, ExitOK)
+		t.Fatalf("exit %d; want %d", code, ExitOK)
 	}
-	if string(gotCred.Reveal()) != "postgres://user:pass@host:5432/db" {
-		t.Errorf("cred = %q; want DSN", string(gotCred.Reveal()))
+	req := <-got
+	if req.Op != "check" {
+		t.Fatalf("op = %q; want check", req.Op)
 	}
-	if gotCfg.Kind != "postgres" {
-		t.Errorf("cfg.Kind = %q; want postgres", gotCfg.Kind)
-	}
-	if gotCfg.TLS != core.TLSVerifyFull {
-		t.Errorf("cfg.TLS = %q; want verify-full", gotCfg.TLS)
-	}
-	if len(gotCfg.TLSCA) != 0 {
-		t.Errorf("cfg.TLSCA = %v; want empty (tls_ca was null)", gotCfg.TLSCA)
+	c := req.Check
+	if c.Kind != "postgres" || c.TLS != "verify-full" || c.Via != "bastion" || c.Name != "orders" || c.Value != checkTestValue || !strings.Contains(c.TLSCA, "BEGIN CERTIFICATE") {
+		t.Fatalf("check body has wrong fields: kind=%q tls=%q via=%q name=%q value-match=%v ca=%v", c.Kind, c.TLS, c.Via, c.Name, c.Value == checkTestValue, c.TLSCA != "")
 	}
 }
 
-func TestReadsStdinJSONWithTLSCA(t *testing.T) {
-	var gotCfg core.ResourceConfig
+func TestCredentialCheckPrintsDaemonError(t *testing.T) {
+	fakeCheckSocket(t, checkSocketResponse{Error: "credential check: authentication failed for user \"reader\" (SQLSTATE 28P01)", Stage: "authentication"})
+	std, _, errOut := checkIO()
+	std.In = strings.NewReader(`{"value":"` + checkTestValue + `","tls_ca":null}`)
 
-	saved := runCredentialCheck
-	defer func() { runCredentialCheck = saved }()
-	runCredentialCheck = func(_ context.Context, cfg core.ResourceConfig, _ secret.Credential) error {
-		gotCfg = cfg
-		return nil
+	code := credentialCheck([]string{"--kind", "postgres", "--tls", "disable"}, std)
+	if code != ExitFailure {
+		t.Fatalf("exit %d; want %d", code, ExitFailure)
 	}
-
-	input := `{"value":"postgres://u:p@h:5432/db","tls_ca":"-----BEGIN CERTIFICATE-----\nABC\n-----END CERTIFICATE-----\n"}`
-	std, _, _ := checkIO()
-	std.In = strings.NewReader(input)
-
-	code := credentialCheck([]string{"--kind", "postgres", "--tls", "verify-full"}, std)
-	if code != ExitOK {
-		t.Fatalf("credentialCheck exit %d; want %d", code, ExitOK)
+	if errOut.String() != "sag: credential check: authentication failed for user \"reader\" (SQLSTATE 28P01)\n" {
+		t.Fatalf("stderr = %q; want the daemon error once", errOut.String())
 	}
-	if len(gotCfg.TLSCA) == 0 {
-		t.Error("cfg.TLSCA is empty; want CA bytes")
+}
+
+func TestCredentialCheckWithoutDaemonFails(t *testing.T) {
+	old := reloadSocket
+	reloadSocket = filepath.Join(t.TempDir(), "absent.sock")
+	t.Cleanup(func() { reloadSocket = old })
+	std, _, errOut := checkIO()
+	std.In = strings.NewReader(`{"value":"` + checkTestValue + `","tls_ca":null}`)
+
+	code := credentialCheck([]string{"--kind", "postgres", "--tls", "disable"}, std)
+	if code != ExitFailure {
+		t.Fatalf("exit %d; want %d", code, ExitFailure)
+	}
+	if !strings.Contains(errOut.String(), "daemon socket") || strings.Contains(errOut.String(), "fake-check-pw") {
+		t.Fatalf("stderr = %q; want a daemon socket error without the value", errOut.String())
 	}
 }
 
 func TestFixedErrorExit1(t *testing.T) {
 	marker := "MARKER_SECRET_VALUE"
-	malformed := `{"value":"` + marker + `", broken json here`
-
 	std, _, errOut := checkIO()
-	std.In = strings.NewReader(malformed)
+	std.In = strings.NewReader(`{"value":"` + marker + `", broken json here`)
 
 	code := credentialCheck([]string{"--kind", "postgres", "--tls", "disable"}, std)
 	if code != ExitFailure {
@@ -95,39 +119,10 @@ func TestFixedErrorExit1(t *testing.T) {
 	}
 }
 
-func TestCheckCredentialFailureExit1(t *testing.T) {
-	fixedErr := errors.New("credential check: cannot connect")
-
-	saved := runCredentialCheck
-	defer func() { runCredentialCheck = saved }()
-	runCredentialCheck = func(_ context.Context, _ core.ResourceConfig, _ secret.Credential) error {
-		return fixedErr
-	}
-
-	input := `{"value":"postgres://u:p@host:5432/db","tls_ca":null}`
-	std, _, errOut := checkIO()
-	std.In = strings.NewReader(input)
-
-	code := credentialCheck([]string{"--kind", "postgres", "--tls", "disable"}, std)
-	if code != ExitFailure {
-		t.Fatalf("credentialCheck exit %d; want %d", code, ExitFailure)
-	}
-	if !strings.Contains(errOut.String(), "credential check: cannot connect") {
-		t.Errorf("stderr = %q; want error text", errOut.String())
-	}
-}
-
 func TestMissingFlagsExit2(t *testing.T) {
-	cases := [][]string{
-		{"--tls", "disable"},
-		{"--kind", "postgres"},
-		{},
-	}
-	for _, args := range cases {
+	for _, args := range [][]string{{"--tls", "disable"}, {"--kind", "postgres"}, {}} {
 		std, _, _ := checkIO()
-		std.In = strings.NewReader(`{"value":"v","tls_ca":null}`)
-		code := credentialCheck(args, std)
-		if code != ExitUsage {
+		if code := credentialCheck(args, std); code != ExitUsage {
 			t.Errorf("credentialCheck(%v) exit %d; want %d", args, code, ExitUsage)
 		}
 	}

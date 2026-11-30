@@ -16,9 +16,10 @@ import (
 )
 
 type socketRequest struct {
-	Op     string `json:"op,omitempty"`
-	Dep    string `json:"dep,omitempty"`
-	Secret string `json:"secret,omitempty"`
+	Op     string        `json:"op,omitempty"`
+	Dep    string        `json:"dep,omitempty"`
+	Secret string        `json:"secret,omitempty"`
+	Check  *checkRequest `json:"check,omitempty"`
 }
 
 type socketResponse struct {
@@ -26,6 +27,7 @@ type socketResponse struct {
 	Error        string            `json:"error,omitempty"`
 	Dependencies []depstatus.Entry `json:"dependencies,omitempty"`
 	Dependency   *depstatus.Entry  `json:"dependency,omitempty"`
+	Stage        string            `json:"stage,omitempty"`
 }
 
 type reloadResponse struct {
@@ -91,6 +93,8 @@ func (r *ReloadServer) handle(ctx context.Context, conn net.Conn) {
 		r.handleStatus(conn)
 	case "refresh":
 		r.handleRefresh(ctx, conn, req.Dep)
+	case "check":
+		writeSocketResponse(conn, r.handleCheck(ctx, req.Check))
 	default:
 		r.handleReload(ctx, conn, req)
 	}

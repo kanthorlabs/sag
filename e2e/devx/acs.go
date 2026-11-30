@@ -342,6 +342,12 @@ var ACTable = []ACRow{
 		Tests: []ACTest{{Name: "TestDXAC54_AmazonRDSRootsAtCreate", Layer: 10}},
 	},
 	{
+		ID:    "DX-AC55",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "TestDXAC55_CredentialCheckInDaemon", Layer: 10}},
+	},
+	{
 		ID:    "DP-AC29",
 		Run:   "AB",
 		RunBy: "agent",

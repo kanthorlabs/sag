@@ -195,7 +195,7 @@ func credentialCreate(args []string, std IO) int {
 		if err != nil {
 			return err
 		}
-		execArgs := []string{"exec", "-i", "sag", "sag", "credential", "check", "--kind", kind, "--tls", string(tls)}
+		execArgs := []string{"exec", "-i", "sag", "sag", "credential", "check", "--kind", kind, "--tls", string(tls), "--name", opts.Name}
 		if via != "" {
 			execArgs = append(execArgs, "--via", via)
 		}
@@ -203,7 +203,7 @@ func credentialCreate(args []string, std IO) int {
 		if err != nil {
 			var re *podman.RunError
 			if errors.As(err, &re) && re.Stderr != "" {
-				return errors.New(re.Stderr)
+				return errors.New(containerErrorText(re.Stderr))
 			}
 			return err
 		}
@@ -234,6 +234,10 @@ func credentialCreate(args []string, std IO) int {
 		return ExitRefusal
 	}
 	return fail(std, err)
+}
+
+func containerErrorText(stderr string) string {
+	return strings.TrimPrefix(strings.TrimSpace(stderr), "sag: ")
 }
 
 func parseCredentialCreateFlags(args []string, std IO) (credential.CreateOptions, bool) {
