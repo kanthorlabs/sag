@@ -166,6 +166,18 @@ func (d *Dep) ReplaceSecret(sec awssso.SSOSecret) {
 	d.closed = false
 }
 
+func (d *Dep) Deadlines() awssso.Deadlines {
+	return d.provider.Deadlines()
+}
+
+func (d *Dep) Renew(ctx context.Context, force bool) (bool, error) {
+	return d.provider.Renew(ctx, force)
+}
+
+func (d *Dep) Document() awssso.SSOSecret {
+	return d.provider.Document()
+}
+
 func buildSSMClient(region, accessKeyId, secretKey, sessionToken string) *awsssmsdk.Client {
 	opts := awsssmsdk.Options{
 		Region: region,

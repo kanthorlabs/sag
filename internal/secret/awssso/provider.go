@@ -137,7 +137,7 @@ func (p *Provider) accessToken(ctx context.Context) (string, error) {
 		if isAuthError(err) {
 			return "", ErrSSOExpired
 		}
-		return "", ErrSSOExpired
+		return "", fmt.Errorf("sso oidc: create token: %w", err)
 	}
 
 	newTok := aws.ToString(out.AccessToken)
@@ -171,6 +171,7 @@ func (p *Provider) ReplaceSecret(sec SSOSecret, scrub func(string)) {
 	p.cachedKey = ""
 	p.cachedSecret = ""
 	p.cachedToken = ""
+	p.credExpiry = time.Time{}
 	scrub(sec.AccessToken)
 	if sec.RefreshToken != "" {
 		scrub(sec.RefreshToken)
@@ -182,12 +183,114 @@ func (p *Provider) ReplaceSecret(sec SSOSecret, scrub func(string)) {
 		if t, err := time.Parse(time.RFC3339, sec.ExpiresAt); err == nil {
 			p.tokExpiry = t
 		}
+	} else {
+		p.tokExpiry = time.Time{}
 	}
 	if sec.RegistrationExpiresAt != "" {
 		if t, err := time.Parse(time.RFC3339, sec.RegistrationExpiresAt); err == nil {
 			p.regExpiry = t
 		}
+	} else {
+		p.regExpiry = time.Time{}
 	}
+}
+
+type Deadlines struct {
+	AccessToken        time.Time
+	RoleCredentials    time.Time
+	ClientRegistration time.Time
+}
+
+func (p *Provider) Deadlines() Deadlines {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return Deadlines{
+		AccessToken:        p.tokExpiry,
+		RoleCredentials:    p.credExpiry,
+		ClientRegistration: p.regExpiry,
+	}
+}
+
+func (p *Provider) Renew(ctx context.Context, force bool) (tokenRenewed bool, err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	needToken := force || time.Until(p.tokExpiry) < 10*time.Minute
+	if needToken {
+		if p.refreshTok == "" || (!p.regExpiry.IsZero() && time.Now().After(p.regExpiry)) {
+			return false, ErrSSOExpired
+		}
+		oidcClient := ssooidcClient(p.secret.Region, p.endpts.SSOOIDCBaseEndpoint)
+		ctOut, ctErr := oidcClient.CreateToken(ctx, &ssooidc.CreateTokenInput{
+			ClientId:     aws.String(p.secret.ClientId),
+			ClientSecret: aws.String(p.secret.ClientSecret),
+			GrantType:    aws.String("refresh_token"),
+			RefreshToken: aws.String(p.refreshTok),
+		})
+		if ctErr != nil {
+			if isAuthError(ctErr) {
+				return false, ErrSSOExpired
+			}
+			return false, fmt.Errorf("sso oidc: create token: %w", ctErr)
+		}
+		newTok := aws.ToString(ctOut.AccessToken)
+		p.scrub(newTok)
+		p.accessTok = newTok
+		p.tokExpiry = time.Now().Add(time.Duration(ctOut.ExpiresIn) * time.Second)
+		if ctOut.RefreshToken != nil {
+			newRefresh := aws.ToString(ctOut.RefreshToken)
+			p.scrub(newRefresh)
+			p.refreshTok = newRefresh
+		}
+		tokenRenewed = true
+	}
+
+	needCreds := force || p.cachedKey == "" || time.Until(p.credExpiry) < 10*time.Minute
+	if needCreds {
+		ssoC := ssoClient(p.secret.Region, p.endpts.SSOBaseEndpoint)
+		rcOut, rcErr := ssoC.GetRoleCredentials(ctx, &sso.GetRoleCredentialsInput{
+			AccessToken: aws.String(p.accessTok),
+			AccountId:   aws.String(p.secret.AccountId),
+			RoleName:    aws.String(p.secret.RoleName),
+		})
+		if rcErr != nil {
+			if isAuthError(rcErr) {
+				return tokenRenewed, ErrSSOExpired
+			}
+			return tokenRenewed, fmt.Errorf("sso: get role credentials: %w", rcErr)
+		}
+		if rcOut.RoleCredentials == nil {
+			return tokenRenewed, fmt.Errorf("sso: empty role credentials")
+		}
+		key := aws.ToString(rcOut.RoleCredentials.AccessKeyId)
+		sec := aws.ToString(rcOut.RoleCredentials.SecretAccessKey)
+		sessTok := aws.ToString(rcOut.RoleCredentials.SessionToken)
+		p.scrub(key)
+		p.scrub(sec)
+		p.scrub(sessTok)
+		credExp := time.Now().Add(time.Hour)
+		if rcOut.RoleCredentials.Expiration != 0 {
+			credExp = time.UnixMilli(rcOut.RoleCredentials.Expiration)
+		}
+		p.cachedKey = key
+		p.cachedSecret = sec
+		p.cachedToken = sessTok
+		p.credExpiry = credExp
+	}
+
+	return tokenRenewed, nil
+}
+
+func (p *Provider) Document() SSOSecret {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	doc := p.secret
+	doc.AccessToken = p.accessTok
+	doc.RefreshToken = p.refreshTok
+	if !p.tokExpiry.IsZero() {
+		doc.ExpiresAt = p.tokExpiry.UTC().Format(time.RFC3339)
+	}
+	return doc
 }
 
 func isAuthError(err error) bool {
