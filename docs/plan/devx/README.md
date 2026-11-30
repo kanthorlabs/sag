@@ -278,7 +278,7 @@ These facts hold at commit `715799c`. The named layer changes each one.
 | `internal/cli/extension.go` revoke behavior without an approval record differs from PRD-devx 16 row 9.2. The task verifies it. | 5 |
 | `internal/scrub.Scrubber` is an immutable value from `scrub.New`. PRD-devx 11.4 needs an add at `Load` time. | 8 |
 | `go.mod` has no AWS SDK module. | 8 |
-| `.github/workflows/ci.yml` has the jobs `unit`, `build-macos`, `e2e`, and `ac35`. Each job grants only `contents: read`. | 1, 7 |
+| `.github/workflows/ci.yml` has the jobs `unit`, `build-macos`, `e2e`, and `e2e-report`. Each job grants only `contents: read`. | 1, 7 |
 | `Makefile` has the `dev-up` and `dev-down` targets. `scripts/` holds `dev-up.sh` and `dev-down.sh`. The container `sag-dev` publishes `127.0.0.1:8443`. | 0, 9 |
 
 ## 5. Test environment
@@ -343,9 +343,9 @@ No CI job is a gate (PRD-devx 17). A CI result is information for Ulrich.
 
 | Job | Runner | Content | Layer |
 |---|---|---|---|
-| `unit`, `build-macos`, `e2e`, `ac35` | v1 | Unchanged | - |
+| `unit`, `build-macos`, `e2e`, `e2e-report` | v1 | Unchanged | - |
 | `devx-unit` | `ubuntu-24.04` | `go vet -tags devxtest ./...`, `go vet -tags devxe2e ./e2e/devx/...`, `go test -count=1 -tags devxtest ./internal/testhook/...`. From layer 6: `actions/setup-node` with Node 24, then `node --test "internal/agentsetup/assets/pi/*.test.ts"`. | 1, 6 |
-| `image-main` | `ubuntu-24.04` and `ubuntu-24.04-arm` | On a push to `main` only. `needs: [unit, e2e, ac35, devx-unit]`. Build and push `docker.io/kanthorlabs/sag:main`. | 7 |
+| `image-main` | `ubuntu-24.04` and `ubuntu-24.04-arm` | On a push to `main` only. `needs: [unit, e2e, e2e-report, devx-unit]`. Build and push `docker.io/kanthorlabs/sag:main`. | 7 |
 
 - The `unit` job runs `make test`. It thus runs the unit tests of the stubs, the fake `tailscale`, and the fake runners.
 - Each job keeps `contents: read`. `image-main` reads only the secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.

@@ -64,7 +64,7 @@ A task is done only when its verify command passes and the task is merged (READM
 
 ## T6.3 CI matrix
 
-- Goal: Add the `e2e` matrix job and the `ac35` job of `testing.md` section 5.
+- Goal: Add the `e2e` matrix job and the `e2e-report` job of `testing.md` section 5.
 - Owns: `.github/workflows/ci.yml`, `e2e/cmd/acreport/merge.go`.
 - Reads: `Makefile`, `e2e/cmd/acreport/report.go`.
 - Depends on: `T6.0`.
@@ -81,8 +81,8 @@ A task is done only when its verify command passes and the task is merged (READM
 - Steps:
   1. Run README section 7 steps 1 to 4 on the macOS development machine.
   2. Ask Ulrich to push `feat/v1-postgres`. Wait for the CI run.
-  3. Download the `ac35` job report. Use it as the gate report.
+  3. Download the `e2e-report` job report. Use it as the gate report.
   4. Run README section 7 steps 5 to 12. A fix in step 8 needs a new push by Ulrich.
 - ACs: AC32 to AC35.
-- Verify: `make e2e-matrix LAYER=6 PGS="14 17 19"`, then the CI `ac35` job. Expected: local exit 0 with AC1 to AC34 `PASS`; the CI merged report shows AC35 `PASS`.
+- Verify: `make e2e-matrix LAYER=6 PGS="14 17 19"`, then the CI `e2e-report` job. Expected: local exit 0 with AC1 to AC34 `PASS`; the CI merged report shows AC35 `PASS`.
 - Done when: README section 7 step 11 is complete. v1 is ready for release.
