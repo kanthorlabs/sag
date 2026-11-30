@@ -8,7 +8,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
+	"github.com/kanthorlabs/sag/internal/depstatus"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
 )
@@ -47,19 +49,39 @@ func RefreshDependency(ctx context.Context, name string, tty *os.File, opts Refr
 	ssoSession := profile["sso_session"]
 
 	token, found := awssso.FindCachedToken(cacheDir, startUrl, ssoSession)
-	if !found || awssso.TokenExpired(token.ExpiresAt) {
-		if err := opts.RunSSOLogin(ctx, dep.Profile, tty); err != nil {
-			if tty == nil {
-				return fmt.Errorf("refuse aws sso login: command exited %v; run sag credential refresh %s on a terminal", err, name)
-			}
-			return fmt.Errorf("aws sso login: %w", err)
+	loggedIn := false
+	if !found || !ssoTokenUsable(token, time.Now()) {
+		if token, err = loginForDependency(ctx, name, dep.Profile, cacheDir, startUrl, ssoSession, tty, opts); err != nil {
+			return err
 		}
-		token, found = awssso.FindCachedToken(cacheDir, startUrl, ssoSession)
-		if !found {
-			return fmt.Errorf("aws sso login: cached token not found after login")
-		}
+		loggedIn = true
 	}
 
+	err = storeDependencySecret(ctx, name, profile, token, opts)
+	if loggedIn || !errors.Is(err, depstatus.ErrLoginRequired) {
+		return err
+	}
+	if token, err = loginForDependency(ctx, name, dep.Profile, cacheDir, startUrl, ssoSession, tty, opts); err != nil {
+		return err
+	}
+	return storeDependencySecret(ctx, name, profile, token, opts)
+}
+
+func loginForDependency(ctx context.Context, name, awsProfile, cacheDir, startUrl, ssoSession string, tty *os.File, opts RefreshDepOptions) (awssso.SSOSecret, error) {
+	if err := opts.RunSSOLogin(ctx, awsProfile, tty); err != nil {
+		if tty == nil {
+			return awssso.SSOSecret{}, fmt.Errorf("refuse aws sso login: command exited %v; run sag credential refresh %s on a terminal", err, name)
+		}
+		return awssso.SSOSecret{}, fmt.Errorf("aws sso login: %w", err)
+	}
+	token, found := awssso.FindCachedToken(cacheDir, startUrl, ssoSession)
+	if !found {
+		return awssso.SSOSecret{}, fmt.Errorf("aws sso login: cached token not found after login")
+	}
+	return token, nil
+}
+
+func storeDependencySecret(ctx context.Context, name string, profile map[string]string, token awssso.SSOSecret, opts RefreshDepOptions) error {
 	ssoSec := awssso.BuildSecret(profile, token)
 
 	data, err := json.Marshal(ssoSec)
@@ -86,6 +108,9 @@ func RefreshDependency(ctx context.Context, name string, tty *os.File, opts Refr
 
 	if opts.DepReloadFn != nil {
 		if err := opts.DepReloadFn(ctx, name, data); err != nil {
+			if errors.Is(err, depstatus.ErrLoginRequired) {
+				return fmt.Errorf("dependency %s: %w", name, err)
+			}
 			fmt.Fprintf(opts.Err, "warn reload dep %s: %v\n", name, err)
 		}
 	}

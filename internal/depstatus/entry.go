@@ -23,6 +23,8 @@ const (
 
 var ErrNotFound = errors.New("not found")
 
+var ErrLoginRequired = errors.New(StateLoginRequired)
+
 const LoginCommand = "sag credential refresh --expired"
 
 type Entry struct {

@@ -71,7 +71,7 @@ type depEntry struct {
 	lastForcedRenewal time.Time
 	onReady           []func()
 	onUnavailable     []func()
-	readyOnceWaiters  []chan struct{}
+	reloadWaiters     []chan error
 	depStopped        bool
 	parentCtx         context.Context
 	lifecycleCancel   context.CancelFunc
@@ -225,12 +225,15 @@ func (s *DepSupervisor) runLifecycle(ctx context.Context, e *depEntry) {
 				e.transition(depStateLoginRequired, depstatus.ErrorSessionEnded)
 				e.mu.Lock()
 				cbs := e.onUnavailable
+				waiters := e.reloadWaiters
+				e.reloadWaiters = nil
 				e.mu.Unlock()
 				for _, fn := range cbs {
 					if fn != nil {
 						fn()
 					}
 				}
+				notifyReloadWaiters(waiters, depstatus.ErrLoginRequired)
 				return
 			}
 			s.log.Error("dependency start failed",
@@ -265,20 +268,15 @@ func (s *DepSupervisor) runLifecycle(ctx context.Context, e *depEntry) {
 		e.transition(depStateReady, "")
 		e.mu.Lock()
 		readyCbs := e.onReady
-		waiters := e.readyOnceWaiters
-		e.readyOnceWaiters = nil
+		waiters := e.reloadWaiters
+		e.reloadWaiters = nil
 		e.mu.Unlock()
 		for _, fn := range readyCbs {
 			if fn != nil {
 				fn()
 			}
 		}
-		for _, ch := range waiters {
-			select {
-			case ch <- struct{}{}:
-			default:
-			}
-		}
+		notifyReloadWaiters(waiters, nil)
 		delay = depInitialDelay
 
 		loginRequired, stopped := s.runHealth(ctx, e)
@@ -603,16 +601,25 @@ func (s *DepSupervisor) Reload(ctx context.Context, name string, sec awssso.SSOS
 	if parentCtx == nil {
 		parentCtx = ctx
 	}
-	readyCh := make(chan struct{}, 1)
+	resultCh := make(chan error, 1)
 	e.mu.Lock()
-	e.readyOnceWaiters = append(e.readyOnceWaiters, readyCh)
+	e.reloadWaiters = append(e.reloadWaiters, resultCh)
 	e.mu.Unlock()
 	s.launchLifecycle(parentCtx, e)
 	select {
-	case <-readyCh:
-		return nil
+	case err := <-resultCh:
+		return err
 	case <-ctx.Done():
 		return ctx.Err()
+	}
+}
+
+func notifyReloadWaiters(waiters []chan error, result error) {
+	for _, ch := range waiters {
+		select {
+		case ch <- result:
+		default:
+		}
 	}
 }
 

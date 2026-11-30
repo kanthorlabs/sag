@@ -33,6 +33,8 @@ type reloadResponse struct {
 	Error string `json:"error,omitempty"`
 }
 
+var reloadTimeout = 60 * time.Second
+
 type ReloadServer struct {
 	socketPath string
 	uid        int
@@ -128,7 +130,9 @@ func (r *ReloadServer) handleReload(ctx context.Context, conn net.Conn, req sock
 	if sec.ClientSecret != "" {
 		r.scrubber.Add(secret.NewCredential(req.Dep+"-reload-client-secret", []byte(sec.ClientSecret)))
 	}
-	if err := r.sup.Reload(ctx, req.Dep, sec); err != nil {
+	reloadCtx, cancel := context.WithTimeout(ctx, reloadTimeout)
+	defer cancel()
+	if err := r.sup.Reload(reloadCtx, req.Dep, sec); err != nil {
 		writeSocketResponse(conn, socketResponse{Error: err.Error()})
 		return
 	}
