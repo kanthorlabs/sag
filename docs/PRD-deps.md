@@ -305,7 +305,7 @@ The implementation must conform to the Session Manager Plugin protocol. These re
 **Open data channel (B1, B2).**
 
 - Send the `open_data_channel` payload as a WebSocket **text** frame containing JSON.
-- The JSON object must include `TokenValue` (from `StartSession` response), `ClientId` (a stable per-process UUID, generated once at startup), and `ClientVersion` (`"1.1.61.0"`).
+- The JSON object must include `TokenValue` (from `StartSession` response), `ClientId` (a stable per-process version 4 UUID, generated once at startup), and `ClientVersion` (`"1.1.61.0"`).
 - The agent selects smux port forwarding when `ClientVersion` is `1.1.70` or later. SAG does not implement smux. Send a `ClientVersion` below `1.1.70` so that the agent selects basic port forwarding.
 - Do not wrap this payload in a binary `ClientMessage` frame.
 
@@ -314,6 +314,7 @@ The implementation must conform to the Session Manager Plugin protocol. These re
 - Each binary frame carries one `AgentMessage` (also called `ClientMessage` in the official source).
 - Encode fields in big-endian order: `HeaderLength` (4 bytes), `MessageType` (32 bytes, null-padded), `SequenceNumber` (8 bytes), `Flags` (8 bytes), `MessageId` (16 bytes, with half-swap: bytes[8:16] first, then bytes[0:8]), `PayloadDigest` (32 bytes, SHA-256 of payload), `PayloadType` (4 bytes), `PayloadLength` (4 bytes), `Payload` (variable).
 - Validate the `PayloadDigest` on each received message. Return an error on mismatch (S13).
+- Give each outgoing message a new random version 4 UUID as `MessageId`. A retransmission keeps the `MessageId` of the original message.
 
 **Sequence numbers.**
 
@@ -640,6 +641,7 @@ The PRD text wins over the plan and over the tests. A test that conflicts with t
 | DP-AC32 | Real AWS dogfood. Configure the `aws-ssm` dependency with a real bastion instance and a real PostgreSQL database. Run `sag credential refresh <dep>`. Assert exit 0. Run `sag resource test <name>`. Assert exit 0 and no errors. Run `SELECT 1` through the MCP tool. Assert the result is `1`. **This criterion is dogfood by Ulrich. It is not part of the CI gate.** | dogfood (real AWS) | manual |
 | DP-AC33 | Basic port forwarding mode. The fake SSM agent applies the real agent rule: a handshake `ClientVersion` of `1.1.70` or later selects smux port forwarding, and the fake agent then does not relay raw data. Assert that the `ClientVersion` in `open_data_channel` and in `handshake_response` selects basic port forwarding. Assert that bytes written to the dialed connection reach the fake agent relay and that the reply returns. | integration (fake agent) | A |
 | DP-AC34 | Handshake sequence numbers. The fake SSM agent numbers `handshake_request` 0 and `handshake_complete` 1, so that its first data message is 2. It relays an incoming `input_stream_data` message only when the sequence number is the next expected number, and the `handshake_response` takes the first number. Assert that bytes written to the dialed connection reach the fake agent relay and that the reply returns. | integration (fake agent) | A |
+| DP-AC35 | Message identity. Write three payloads to a connection dialed through the fake SSM agent. Assert that each `input_stream_data` message that the agent receives has a non-zero `MessageId` and that no two messages share a `MessageId`. Assert that `ClientId` in `open_data_channel` is a version 4 UUID. | integration (fake agent) | A |
 
 ---
 

@@ -561,3 +561,50 @@ func TestClientVersionSelectsBasicPortForwarding(t *testing.T) {
 		t.Errorf("open_data_channel ClientVersion %q selects mux port forwarding; want basic", v)
 	}
 }
+
+func TestEachMessageHasUniqueMessageID(t *testing.T) {
+	agent, srvURL := newAgentServer(t, ssmfake.AgentConfig{})
+	conn := dialAgent(t, agent, srvURL)
+	for _, p := range []string{"one", "two", "three"} {
+		if _, err := conn.Write([]byte(p)); err != nil {
+			t.Fatalf("Write: %v", err)
+		}
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	var data []ssmfake.Message
+	for time.Now().Before(deadline) {
+		data = data[:0]
+		for _, m := range agent.Received() {
+			if m.MessageType == "input_stream_data" {
+				data = append(data, m)
+			}
+		}
+		if len(data) >= 3 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(data) < 3 {
+		t.Fatalf("agent received %d data messages; want 3", len(data))
+	}
+	seen := map[[16]byte]bool{}
+	for _, m := range data {
+		if m.MessageID == ([16]byte{}) {
+			t.Fatalf("message %d has a zero MessageId", m.SequenceNumber)
+		}
+		if seen[m.MessageID] {
+			t.Fatalf("message %d repeats a MessageId", m.SequenceNumber)
+		}
+		seen[m.MessageID] = true
+	}
+}
+
+func TestClientIDIsUUID(t *testing.T) {
+	agent, srvURL := newAgentServer(t, ssmfake.AgentConfig{})
+	dialAgent(t, agent, srvURL)
+	id := agent.OpenInput().ClientId
+	if len(id) != 36 || strings.Count(id, "-") != 4 || id[14] != '4' {
+		t.Fatalf("ClientId %q is not a version 4 UUID", id)
+	}
+}

@@ -17,7 +17,7 @@ import (
 var processID = generateClientID()
 
 func generateClientID() string {
-	return fmt.Sprintf("sag-client-%d", time.Now().UnixNano())
+	return uuidString(newUUID())
 }
 
 type openDataChannelPayload struct {
@@ -157,7 +157,7 @@ func openChannel(ctx context.Context, streamURL, tokenValue, connHost, connPort 
 func (c *channelConn) handshake(ctx context.Context, tokenValue string) error {
 	openPayload, err := json.Marshal(openDataChannelPayload{
 		MessageSchemaVersion: "1.0",
-		RequestId:            fmt.Sprintf("sag-%d", time.Now().UnixNano()),
+		RequestId:            uuidString(newUUID()),
 		TokenValue:           tokenValue,
 		ClientId:             processID,
 		ClientVersion:        basicPortForwardingClientVersion,
