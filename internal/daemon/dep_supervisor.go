@@ -56,6 +56,10 @@ type depRenewer interface {
 	Document() awssso.SSOSecret
 }
 
+type tokenObserverDep interface {
+	SetTokenObserver(func(awssso.SSOSecret))
+}
+
 type depEntry struct {
 	mu                sync.Mutex
 	stateCond         *sync.Cond
@@ -119,6 +123,21 @@ func (s *DepSupervisor) Add(name string, dep core.Dependency) {
 	e := &depEntry{name: name, dep: dep, state: depStateStopped}
 	e.stateCond = sync.NewCond(&e.mu)
 	s.entries[name] = e
+	if obs, ok := dep.(tokenObserverDep); ok && s.store != nil {
+		store := s.store
+		log := s.log
+		var storeMu sync.Mutex
+		obs.SetTokenObserver(func(doc awssso.SSOSecret) {
+			storeMu.Lock()
+			defer storeMu.Unlock()
+			if wErr := store.Write(name, doc); wErr != nil {
+				log.Warn("dependency store write failed",
+					"dep_name", name,
+					"error", wErr.Error(),
+				)
+			}
+		})
+	}
 }
 
 func (s *DepSupervisor) Names() []string {
@@ -386,7 +405,7 @@ func (s *DepSupervisor) startRenewalTimer(ctx context.Context, e *depEntry) {
 				}
 			}
 
-			tokenRenewed, err := renewer.Renew(ctx, true)
+			_, err := renewer.Renew(ctx, true)
 			if err != nil {
 				e.reloadMu.Unlock()
 				if errors.Is(err, awssso.ErrSSOExpired) {
@@ -426,15 +445,6 @@ func (s *DepSupervisor) startRenewalTimer(ctx context.Context, e *depEntry) {
 				}
 			}
 
-			if tokenRenewed && s.store != nil {
-				doc := renewer.Document()
-				if wErr := s.store.Write(e.name, doc); wErr != nil {
-					s.log.Warn("dependency store write failed",
-						"dep_name", e.name,
-						"error", wErr.Error(),
-					)
-				}
-			}
 			e.reloadMu.Unlock()
 		}
 	}()
@@ -658,7 +668,7 @@ func (s *DepSupervisor) Refresh(ctx context.Context, name string) (depstatus.Ent
 			e.transition(depStateLoginRequired, depstatus.ErrorSessionEnded)
 		}
 	} else if hasRenewer {
-		tokenRenewed, err := renewer.Renew(ctx, true)
+		_, err := renewer.Renew(ctx, true)
 		if err != nil {
 			if errors.Is(err, awssso.ErrSSOExpired) {
 				e.mu.Lock()
@@ -674,15 +684,6 @@ func (s *DepSupervisor) Refresh(ctx context.Context, name string) (depstatus.Ent
 				e.mu.Unlock()
 			}
 		} else {
-			if tokenRenewed && s.store != nil {
-				doc := renewer.Document()
-				if wErr := s.store.Write(e.name, doc); wErr != nil {
-					s.log.Warn("dependency store write failed",
-						"dep_name", e.name,
-						"error", wErr.Error(),
-					)
-				}
-			}
 			if st != depStateReady {
 				needRelaunch = true
 			}
