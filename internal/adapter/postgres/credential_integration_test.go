@@ -4,7 +4,9 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"net"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -88,4 +90,41 @@ func itoa(n int) string {
 		n /= 10
 	}
 	return string(buf[pos:])
+}
+
+func checkStageAgainstPG(t *testing.T, change func(*url.URL)) *core.CheckFailure {
+	t.Helper()
+	pg := startPostgres(t)
+	u, err := url.Parse(pg.HostDSN())
+	if err != nil {
+		t.Fatal(err)
+	}
+	change(u)
+	cfg := core.ResourceConfig{Kind: Kind, TLS: core.TLSVerifyFull, TLSCA: pg.CAPEM, PoolSize: 1, ConnectTimeout: 10 * time.Second}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	err = Adapter{}.CheckCredential(ctx, cfg, secret.NewCredential("check", []byte(u.String())))
+	var failure *core.CheckFailure
+	if !errors.As(err, &failure) {
+		t.Fatalf("CheckCredential error %v is not a CheckFailure", err)
+	}
+	return failure
+}
+
+func TestCheckCredentialWrongPasswordIsAuthenticationStage(t *testing.T) {
+	const wrong = "wrong-pw-MARKER4"
+	failure := checkStageAgainstPG(t, func(u *url.URL) { u.User = url.UserPassword(u.User.Username(), wrong) })
+	if failure.Stage != core.CheckStageAuthentication || failure.SQLState != "28P01" {
+		t.Fatalf("stage, sqlstate = %q, %q; want authentication, 28P01", failure.Stage, failure.SQLState)
+	}
+	if strings.Contains(failure.Error(), wrong) {
+		t.Fatal("error text holds the password")
+	}
+}
+
+func TestCheckCredentialMissingDatabaseIsDatabaseStage(t *testing.T) {
+	failure := checkStageAgainstPG(t, func(u *url.URL) { u.Path = "/absent_db" })
+	if failure.Stage != core.CheckStageDatabase || failure.SQLState != "3D000" || !strings.Contains(failure.Detail, `"absent_db"`) {
+		t.Fatalf("stage=%q sqlstate=%q detail=%q; want database stage for absent_db", failure.Stage, failure.SQLState, failure.Detail)
+	}
 }

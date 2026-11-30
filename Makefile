@@ -93,9 +93,9 @@ e2e-devx-unit:
 	mkdir -p $(REPORT)/devx-unit
 	git rev-parse HEAD > $(REPORT)/devx-unit/commit
 	node --test --test-reporter=tap "internal/agentsetup/assets/pi/*.test.ts" > $(REPORT)/devx-unit/node.tap 2>&1 || true
-	$(GO) test -json -count=1 -run '^TestDXAC(49|54)_' ./internal/agentsetup/ ./internal/credential/ > $(REPORT)/devx-unit/events.json || true
+	$(GO) test -json -count=1 -run '^TestDXAC(49|54|55)_' ./internal/agentsetup/ ./internal/credential/ ./internal/daemon/ > $(REPORT)/devx-unit/events.json || true
 	$(GO) run ./e2e/cmd/acreport -suite devx -layer $(LAYER) -phase $(PHASE) \
-		-run 'DXAC44_SagGuard|TestDXAC49_SkillNamesToolsAndCodes|TestDXAC54_AmazonRDSRootsAtCreate' \
+		-run 'DXAC44_SagGuard|TestDXAC49_SkillNamesToolsAndCodes|TestDXAC54_AmazonRDSRootsAtCreate|TestDXAC55_CredentialCheckInDaemon' \
 		-in $(REPORT)/devx-unit/events.json \
 		-out $(REPORT)
 

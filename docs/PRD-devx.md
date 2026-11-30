@@ -42,7 +42,7 @@ devx v1 targets developer machines only:
 | `sag jwt generate`, `sag extension approve`, `sag extension revoke`, `sag resource test` | Host | Host forms of the PRD 13.1 commands (section 1.2). |
 | `sag config check`, `sag version` | Host and container | PRD 13.1. |
 | `sag serve` | Container only | PRD 13.1. Container entrypoint. |
-| `sag credential check` | Container, internal | Validate one credential for `create` (section 7.4). |
+| `sag credential check` | Container, internal | Send one credential check of `create` to the daemon (section 7.4). |
 | `sag audit read` | Container, internal | Print the audit lines of one day for `sag logs audit`. |
 | `sag agent issue` | Container, internal | Issue one JWT for `sag agent setup` (section 12.4). |
 
@@ -463,7 +463,8 @@ type CredentialNotes struct {
 ```
 
 - `ValidateCredential` checks the form without a network call. `CheckCredential` connects to the resource.
-- Each error has fixed text only. The text never holds a part of the value.
+- A `ValidateCredential` error has fixed text only. It never holds a part of the value.
+- A `CheckCredential` error is a `core.CheckFailure` with a stage and a detail (section 7.7). The detail can name the host, the port, the database, the user and the cause. It never holds the password or the full value.
 - v1 kind `postgres`:
   - `ValidateCredential` is the `parseDSN` function of the adapter. Thus `create` accepts exactly the values that the daemon accepts.
   - `ValidateCredential` sets `LoopbackHost` for the host `localhost`, an address in `127.0.0.0/8`, or `::1`.
@@ -502,10 +503,10 @@ type CredentialNotes struct {
 
 Connection check (rule 12):
 
-- `create` runs `podman exec -i sag sag credential check --kind <kind> --tls <mode>`. It writes `{"value": <value>, "tls_ca": <PEM text or null>}` to the standard input of `podman exec`.
-- The check runs in the container, so it uses the network view of the daemon.
-- `sag credential check` exits 0 on success. On failure, it prints one fixed error and exits 1.
-- On a failed check, `create` prints the error and exits 1.
+- `create` runs `podman exec -i sag sag credential check --kind <kind> --tls <mode> --name <name> [--via <dep>]`. It writes `{"value": <value>, "tls_ca": <PEM text or null>}` to the standard input of `podman exec`.
+- `sag credential check` sends the operation `check` on `/var/lib/sag/reload.sock` and waits up to 60 seconds for the answer. The daemon runs the check (section 7.7).
+- `sag credential check` exits 0 on success. On failure, it prints the error of the daemon once and exits 1. Without a daemon socket, it prints `credential check: daemon socket: <cause>` and exits 1.
+- On a failed check, `create` prints the error with one `sag: ` prefix and exits 1.
 - With `--accept-failed-check`, `create` prints the error as a `warn` line and continues.
 
 ### 7.5 Effects
@@ -536,6 +537,27 @@ Each secret gets the labels `sag.resource=<name>`, `sag.kind=<kind>`, and `sag.r
 - The roots of a region are the CA certificates with the common name prefix `Amazon RDS <region> Root CA ` that are valid now. Beta and Preview roots are not used.
 - A region without such a root gives no CA bundle. `create` then behaves as without this rule.
 - The CA bundle goes to the CA secret of section 7.5, as a `--tls-ca` file does.
+
+### 7.7 Check in the daemon
+
+- Request: `{"op":"check","check":{"name":<name>,"kind":<kind>,"tls":<mode>,"tls_ca":<PEM or empty>,"value":<value>,"via":<dep or empty>}}`.
+- The daemon adds the value to the scrubber before any other step.
+- With `via`, the dependency must be in the daemon and `ready`. An absent dependency gives stage `dependency` and `dependency <dep> is not running in SAG; restart SAG with sag service stop and sag service start`. Another state gives stage `dependency` and the state. The check dials through the running dependency and opens no second session.
+- The connect timeout is 10 seconds. The full check has 30 seconds.
+- Answer: `{"ok":true}`, or `{"ok":false,"error":"credential check: <detail>","stage":<stage>}`.
+- Stages of the `postgres` kind:
+
+| Stage | Cause | Detail |
+|---|---|---|
+| `dial` | TCP or tunnel failure | `dial <host>:<port>: <cause>` |
+| `tls` | certificate rejected or TLS refused | `tls <host>:<port>: <cause>` |
+| `authentication` | SQLSTATE `28P01` or `28000` | `authentication failed for user "<user>" (SQLSTATE <code>)` |
+| `database` | SQLSTATE `3D000` | `database "<database>" not found (SQLSTATE 3D000)` |
+| `timeout` | deadline or network timeout | `timed out at <host>:<port>: <cause>` |
+| `server` | another server error, a failed catalog query, a wrong engine or version | the server code and message, or the fixed text of PRD 9.1 |
+| `dependency` | the `via` dependency is absent or not ready | see above |
+
+- Log: one line for each check. `credential check passed` at level INFO, or `credential check failed` at level WARN. Fields: `resource`, `kind`, `tls`, `via`, `duration_ms`, and on failure `stage`, `sqlstate` and the scrubbed `error`.
 
 ## 8. `sag credential list` and `sag credential inspect`
 
@@ -1069,6 +1091,7 @@ Each criterion has one e2e test, except DX-AC44, which is a Node test, and DX-AC
 | DX-AC52 | On macOS with Tailscale up and no TCP 8443 entry in `tailscale serve status --json`, `bootstrap --autostart yes --agent-setup claude-code=no --agent-setup pi=no` exits 0. `tailscale serve status --json` shows the SAG rule of section 5.8. `curl --cacert <cfg>/ca.pem https://<tailscale IP>:8443/healthz` returns 200. `lsof -nP -iTCP:8443 -sTCP:LISTEN` shows no listener on `*:8443`. After `tailscale serve --tcp 8443 off`, `tailscale serve status --json` has no TCP 8443 entry, and the `curl` fails. | macOS, Tailscale | A |
 | DX-AC53 | A process outside Podman listens on `127.0.0.1:8443`. `bootstrap --autostart no` and `sag service start` each exit 1 with the line `fail port 8443 held by <process>`. Another container publishes 8443. Both commands exit 1 with the line `fail port 8443 held by container <name>`. In each case, no file, secret, or container changes. | None | A, B |
 | DX-AC54 | `create` with an RDS endpoint host, `verify-full` and no `--tls-ca` passes the 3 `eu-west-1` roots to the check, stores them as the CA secret, and writes `ok tls-ca amazon-rds eu-west-1`. An explicit `--tls-ca` is kept. `insecure-skip-verify`, `disable` and a host that is not RDS get no CA. | None | A, B |
+| DX-AC55 | The daemon `check` operation: a failure answers the stage and the detail and writes one `credential check failed` line with `resource`, `stage`, `sqlstate` and `error`. A check `via` a ready dependency dials through it. An absent dependency and a dependency that is not ready give stage `dependency`. A pass writes `credential check passed`. The password appears in no answer and no log line. | None | A, B |
 
 ### 17.1 Test environment
 

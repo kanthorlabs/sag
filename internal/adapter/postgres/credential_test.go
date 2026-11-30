@@ -145,8 +145,9 @@ func TestCredentialCheckServerVersionError(t *testing.T) {
 func TestCredentialCheckServerConnectError(t *testing.T) {
 	fake := &catalogFake{failOn: querySearchPath, answers: map[string][][]any{}}
 	err := credentialCheckServer(context.Background(), fake)
-	if !errors.Is(err, errCheckConnect) {
-		t.Fatalf("credentialCheckServer query fail: got %v; want errCheckConnect", err)
+	var failure *core.CheckFailure
+	if !errors.As(err, &failure) || failure.Stage != core.CheckStageServer || !strings.HasPrefix(failure.Detail, "catalog query failed: ") {
+		t.Fatalf("credentialCheckServer query fail: got %v; want a server-stage catalog query failure", err)
 	}
 }
 
