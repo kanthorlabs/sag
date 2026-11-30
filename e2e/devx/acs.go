@@ -348,6 +348,12 @@ var ACTable = []ACRow{
 		Tests: []ACTest{{Name: "CLAC10_LoginHookFires", Layer: 5}},
 	},
 	{
+		ID:    "LC-AC16",
+		Run:   "A",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "LCAC16_PreToolUseHookFires", Layer: 5}},
+	},
+	{
 		ID:    "CL-AC11",
 		Run:   "A",
 		RunBy: "agent",

@@ -327,7 +327,8 @@ func resolveAnswers(opts Options, asker prompt.Asker) (ResolvedAnswers, error) {
 
 	if opts.Harness == HarnessClaudeCode {
 		settingsPath := paths.SettingsFile
-		present, _ := loginHookClaudeCodePresent(settingsPath)
+		ssPresent, _ := loginHookClaudeCodePresent(settingsPath)
+		present := ssPresent && loginHookPreToolUsePresent(settingsPath)
 		if !present {
 			if hasAWSSSMDep(opts.SAGYamlPath) || opts.LoginHook == "yes" {
 				storedVal := ""
