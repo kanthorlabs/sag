@@ -171,10 +171,24 @@ func TestClaudeArgumentsAndEnvironment(t *testing.T) {
 	}
 }
 
+func TestClaudeAuthCheckReportsExpiredContext(t *testing.T) {
+	installFakeClaude(t, true)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
+	defer cancel()
+	<-ctx.Done()
+	_, err := RunClaude(ctx, fakeClaudeRequest())
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v; want context.DeadlineExceeded", err)
+	}
+	if errors.Is(err, ErrClaudePrerequisite) {
+		t.Fatalf("err = %v; an expired context is not a missing prerequisite", err)
+	}
+}
+
 func TestClaudeTimeoutReturnsNearDeadline(t *testing.T) {
 	installFakeClaude(t, true)
 	t.Setenv("FAKE_CLAUDE_SLEEP", "15")
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	start := time.Now()
 	res, err := RunClaude(ctx, fakeClaudeRequest())
@@ -182,7 +196,7 @@ func TestClaudeTimeoutReturnsNearDeadline(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v; want context.DeadlineExceeded", err)
 	}
-	if elapsed > time.Second+claudeWaitDelay+2*time.Second {
+	if elapsed > 5*time.Second+claudeWaitDelay+2*time.Second {
 		t.Fatalf("RunClaude returned after %s; want at most the deadline plus the wait delay", elapsed)
 	}
 	config := fakeClaudeFields(t, res.Stdout)["config"]
