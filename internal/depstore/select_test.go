@@ -6,9 +6,9 @@ import (
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
 )
 
-func baseSecret(expiresAt string) awssso.SSOSecret {
+func fromDoc(expiresAt string) awssso.SSOSecret {
 	return awssso.SSOSecret{
-		AccessToken: "secret-token",
+		AccessToken: "from-at-abc",
 		ExpiresAt:   expiresAt,
 		AccountId:   "123456789012",
 		RoleName:    "ReadOnly",
@@ -17,89 +17,89 @@ func baseSecret(expiresAt string) awssso.SSOSecret {
 	}
 }
 
-func storedSecret(expiresAt string) awssso.SSOSecret {
-	s := baseSecret(expiresAt)
-	s.AccessToken = "stored-token"
+func storedDoc(expiresAt string) awssso.SSOSecret {
+	s := fromDoc(expiresAt)
+	s.AccessToken = "stored-at-abc"
 	return s
 }
 
-func TestLC_AC4a_StoredLaterUsed(t *testing.T) {
-	secret := baseSecret("2026-12-01T00:00:00Z")
-	stored := storedSecret("2026-12-02T00:00:00Z")
+func TestSelectUsesLaterStoredDocument(t *testing.T) {
+	from := fromDoc("2026-12-01T00:00:00Z")
+	stored := storedDoc("2026-12-02T00:00:00Z")
 
-	got := Select(secret, stored, true)
+	got := Select(from, stored, true)
 	if got.AccessToken != stored.AccessToken {
-		t.Fatalf("want stored token, got %q", got.AccessToken)
+		t.Fatalf("want stored doc, got AccessToken=%q", got.AccessToken)
 	}
 }
 
-func TestLC_AC4b_StoredEarlierNotUsed(t *testing.T) {
-	secret := baseSecret("2026-12-02T00:00:00Z")
-	stored := storedSecret("2026-12-01T00:00:00Z")
+func TestSelectUsesFromWhenStoredIsEarlier(t *testing.T) {
+	from := fromDoc("2026-12-02T00:00:00Z")
+	stored := storedDoc("2026-12-01T00:00:00Z")
 
-	got := Select(secret, stored, true)
-	if got.AccessToken != secret.AccessToken {
-		t.Fatalf("want secret token, got %q", got.AccessToken)
+	got := Select(from, stored, true)
+	if got.AccessToken != from.AccessToken {
+		t.Fatalf("want from doc, got AccessToken=%q", got.AccessToken)
 	}
 }
 
-func TestLC_AC4c_DifferentIdentityNotUsed(t *testing.T) {
-	secret := baseSecret("2026-12-01T00:00:00Z")
-	stored := storedSecret("2026-12-02T00:00:00Z")
+func TestSelectUsesFromForDifferentIdentity(t *testing.T) {
+	from := fromDoc("2026-12-01T00:00:00Z")
+	stored := storedDoc("2026-12-02T00:00:00Z")
 	stored.AccountId = "999999999999"
 
-	got := Select(secret, stored, true)
-	if got.AccessToken != secret.AccessToken {
-		t.Fatalf("want secret token for different identity, got %q", got.AccessToken)
+	got := Select(from, stored, true)
+	if got.AccessToken != from.AccessToken {
+		t.Fatalf("want from doc for different identity, got AccessToken=%q", got.AccessToken)
 	}
 }
 
-func TestSelectStoredNotFound(t *testing.T) {
-	secret := baseSecret("2026-12-01T00:00:00Z")
-	stored := storedSecret("2026-12-02T00:00:00Z")
+func TestSelectUsesFromWhenStoredNotFound(t *testing.T) {
+	from := fromDoc("2026-12-01T00:00:00Z")
+	stored := storedDoc("2026-12-02T00:00:00Z")
 
-	got := Select(secret, stored, false)
-	if got.AccessToken != secret.AccessToken {
-		t.Fatalf("want secret token when stored not found, got %q", got.AccessToken)
+	got := Select(from, stored, false)
+	if got.AccessToken != from.AccessToken {
+		t.Fatalf("want from doc when stored not found, got AccessToken=%q", got.AccessToken)
 	}
 }
 
-func TestSelectUnparsableStoredExpiry(t *testing.T) {
-	secret := baseSecret("2026-12-01T00:00:00Z")
-	stored := storedSecret("not-a-date")
+func TestSelectUsesFromWhenStoredExpiryUnparsable(t *testing.T) {
+	from := fromDoc("2026-12-01T00:00:00Z")
+	stored := storedDoc("not-a-date")
 
-	got := Select(secret, stored, true)
-	if got.AccessToken != secret.AccessToken {
-		t.Fatalf("want secret token when stored ExpiresAt unparsable, got %q", got.AccessToken)
+	got := Select(from, stored, true)
+	if got.AccessToken != from.AccessToken {
+		t.Fatalf("want from doc when stored ExpiresAt unparsable, got AccessToken=%q", got.AccessToken)
 	}
 }
 
-func TestSelectUnparsableSecretExpiry(t *testing.T) {
-	secret := baseSecret("not-a-date")
-	stored := storedSecret("2026-12-01T00:00:00Z")
+func TestSelectUsesStoredWhenFromExpiryUnparsable(t *testing.T) {
+	from := fromDoc("not-a-date")
+	stored := storedDoc("2026-12-01T00:00:00Z")
 
-	got := Select(secret, stored, true)
+	got := Select(from, stored, true)
 	if got.AccessToken != stored.AccessToken {
-		t.Fatalf("want stored token when secret ExpiresAt unparsable, got %q", got.AccessToken)
+		t.Fatalf("want stored doc when from ExpiresAt unparsable, got AccessToken=%q", got.AccessToken)
 	}
 }
 
-func TestSelectEmptySecretExpiry(t *testing.T) {
-	secret := baseSecret("")
-	stored := storedSecret("2026-12-01T00:00:00Z")
+func TestSelectUsesStoredWhenFromExpiryEmpty(t *testing.T) {
+	from := fromDoc("")
+	stored := storedDoc("2026-12-01T00:00:00Z")
 
-	got := Select(secret, stored, true)
+	got := Select(from, stored, true)
 	if got.AccessToken != stored.AccessToken {
-		t.Fatalf("want stored token when secret ExpiresAt empty, got %q", got.AccessToken)
+		t.Fatalf("want stored doc when from ExpiresAt empty, got AccessToken=%q", got.AccessToken)
 	}
 }
 
-func TestSelectEqualExpiry(t *testing.T) {
-	secret := baseSecret("2026-12-01T00:00:00Z")
-	stored := storedSecret("2026-12-01T00:00:00Z")
+func TestSelectUsesFromWhenExpiryEqual(t *testing.T) {
+	from := fromDoc("2026-12-01T00:00:00Z")
+	stored := storedDoc("2026-12-01T00:00:00Z")
 
-	got := Select(secret, stored, true)
-	if got.AccessToken != secret.AccessToken {
-		t.Fatalf("want secret token when expiry equal, got %q", got.AccessToken)
+	got := Select(from, stored, true)
+	if got.AccessToken != from.AccessToken {
+		t.Fatalf("want from doc when expiry equal, got AccessToken=%q", got.AccessToken)
 	}
 }

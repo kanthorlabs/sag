@@ -5,7 +5,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
@@ -21,8 +20,8 @@ func testKey() []byte {
 
 func testDoc() awssso.SSOSecret {
 	return awssso.SSOSecret{
-		AccessToken:  "tok-access-secret",
-		RefreshToken: "tok-refresh-secret",
+		AccessToken:  "at-abc123xyz",
+		RefreshToken: "rt-abc123xyz",
 		ExpiresAt:    "2026-12-01T00:00:00Z",
 		AccountId:    "123456789012",
 		RoleName:     "ReadOnly",
@@ -31,7 +30,7 @@ func testDoc() awssso.SSOSecret {
 	}
 }
 
-func TestLC_AC3_WriteReadRoundtrip(t *testing.T) {
+func TestStoreWriteReadRoundTrip(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "deps")
 	s := New(dir, testKey())
 	doc := testDoc()
@@ -79,7 +78,7 @@ func TestLC_AC3_WriteReadRoundtrip(t *testing.T) {
 	}
 }
 
-func TestLC_AC3_WrongAdditionalDataFails(t *testing.T) {
+func TestStoreReadRejectsOtherDepName(t *testing.T) {
 	dir := t.TempDir()
 	s := New(dir, testKey())
 
@@ -106,7 +105,7 @@ func TestLC_AC3_WrongAdditionalDataFails(t *testing.T) {
 	}
 }
 
-func TestLC_AC4d_CorruptFileReturnsError(t *testing.T) {
+func TestStoreReadRejectsCorruptFile(t *testing.T) {
 	dir := t.TempDir()
 	s := New(dir, testKey())
 
@@ -124,7 +123,7 @@ func TestLC_AC4d_CorruptFileReturnsError(t *testing.T) {
 	}
 }
 
-func TestReadAbsentFile(t *testing.T) {
+func TestStoreReadAbsentFile(t *testing.T) {
 	dir := t.TempDir()
 	s := New(dir, testKey())
 
@@ -137,7 +136,7 @@ func TestReadAbsentFile(t *testing.T) {
 	}
 }
 
-func TestLC_AC5_Prune(t *testing.T) {
+func TestStorePruneRemovesUnlistedDeps(t *testing.T) {
 	dir := t.TempDir()
 	s := New(dir, testKey())
 
@@ -170,7 +169,7 @@ func TestLC_AC5_Prune(t *testing.T) {
 	}
 }
 
-func TestPruneEmptyDir(t *testing.T) {
+func TestStorePruneEmptyDir(t *testing.T) {
 	dir := t.TempDir()
 	s := New(dir, testKey())
 	if err := s.Prune(nil); err != nil {
@@ -178,7 +177,7 @@ func TestPruneEmptyDir(t *testing.T) {
 	}
 }
 
-func TestPruneAbsentDir(t *testing.T) {
+func TestStorePruneAbsentDir(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "nonexistent")
 	s := New(dir, testKey())
 	if err := s.Prune(nil); err != nil {
@@ -186,7 +185,7 @@ func TestPruneAbsentDir(t *testing.T) {
 	}
 }
 
-func TestValidateDep(t *testing.T) {
+func TestStoreValidatesDep(t *testing.T) {
 	dir := t.TempDir()
 	s := New(dir, testKey())
 
@@ -201,7 +200,7 @@ func TestValidateDep(t *testing.T) {
 	}
 }
 
-func TestWriteCreatesDir(t *testing.T) {
+func TestStoreWriteCreatesDir(t *testing.T) {
 	base := t.TempDir()
 	dir := filepath.Join(base, "new", "subdir")
 	s := New(dir, testKey())
@@ -217,5 +216,4 @@ func TestWriteCreatesDir(t *testing.T) {
 	if info.Mode()&fs.ModePerm != 0700 {
 		t.Fatalf("created dir mode %o, want 0700", info.Mode()&fs.ModePerm)
 	}
-	_ = strings.Contains("", "")
 }
