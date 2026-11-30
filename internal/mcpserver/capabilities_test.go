@@ -63,7 +63,7 @@ func doNew(client *http.Client, url, bearer, method, body string) (int, string, 
 func TestToolsCapabilityWithoutListChanged(t *testing.T) {
 	withCapabilities(t, sql.Capability())
 	calls := &recordingCaller{}
-	ts := httptest.NewServer(auth.RequireBearerToken(subAsToken, nil)(Handler(newServer(&laxInventory{}, calls, "test"))))
+	ts := httptest.NewServer(auth.RequireBearerToken(subAsToken, nil)(Handler(newServer(&laxInventory{}, calls, "test", nil))))
 	t.Cleanup(ts.Close)
 	client := &http.Client{Timeout: 3 * time.Second}
 
@@ -101,7 +101,7 @@ func TestRunStopsWithListenClient(t *testing.T) {
 		Listen:      addr,
 		Certificate: cert,
 		JWTKey:      key,
-		MCP:         Handler(newServer(&laxInventory{}, &recordingCaller{}, "test")),
+		MCP:         Handler(newServer(&laxInventory{}, &recordingCaller{}, "test", nil)),
 	})
 	if err != nil {
 		t.Fatal(err)

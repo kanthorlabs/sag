@@ -17,15 +17,27 @@ import (
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
 )
 
+type DepStatusEntry struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+}
+
+type DaemonStatusResult struct {
+	OK           bool             `json:"ok"`
+	Error        string           `json:"error,omitempty"`
+	Dependencies []DepStatusEntry `json:"dependencies,omitempty"`
+}
+
 type RefreshExpiredOptions struct {
-	CfgDir      string
-	HomeDir     string
-	Backend     secret.SecureStorage
-	Quiet       bool
-	RunLogin    func(ctx context.Context, argv []string, tty *os.File) error
-	DepReloadFn func(ctx context.Context, name string, sec []byte) error
-	Out         io.Writer
-	Err         io.Writer
+	CfgDir         string
+	HomeDir        string
+	Backend        secret.SecureStorage
+	Quiet          bool
+	RunLogin       func(ctx context.Context, argv []string, tty *os.File) error
+	DepReloadFn    func(ctx context.Context, name string, sec []byte) error
+	DaemonStatusFn func(ctx context.Context) (*DaemonStatusResult, error)
+	Out            io.Writer
+	Err            io.Writer
 }
 
 func RefreshExpired(ctx context.Context, tty *os.File, opts RefreshExpiredOptions) error {
@@ -49,6 +61,39 @@ func RefreshExpired(ctx context.Context, tty *os.File, opts RefreshExpiredOption
 	}
 	defer lock.Release()
 
+	if opts.DaemonStatusFn != nil {
+		status, statusErr := opts.DaemonStatusFn(ctx)
+		if statusErr == nil && status != nil && status.OK {
+			loginRequired := map[string]bool{}
+			for _, dep := range status.Dependencies {
+				if dep.State == "login_required" {
+					loginRequired[dep.Name] = true
+				}
+			}
+			anyWork := false
+			for profile, depNames := range byProfile {
+				needsWork := false
+				for _, name := range depNames {
+					if loginRequired[name] {
+						needsWork = true
+						break
+					}
+				}
+				if !needsWork {
+					continue
+				}
+				anyWork = true
+				if err := refreshExpiredProfileDaemon(ctx, profile, depNames, tty, cfg, opts); err != nil {
+					return err
+				}
+			}
+			if !anyWork {
+				return nil
+			}
+			return nil
+		}
+	}
+
 	for profile, depNames := range byProfile {
 		if err := refreshExpiredProfile(ctx, profile, depNames, tty, cfg, opts); err != nil {
 			return err
@@ -68,37 +113,7 @@ func tokenNeedsRefresh(expiresAt string) bool {
 	return time.Until(t) < 60*time.Minute
 }
 
-func refreshExpiredProfile(ctx context.Context, profile string, depNames []string, tty *os.File, cfg *config.Config, opts RefreshExpiredOptions) error {
-	configPath := filepath.Join(opts.HomeDir, ".aws", "config")
-
-	dep, exists := cfg.Dependencies[depNames[0]]
-	if !exists {
-		return nil
-	}
-
-	awsProfile, err := awssso.ParseAWSConfig(configPath, dep.Profile)
-	if err != nil {
-		return err
-	}
-
-	cacheDir := filepath.Join(opts.HomeDir, ".aws", "sso", "cache")
-	startUrl := awsProfile["sso_start_url"]
-	ssoSession := awsProfile["sso_session"]
-
-	token, found := awssso.FindCachedToken(cacheDir, startUrl, ssoSession)
-	if found && !tokenNeedsRefresh(token.ExpiresAt) {
-		return nil
-	}
-
-	if err := runExpiredLogin(ctx, profile, cfg, tty, opts); err != nil {
-		return err
-	}
-
-	token, found = awssso.FindCachedToken(cacheDir, startUrl, ssoSession)
-	if !found {
-		return fmt.Errorf("aws sso login: cached token not found after login for profile %s", profile)
-	}
-
+func writeSecretsAndReload(ctx context.Context, configPath string, depNames []string, cfg *config.Config, opts RefreshExpiredOptions, token awssso.SSOSecret) error {
 	for _, name := range depNames {
 		d, ok := cfg.Dependencies[name]
 		if !ok {
@@ -140,6 +155,74 @@ func refreshExpiredProfile(ctx context.Context, profile string, depNames []strin
 		}
 	}
 	return nil
+}
+
+func refreshExpiredProfile(ctx context.Context, profile string, depNames []string, tty *os.File, cfg *config.Config, opts RefreshExpiredOptions) error {
+	configPath := filepath.Join(opts.HomeDir, ".aws", "config")
+
+	dep, exists := cfg.Dependencies[depNames[0]]
+	if !exists {
+		return nil
+	}
+
+	awsProfile, err := awssso.ParseAWSConfig(configPath, dep.Profile)
+	if err != nil {
+		return err
+	}
+
+	cacheDir := filepath.Join(opts.HomeDir, ".aws", "sso", "cache")
+	startUrl := awsProfile["sso_start_url"]
+	ssoSession := awsProfile["sso_session"]
+
+	token, found := awssso.FindCachedToken(cacheDir, startUrl, ssoSession)
+	if found && !tokenNeedsRefresh(token.ExpiresAt) {
+		return nil
+	}
+
+	if err := runExpiredLogin(ctx, profile, cfg, tty, opts); err != nil {
+		return err
+	}
+
+	token, found = awssso.FindCachedToken(cacheDir, startUrl, ssoSession)
+	if !found {
+		return fmt.Errorf("aws sso login: cached token not found after login for profile %s", profile)
+	}
+
+	return writeSecretsAndReload(ctx, configPath, depNames, cfg, opts, token)
+}
+
+func refreshExpiredProfileDaemon(ctx context.Context, profile string, depNames []string, tty *os.File, cfg *config.Config, opts RefreshExpiredOptions) error {
+	configPath := filepath.Join(opts.HomeDir, ".aws", "config")
+
+	dep, exists := cfg.Dependencies[depNames[0]]
+	if !exists {
+		return nil
+	}
+
+	awsProfile, err := awssso.ParseAWSConfig(configPath, dep.Profile)
+	if err != nil {
+		return err
+	}
+
+	cacheDir := filepath.Join(opts.HomeDir, ".aws", "sso", "cache")
+	startUrl := awsProfile["sso_start_url"]
+	ssoSession := awsProfile["sso_session"]
+
+	token, found := awssso.FindCachedToken(cacheDir, startUrl, ssoSession)
+	if found && !tokenNeedsRefresh(token.ExpiresAt) {
+		return writeSecretsAndReload(ctx, configPath, depNames, cfg, opts, token)
+	}
+
+	if err := runExpiredLogin(ctx, profile, cfg, tty, opts); err != nil {
+		return err
+	}
+
+	token, found = awssso.FindCachedToken(cacheDir, startUrl, ssoSession)
+	if !found {
+		return fmt.Errorf("aws sso login: cached token not found after login for profile %s", profile)
+	}
+
+	return writeSecretsAndReload(ctx, configPath, depNames, cfg, opts, token)
 }
 
 func runExpiredLogin(ctx context.Context, profile string, cfg *config.Config, tty *os.File, opts RefreshExpiredOptions) error {

@@ -97,6 +97,7 @@ var commands = []command{
 	{path: []string{"audit", "read"}, run: auditRead, kind: kindInternal},
 	{path: []string{"agent", "issue"}, run: agentIssue, kind: kindInternal},
 	{path: []string{"dep", "reload"}, run: depReload, kind: kindInternal},
+	{path: []string{"dep", "status"}, run: depStatus, kind: kindInternal},
 }
 
 func Run(args []string, std IO) int {

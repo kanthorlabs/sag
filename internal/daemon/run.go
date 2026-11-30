@@ -13,6 +13,7 @@ import (
 	"github.com/kanthorlabs/sag/internal/approval"
 	"github.com/kanthorlabs/sag/internal/audit"
 	"github.com/kanthorlabs/sag/internal/config"
+	"github.com/kanthorlabs/sag/internal/depstore"
 	"github.com/kanthorlabs/sag/internal/endpoint"
 	"github.com/kanthorlabs/sag/internal/inventory"
 	"github.com/kanthorlabs/sag/internal/keys"
@@ -125,6 +126,9 @@ func Run(ctx context.Context, opts Options) error {
 	})
 
 	sup := NewDepSupervisor(log)
+	if depKey, dkErr := keys.DepTokenKey(master); dkErr == nil {
+		sup.store = depstore.New(filepath.Join(opts.StateDir, "deps"), depKey)
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer sup.Shutdown(cancel)
 
@@ -157,7 +161,8 @@ func Run(ctx context.Context, opts Options) error {
 			Audit:                 auditWriter,
 			Log:                   log,
 		}),
-		Version: opts.Version,
+		Version:   opts.Version,
+		DepSource: depSourceFor(cfg, sup),
 	})
 	if err != nil {
 		return fatal(errMCP, err)

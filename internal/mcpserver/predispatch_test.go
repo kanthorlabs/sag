@@ -16,7 +16,7 @@ import (
 func TestPreDispatchRejectionNotAudited(t *testing.T) {
 	withCapabilities(t, sql.Capability())
 	calls := &recordingCaller{}
-	ts := httptest.NewServer(auth.RequireBearerToken(subAsToken, nil)(Handler(newServer(&laxInventory{}, calls, "test"))))
+	ts := httptest.NewServer(auth.RequireBearerToken(subAsToken, nil)(Handler(newServer(&laxInventory{}, calls, "test", nil))))
 	t.Cleanup(ts.Close)
 	post := func(body string, headers ...string) (int, string) {
 		t.Helper()

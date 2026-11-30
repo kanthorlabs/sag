@@ -21,6 +21,17 @@ type channelRef struct {
 	conn net.Conn
 }
 
+type ssoExpiredError struct {
+	msg string
+}
+
+func (e *ssoExpiredError) Error() string { return e.msg }
+func (e *ssoExpiredError) Unwrap() error { return awssso.ErrSSOExpired }
+
+func wrapSSOExpired(name string) error {
+	return &ssoExpiredError{msg: fmt.Sprintf("aws sso session expired; run sag credential refresh %s", name)}
+}
+
 type Dep struct {
 	name      string
 	target    string
@@ -79,7 +90,7 @@ func (d *Dep) Start(ctx context.Context) error {
 	_, _, _, err := d.provider.GetRoleCredentials(ctx)
 	if err != nil {
 		if errors.Is(err, awssso.ErrSSOExpired) {
-			return fmt.Errorf("aws sso session expired; run sag credential refresh %s", d.name)
+			return wrapSSOExpired(d.name)
 		}
 		return fmt.Errorf("aws-ssm: start: %w", err)
 	}
@@ -106,7 +117,7 @@ func (d *Dep) Health(ctx context.Context) error {
 	_, _, _, err := d.provider.GetRoleCredentials(ctx)
 	if err != nil {
 		if errors.Is(err, awssso.ErrSSOExpired) {
-			return fmt.Errorf("aws sso session expired; run sag credential refresh %s", d.name)
+			return wrapSSOExpired(d.name)
 		}
 		return err
 	}
@@ -164,6 +175,22 @@ func (d *Dep) ReplaceSecret(sec awssso.SSOSecret) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.closed = false
+}
+
+func (d *Dep) Deadlines() awssso.Deadlines {
+	return d.provider.Deadlines()
+}
+
+func (d *Dep) SetTokenObserver(fn func(awssso.SSOSecret)) {
+	d.provider.SetTokenObserver(fn)
+}
+
+func (d *Dep) Renew(ctx context.Context, force bool) (bool, error) {
+	return d.provider.Renew(ctx, force)
+}
+
+func (d *Dep) Document() awssso.SSOSecret {
+	return d.provider.Document()
 }
 
 func buildSSMClient(region, accessKeyId, secretKey, sessionToken string) *awsssmsdk.Client {

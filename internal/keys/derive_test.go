@@ -92,3 +92,44 @@ func TestRejectsNonPositiveVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestDepTokenKeyInfoLabel(t *testing.T) {
+	got, err := DepTokenKey(testMaster())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := mustHex(t, "23a081e9ccc80f19e6edf3f9c94e99b29f27b5ec4839a7c7df65dc8cba587d42")
+	if !bytes.Equal(got, want) {
+		t.Fatalf("key %x, want %x", got, want)
+	}
+}
+
+func TestDepTokenKeyDistinct(t *testing.T) {
+	depKey, err := DepTokenKey(testMaster())
+	if err != nil {
+		t.Fatal(err)
+	}
+	jwtKey, err := JWTKey(testMaster(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	approvalKey, err := ApprovalKey(testMaster())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(depKey, jwtKey) || bytes.Equal(depKey, approvalKey) {
+		t.Fatal("DepTokenKey is not distinct from other derived keys")
+	}
+	if len(depKey) != 32 {
+		t.Fatalf("key length %d, want 32", len(depKey))
+	}
+}
+
+func TestDepTokenKeyRejectsBadMaster(t *testing.T) {
+	for _, n := range []int{0, 16, 31, 33, 64} {
+		master := bytes.Repeat([]byte{7}, n)
+		if _, err := DepTokenKey(master); err == nil {
+			t.Fatalf("DepTokenKey accepted a %d-byte master key", n)
+		}
+	}
+}

@@ -59,7 +59,7 @@ func TestNotFoundForForeignResource(t *testing.T) {
 	}
 	withCapabilities(t, sql.Capability())
 	p := pipeline.New(pipeline.Options{Inventory: inv})
-	handler := auth.RequireBearerToken(subAsToken, nil)(Handler(newServer(inv, p, "test")))
+	handler := auth.RequireBearerToken(subAsToken, nil)(Handler(newServer(inv, p, "test", nil)))
 	session := connect(t, handler, "ac29a")
 
 	var bodies []string
