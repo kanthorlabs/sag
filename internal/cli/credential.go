@@ -19,6 +19,7 @@ import (
 	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/core"
 	"github.com/kanthorlabs/sag/internal/credential"
+	"github.com/kanthorlabs/sag/internal/depstatus"
 	"github.com/kanthorlabs/sag/internal/hoststate"
 	sagimage "github.com/kanthorlabs/sag/internal/image"
 	"github.com/kanthorlabs/sag/internal/podman"
@@ -820,6 +821,9 @@ func makeDepReloadFn(r podman.Runner) func(ctx context.Context, name string, sec
 			var re *podman.RunError
 			if errors.As(err, &re) && (re.ExitCode == 125 || strings.Contains(re.Stderr, "no such container") || strings.Contains(re.Stderr, "container not found")) {
 				return nil
+			}
+			if errors.As(err, &re) && strings.Contains(re.Stderr, "reload failed: "+depstatus.ErrLoginRequired.Error()) {
+				return depstatus.ErrLoginRequired
 			}
 			return err
 		}

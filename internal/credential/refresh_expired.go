@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/config"
+	"github.com/kanthorlabs/sag/internal/depstatus"
 	"github.com/kanthorlabs/sag/internal/hoststate"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
@@ -102,17 +103,6 @@ func RefreshExpired(ctx context.Context, tty *os.File, opts RefreshExpiredOption
 	return nil
 }
 
-func tokenNeedsRefresh(expiresAt string) bool {
-	if expiresAt == "" {
-		return true
-	}
-	t, err := time.Parse(time.RFC3339, expiresAt)
-	if err != nil {
-		return true
-	}
-	return time.Until(t) < 60*time.Minute
-}
-
 func writeSecretsAndReload(ctx context.Context, configPath string, depNames []string, cfg *config.Config, opts RefreshExpiredOptions, token awssso.SSOSecret) error {
 	for _, name := range depNames {
 		d, ok := cfg.Dependencies[name]
@@ -150,6 +140,9 @@ func writeSecretsAndReload(ctx context.Context, configPath string, depNames []st
 
 		if opts.DepReloadFn != nil {
 			if err := opts.DepReloadFn(ctx, name, data); err != nil {
+				if errors.Is(err, depstatus.ErrLoginRequired) {
+					return fmt.Errorf("dependency %s: %w", name, err)
+				}
 				fmt.Fprintf(opts.Err, "warn reload dep %s: %v\n", name, err)
 			}
 		}
@@ -175,7 +168,7 @@ func refreshExpiredProfile(ctx context.Context, profile string, depNames []strin
 	ssoSession := awsProfile["sso_session"]
 
 	token, found := awssso.FindCachedToken(cacheDir, startUrl, ssoSession)
-	if found && !tokenNeedsRefresh(token.ExpiresAt) {
+	if found && ssoTokenUsable(token, time.Now()) {
 		return nil
 	}
 
@@ -209,8 +202,11 @@ func refreshExpiredProfileDaemon(ctx context.Context, profile string, depNames [
 	ssoSession := awsProfile["sso_session"]
 
 	token, found := awssso.FindCachedToken(cacheDir, startUrl, ssoSession)
-	if found && !tokenNeedsRefresh(token.ExpiresAt) {
-		return writeSecretsAndReload(ctx, configPath, depNames, cfg, opts, token)
+	if found && ssoTokenUsable(token, time.Now()) {
+		err := writeSecretsAndReload(ctx, configPath, depNames, cfg, opts, token)
+		if !errors.Is(err, depstatus.ErrLoginRequired) {
+			return err
+		}
 	}
 
 	if err := runExpiredLogin(ctx, profile, cfg, tty, opts); err != nil {

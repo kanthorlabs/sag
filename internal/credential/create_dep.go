@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -57,9 +58,9 @@ func CreateDep(ctx context.Context, opts CreateDepOptions) error {
 		startUrl := profile["sso_start_url"]
 		ssoSession := profile["sso_session"]
 		token, found := awssso.FindCachedToken(cacheDir, startUrl, ssoSession)
-		if !found || awssso.TokenExpired(token.ExpiresAt) {
+		if !found || !ssoTokenUsable(token, time.Now()) {
 			if opts.Err != nil {
-				fmt.Fprintf(opts.Err, "warn credential check skipped: no valid cached token\n")
+				fmt.Fprintf(opts.Err, "warn credential check skipped: no usable cached token\n")
 			}
 		} else {
 			ssoSec := awssso.BuildSecret(profile, token)

@@ -40,6 +40,8 @@ SAG manages the full lifetime of the credentials of each `aws-ssm` dependency. T
 | 3 | PRD-deps R-dep-5. A restart keeps the newest renewal. |
 | 3, 4 | PRD-deps 10: "SAG never writes ... from inside the container" stays for `~/.aws`. The token store is on the state volume. |
 | 6.1 | PRD-cloud-login 4.3 "Token check". |
+| 6.3 | PRD-deps 6.2 step 3 and PRD-cloud-login 4.3 "Token check": a usable token needs no login. |
+| 6.4 | PRD-cloud-login 4.5 "Daemon handler": a reload also ends on `login_required` or after 60 seconds. |
 | 6.2 | PRD-cloud-login 5.2 adds a second hook entry. |
 | 1 | PRD-cloud-login 1: the session-start hook is a secondary trigger. |
 
@@ -179,11 +181,14 @@ When the container `sag` runs:
 
 1. Run `podman exec -i sag sag dep status --json` with a 10-second timeout.
 2. A profile needs work when one of its dependencies has state `login_required`.
-3. For each such profile: when the AWS CLI cache token is valid for more than 60 minutes, use it. Otherwise run the login command of PRD-cloud-login 4.3.
-4. Write the Podman secret and send the reload of PRD-cloud-login 4.5.
-5. When no profile needs work: print nothing and exit 0.
+3. For each such profile: when the AWS CLI cache token is usable (section 6.3), write the Podman secret and send the reload of PRD-cloud-login 4.5.
+4. When the token is not usable, or a reload of step 3 answers `login_required` (section 6.4): run the login command of PRD-cloud-login 4.3 one time. Then write the Podman secret and send the reload again.
+5. When a reload after the login answers `login_required`: exit 1 with `dependency <dep>: login_required`.
+6. When no profile needs work: print nothing and exit 0.
 
-When the container does not run, or the status call fails: the token check of PRD-cloud-login 4.3 applies.
+When the container does not run, or the status call fails: a profile with a usable cache token needs no login. Otherwise the login of PRD-cloud-login 4.3 applies.
+
+`sag credential refresh <dep>` and `sag credential create --kind aws-ssm` follow steps 3 to 5 for their dependency.
 
 ### 6.2 Claude Code `PreToolUse` hook
 
@@ -206,6 +211,21 @@ With the `--login-hook` answer `yes`, agent setup also adds this entry to `hooks
 - Agent setup checks the `SessionStart` entry and the `PreToolUse` entry one by one. An install that has only the `SessionStart` entry and the answer `yes` gets the `PreToolUse` entry. `ok login-hook claude-code` prints only when both entries are present.
 - Shape assumption: Claude Code 2.1.332 reads `hooks.PreToolUse` as a list of matcher objects. `matcher` is a regular expression on the tool name. An MCP tool name is `mcp__<server>__<tool>`. Exit 2 blocks the tool call. Exit 1 and exit 3 do not block it. LC-AC16 verifies this.
 - With `--quiet`, `sag credential refresh --expired` exits 0, 1 or 3, never 2. Claude Code blocks the tool call on exit 2.
+
+### 6.3 Usable token
+
+An AWS CLI cache token is usable when one of these is true:
+
+- The access token is valid for 5 minutes or more.
+- The token has a refresh token, a client id and a client secret, and its `registrationExpiresAt` is in the future.
+
+The daemon renews a usable token with an expired access token (section 2.3). The host never calls AWS for a renewal.
+
+### 6.4 Reload answer
+
+- The daemon answers a reload when the dependency reaches `ready`: `{"ok":true}`.
+- When the dependency reaches `login_required`: `{"ok":false,"error":"login_required"}`. `sag dep reload` prints `sag: reload failed: login_required` and exits 1.
+- When neither state comes within 60 seconds: `{"ok":false,"error":"context deadline exceeded"}`. The lifecycle continues.
 
 ## 7. Security
 
@@ -240,3 +260,6 @@ With the `--login-hook` answer `yes`, agent setup also adds this entry to `hooks
 | LC-AC15 | Restart: the daemon renews (fake OIDC), stops, and starts again with the original Podman secret. The Podman secret holds an expired access token. The second start uses the renewed token from the store: the fake SSO OIDC server gets no `CreateToken` call after the restart, and `SELECT 1` through the dependency returns `1`. | e2e | B |
 | LC-AC16 | Real harness, phase A, Claude Code 2.1.332: after `agent setup claude-code --login-hook yes`, a stub `sag` on `PATH` writes a marker file on `credential refresh --expired --quiet` and exits 3. A `claude -p` session calls the SAG tool `list_resources`. The marker file exists, and the tool call returns a result. | devx | A |
 | LC-AC21 | An install with only the `SessionStart` entry: `agent setup claude-code --login-hook yes` adds the `PreToolUse` entry and keeps the `SessionStart` entry once. | devx | A |
+| LC-AC22 | Usable token rule of section 6.3: a token valid for 59 minutes is usable. An expired access token with a refresh token and a live registration is usable. An expired access token without a refresh token, without a client id or secret, or with an expired registration is not usable. `refresh --expired` without a daemon and `refresh <dep>` run no login for a usable token. | unit | B |
+| LC-AC23 | Reload answer of section 6.4: a reload whose `Start` gives `ErrSSOExpired` answers `login_required` within 5 seconds. A reload whose `Start` never succeeds answers at the time limit. | unit | B |
+| LC-AC24 | Login fallback: a usable cache token and a reload that answers `login_required` give one login and a second reload. A second `login_required` answer gives exit 1 and no second login. A token that is not usable gives one login before the first reload and no login after it. | unit | B |
