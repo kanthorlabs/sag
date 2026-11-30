@@ -117,10 +117,12 @@ Gate rule: `acreport` exits 1 if any AC with `layer <= N` is not `PASS` and not 
 
 | Job | Runner | Steps | Task |
 |---|---|---|---|
+| `testhash` | `ubuntu-24.04`, `actions: read` | `go run ./e2e/cmd/testhash -out testhash.txt`. For each scope, look up the pass record. Output `run` or `skip` and the hash of each scope. | - |
 | `unit` | `ubuntu-24.04` | `make test` | `X.1` |
 | `build-macos` | `macos-26` (arm64) | `go build ./...`, then `go build ./cmd/sag` | `X.1` |
 | `e2e` | `ubuntu-24.04`, matrix `pg: [14, 15, 16, 17, 18, 19]`, `fail-fast: false` | `make test-integration PG=${{ matrix.pg }}`, then `make e2e LAYER=6 PG=${{ matrix.pg }} AC_SKIP=AC31`. A step with `if: always()` uploads `e2e/report/` as artifact `ac-report-pg<major>`. | `T6.3` |
 | `e2e-report` | `ubuntu-24.04`, `needs: [unit, build-macos, e2e]`, `if: always()` | `setup-go` with `cache: false`. Download each `ac-report-pg*` artifact to `reports/`. Run `go run ./e2e/cmd/acreport merge` with one `-in reports/ac-report-pg<major>/ac-report.json` per major and `-macos-build ${{ needs.build-macos.result }}`. Upload `e2e-report/` as artifact `e2e-report`. | `T6.3` |
+| `ci-pass` | `ubuntu-24.04`, `needs` each job, `if: always()` | Pass only when `testhash` passed and each other job passed or was skipped. | - |
 
 - The `e2e` step has no `continue-on-error`. `AC_SKIP=AC31` marks AC31 `EXCLUDED`, and the per-run gate does not count it. A matrix job is red only on a real failure.
 - The integration tier runs in each matrix job against the major of that job. A failed integration step gives no `ac-report.json`, so the merge names the absent major.
@@ -133,6 +135,18 @@ Gate rule: `acreport` exits 1 if any AC with `layer <= N` is not `PASS` and not 
 - Triggers: a pull request, and a push to `main`. A push to another branch does not start a run, so each pull request commit runs one time.
 - A change that touches only `docs/`, the Markdown files at the repository root, or `LICENSE` does not start a run. A Markdown file under `internal/` is a product asset and starts a run.
 - A new commit on a pull request cancels the run of the previous commit. Runs on `main` are not cancelled.
+
+### Test hash
+
+- A scope is one job: `unit`, `build-macos`, `devx-unit`, `e2e`, `image`. `e2e/cmd/testhash/scopes.go` holds the git pathspec of each scope. `make testhash` writes `testhash.txt` with lines `<scope>=<hash>`. The repository does not commit `testhash.txt`.
+- The hash is SHA-256 over the header `testhash v1 <scope>` and one line `<path> <sha256 of content>` for each tracked file of the scope, in path order.
+- `unit`, `devx-unit` and `e2e` hash each tracked file except `docs/`, the root Markdown files, `LICENSE`, `.gitignore`, `image.yml` and `release.yml`. `build-macos` also leaves out `*_test.go` and `testdata/`. `image` hashes the `deploy/Containerfile` copy sources without tests, plus `deploy/Containerfile`, `ci.yml`, `image.yml` and the tool source.
+- A pass record is an artifact `pass-<scope>-<hash>`, kept 90 days. A job uploads its record only after all its steps pass. `e2e-report` uploads the `e2e` record after the merge exits 0. The `image.yml` manifest job uploads the `image` record.
+- `testhash` skips a scope only when an unexpired record with that exact name exists and its run has this repository as head repository. A record from a fork pull request does not count. An API error gives `run`.
+- A skipped job uses no runner. When `build-macos` is skipped by its record, `e2e-report` passes `success` to `-macos-build`.
+- `image-main` runs on a push to `main` when the `image` scope has no record. Otherwise the `main` tag keeps the image of the earlier commit with the same image inputs.
+- The weekly schedule and `workflow_dispatch` with `force` run each job and ignore records.
+- A re-run of a run does not see the records of that same run, so it runs each job again. A new run on the same tree skips.
 - Runner Podman is rootless.
 
 ## 6. AC map

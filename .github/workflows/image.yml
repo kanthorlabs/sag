@@ -9,6 +9,10 @@ on:
       version:
         required: true
         type: string
+      pass-record:
+        required: false
+        type: string
+        default: ""
     outputs:
       digest:
         value: ${{ jobs.manifest.outputs.digest }}
@@ -85,3 +89,13 @@ jobs:
             *) echo "no manifest list digest" >&2; exit 1 ;;
           esac
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - if: inputs.pass-record != ''
+        env:
+          RECORD: ${{ inputs.pass-record }}
+        run: printf '%s\n' "$RECORD" > pass-record.txt
+      - if: inputs.pass-record != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ inputs.pass-record }}
+          path: pass-record.txt
+          retention-days: 90

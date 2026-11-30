@@ -913,7 +913,7 @@ Do not start a step before every acceptance criterion of the previous step passe
 | AC32 | `podman inspect sag` shows a read-only root filesystem, user 65532, no capabilities, `no-new-privileges`, and a port binding with host IP `127.0.0.1` or an address in `100.64.0.0/10`. | Go e2e subtest `AC32_ContainerInspect`. It decodes the `podman inspect` JSON. |
 | AC33 | Inside the container, `stat` shows owner 65532 and mode 0400 for each regular file in `/run/secrets`. The count of regular files equals the count of Podman secrets of the container. | Go e2e subtest `AC33_SecretMounts` with `podman exec`. Only the e2e harness mounts a static busybox, read-only, for `stat`. The product image and the Quadlet file contain no busybox. |
 | AC34 | `podman exec sag sag jwt generate a` without `-t` exits non-zero. | Go e2e subtest `AC34_JWTGenerateNoTTY`. |
-| AC35 | The full suite passes against the container on Linux amd64 for each PostgreSQL major version from 14 to 19. `go build ./...` passes on macOS arm64. | CI job `e2e` with a version matrix: each matrix job runs the integration tier and the e2e suite. CI job `build-macos`. CI job `e2e-report` runs `acreport merge`. Needs a git remote and a push by Ulrich. |
+| AC35 | The full suite passes against the container on Linux amd64 for each PostgreSQL major version from 14 to 19. `go build ./...` passes on macOS arm64. | CI job `e2e` with a version matrix: each matrix job runs the integration tier and the e2e suite. CI job `build-macos`. CI job `e2e-report` runs `acreport merge`. A run skips `e2e` and `e2e-report` only when a pass record of the same `e2e` scope hash exists (`docs/plan/testing.md` section 5). Needs a git remote and a push by Ulrich. |
 
 ### 15.3 Release v1.1: MySQL adapter
 
