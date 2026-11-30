@@ -323,6 +323,8 @@ The implementation must conform to the Session Manager Plugin protocol. These re
 - The `handshake_response` is the first outgoing `input_stream_data` message. It takes sequence number 0, and the first data message takes 1.
 - The agent sends `handshake_request` and `handshake_complete` as `output_stream_data` messages with their own sequence numbers. Count them in `inExpectedSeqNum`, so that the first data message from the agent follows them.
 - The agent acknowledges and drops an incoming message with a sequence number that it already processed.
+- The agent retransmits `handshake_request` when the acknowledge is late. Acknowledge a repeated handshake message again, and do not process it again. A second `handshake_response` stops the agent from processing further messages.
+- The `TerminateSession` flag on close is an `input_stream_data` message. It takes the next outgoing sequence number.
 - Buffer out-of-order incoming messages in an `IncomingMessageBuffer` (map from sequence number to payload) and deliver them in order (S4).
 
 **Acknowledge (S1, S2).**
@@ -642,6 +644,7 @@ The PRD text wins over the plan and over the tests. A test that conflicts with t
 | DP-AC33 | Basic port forwarding mode. The fake SSM agent applies the real agent rule: a handshake `ClientVersion` of `1.1.70` or later selects smux port forwarding, and the fake agent then does not relay raw data. Assert that the `ClientVersion` in `open_data_channel` and in `handshake_response` selects basic port forwarding. Assert that bytes written to the dialed connection reach the fake agent relay and that the reply returns. | integration (fake agent) | A |
 | DP-AC34 | Handshake sequence numbers. The fake SSM agent numbers `handshake_request` 0 and `handshake_complete` 1, so that its first data message is 2. It relays an incoming `input_stream_data` message only when the sequence number is the next expected number, and the `handshake_response` takes the first number. Assert that bytes written to the dialed connection reach the fake agent relay and that the reply returns. | integration (fake agent) | A |
 | DP-AC35 | Message identity. Write three payloads to a connection dialed through the fake SSM agent. Assert that each `input_stream_data` message that the agent receives has a non-zero `MessageId` and that no two messages share a `MessageId`. Assert that `ClientId` in `open_data_channel` is a version 4 UUID. | integration (fake agent) | A |
+| DP-AC36 | Repeated handshake request. The fake SSM agent sends `handshake_request` twice with the same sequence number, and it stops processing messages after a second `handshake_response`. Assert that bytes written to the dialed connection reach the fake agent relay and that the reply returns. Close the connection after one write. Assert that the `TerminateSession` flag takes the sequence number after the data message. | integration (fake agent) | A |
 
 ---
 

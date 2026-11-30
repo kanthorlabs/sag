@@ -98,6 +98,7 @@ type Agent struct {
 	seqOut         int64
 	inExpected     int64
 	muxSelected    bool
+	stalled        bool
 }
 
 func NewAgent(cfg AgentConfig) *Agent {
@@ -161,9 +162,11 @@ func (a *Agent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := a.sendHandshakeRequest(ctx, conn); err != nil {
-		conn.Close(websocket.StatusNormalClosure, "")
-		return
+	for range 2 {
+		if err := a.sendHandshakeRequest(ctx, conn); err != nil {
+			conn.Close(websocket.StatusNormalClosure, "")
+			return
+		}
 	}
 
 	gotAck := false
@@ -233,6 +236,7 @@ func (a *Agent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			conn.Close(websocket.StatusNormalClosure, "")
 			return
 		}
+		a.stallOnRepeatedHandshakeResponse(msg)
 		if msg.MessageType == msgTypeAcknowledge {
 			select {
 			case a.ackReceived <- struct{}{}:
@@ -310,8 +314,13 @@ func (a *Agent) dataLoop(ctx context.Context, conn *websocket.Conn) {
 			return
 		}
 
+		a.stallOnRepeatedHandshakeResponse(msg)
 		a.mu.Lock()
 		a.received = append(a.received, msg)
+		if a.stalled {
+			a.mu.Unlock()
+			continue
+		}
 		muxSelected := a.muxSelected
 		inOrder := msg.MessageType == msgTypeInputStreamData && msg.SequenceNumber == a.inExpected
 		if inOrder {
@@ -563,4 +572,13 @@ func decodeMsg(data []byte) (Message, error) {
 		return Message{}, fmt.Errorf("ssmfake: digest mismatch")
 	}
 	return m, nil
+}
+
+func (a *Agent) stallOnRepeatedHandshakeResponse(msg Message) {
+	if msg.MessageType != msgTypeInputStreamData || msg.PayloadType != payloadTypeHandshakeResponse {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.stalled = true
 }

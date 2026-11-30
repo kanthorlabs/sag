@@ -185,7 +185,13 @@ func (c *channelConn) handshake(ctx context.Context, tokenValue string) error {
 		}
 
 		if msg.MessageType == msgTypeOutputStreamData {
-			c.inExpected = max(c.inExpected, msg.SequenceNumber+1)
+			if msg.SequenceNumber < c.inExpected {
+				if err := c.sendAckMsg(ctx, msg); err != nil {
+					return fmt.Errorf("ssm: ack repeated handshake message: %w", err)
+				}
+				continue
+			}
+			c.inExpected = msg.SequenceNumber + 1
 			switch msg.PayloadType {
 			case payloadTypeHandshakeRequest:
 				if err := c.sendAckMsg(ctx, msg); err != nil {
@@ -548,15 +554,18 @@ func (c *channelConn) Close() error {
 
 	c.writeMu.Lock()
 	c.pauseCond.Broadcast()
+	flagSeq := c.seqOut
+	c.seqOut++
 	c.writeMu.Unlock()
 
 	if versionGT(c.agentVersion, "2.3.722.0") {
 		flagPayload := make([]byte, 4)
 		binary.BigEndian.PutUint32(flagPayload, flagTerminateSession)
 		flagMsg := agentMsg{
-			MessageType: msgTypeInputStreamData,
-			PayloadType: payloadTypeFlag,
-			Payload:     flagPayload,
+			MessageType:    msgTypeInputStreamData,
+			SequenceNumber: flagSeq,
+			PayloadType:    payloadTypeFlag,
+			Payload:        flagPayload,
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
