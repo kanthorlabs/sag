@@ -341,11 +341,11 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	})
 
 	t.Run("LCAC10_DependencyStatusVisibility", func(t *testing.T) {
-		runLCAC10_DependencyStatusVisibility(t, ctx, mcpClient, jwt)
+		runDependencyStatusVisibility(t, ctx, mcpClient, jwt)
 	})
 
 	t.Run("LCAC11_DependencyRefreshErrors", func(t *testing.T) {
-		runLCAC11_DependencyRefreshErrors(t, ctx, mcpClient, jwt)
+		runDependencyRefreshErrors(t, ctx, mcpClient, jwt)
 	})
 }
 

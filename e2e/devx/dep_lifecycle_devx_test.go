@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-func runLCAC10_DependencyStatusVisibility(t *testing.T, ctx context.Context, mcpClient *http.Client, jwt string) {
+func runDependencyStatusVisibility(t *testing.T, ctx context.Context, mcpClient *http.Client, jwt string) {
 	t.Helper()
 	body := `{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"dependency_status","arguments":{}}}`
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp",
@@ -67,7 +67,7 @@ func runLCAC10_DependencyStatusVisibility(t *testing.T, ctx context.Context, mcp
 	t.Fatalf("LCAC10: dp29-bastion not in dependencies: %v", rpc.Result.StructuredContent.Dependencies)
 }
 
-func runLCAC11_DependencyRefreshErrors(t *testing.T, ctx context.Context, mcpClient *http.Client, jwt string) {
+func runDependencyRefreshErrors(t *testing.T, ctx context.Context, mcpClient *http.Client, jwt string) {
 	t.Helper()
 	callRefresh := func(name string) (isErr bool, content string) {
 		t.Helper()
