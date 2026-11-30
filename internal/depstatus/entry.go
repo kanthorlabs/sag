@@ -1,6 +1,9 @@
 package depstatus
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 const (
 	StateStarting      = "starting"
@@ -17,6 +20,8 @@ const (
 	ErrorSSMTargetUnreachable = "ssm_target_unreachable"
 	ErrorStartFailed          = "start_failed"
 )
+
+var ErrNotFound = errors.New("not found")
 
 const LoginCommand = "sag credential refresh --expired"
 
