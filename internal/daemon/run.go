@@ -13,7 +13,6 @@ import (
 	"github.com/kanthorlabs/sag/internal/approval"
 	"github.com/kanthorlabs/sag/internal/audit"
 	"github.com/kanthorlabs/sag/internal/config"
-	"github.com/kanthorlabs/sag/internal/depstatus"
 	"github.com/kanthorlabs/sag/internal/depstore"
 	"github.com/kanthorlabs/sag/internal/endpoint"
 	"github.com/kanthorlabs/sag/internal/inventory"
@@ -137,8 +136,6 @@ func Run(ctx context.Context, opts Options) error {
 		_ = depName
 	}
 
-	var _ depstatus.Source = sup
-
 	reloadSrv := NewReloadServer(filepath.Join(opts.StateDir, "reload.sock"), 65532, sup, scrubber)
 	go func() {
 		if err := reloadSrv.Run(ctx); err != nil {
@@ -164,7 +161,8 @@ func Run(ctx context.Context, opts Options) error {
 			Audit:                 auditWriter,
 			Log:                   log,
 		}),
-		Version: opts.Version,
+		Version:   opts.Version,
+		DepSource: sup,
 	})
 	if err != nil {
 		return fatal(errMCP, err)

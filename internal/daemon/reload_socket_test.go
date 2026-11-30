@@ -83,7 +83,7 @@ func sendReloadRequest(t *testing.T, sockPath string, depName string, sec awssso
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := reloadRequest{
+	req := socketRequest{
 		Dep:    depName,
 		Secret: base64.StdEncoding.EncodeToString(raw),
 	}
@@ -409,7 +409,7 @@ func TestReloadSocketScrubsSecretValues(t *testing.T) {
 		ExpiresAt: "2099-01-01T00:00:00Z",
 	}
 	raw, _ := json.Marshal(sec)
-	req := reloadRequest{
+	req := socketRequest{
 		Dep:    "bastion",
 		Secret: base64.StdEncoding.EncodeToString(raw),
 	}

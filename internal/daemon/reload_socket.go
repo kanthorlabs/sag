@@ -21,8 +21,6 @@ type socketRequest struct {
 	Secret string `json:"secret,omitempty"`
 }
 
-type reloadRequest = socketRequest
-
 type socketResponse struct {
 	OK           bool              `json:"ok"`
 	Error        string            `json:"error,omitempty"`

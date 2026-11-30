@@ -176,6 +176,15 @@ func TestLoginRequiredOnSSOExpiredStart(t *testing.T) {
 		t.Fatalf("startCalls = %d after wait; want 1 (no retry without reload/refresh)", dep.getStartCalls())
 	}
 
+	entries := sup.Entries()
+	if len(entries) != 1 || entries[0].State != depstatus.StateLoginRequired {
+		state := ""
+		if len(entries) > 0 {
+			state = entries[0].State
+		}
+		t.Fatalf("state = %q; want %q", state, depstatus.StateLoginRequired)
+	}
+
 	cancel()
 	sup.Wait()
 }
@@ -400,7 +409,10 @@ func TestStoreSelectionAtStart(t *testing.T) {
 		if err := store.Write("bastion", stored); err != nil {
 			t.Fatal(err)
 		}
-		selected := depstore.Select(baseSecret, stored, true)
+		log2, _ := newTestLog()
+		sup2 := NewDepSupervisor(log2)
+		sup2.store = store
+		selected := sup2.selectFromStore(log2, "bastion", baseSecret)
 		if selected.AccessToken != "stored-access-token" {
 			t.Fatalf("expected stored token; got %q", selected.AccessToken)
 		}
@@ -415,7 +427,10 @@ func TestStoreSelectionAtStart(t *testing.T) {
 		if err := store.Write("bastion", stored); err != nil {
 			t.Fatal(err)
 		}
-		selected := depstore.Select(baseSecret, stored, true)
+		log2, _ := newTestLog()
+		sup2 := NewDepSupervisor(log2)
+		sup2.store = store
+		selected := sup2.selectFromStore(log2, "bastion", baseSecret)
 		if selected.AccessToken != "pod-access-token" {
 			t.Fatalf("expected pod token; got %q", selected.AccessToken)
 		}
@@ -426,7 +441,15 @@ func TestStoreSelectionAtStart(t *testing.T) {
 		stored.AccessToken = "stored-access-token"
 		stored.ExpiresAt = time.Now().Add(3 * time.Hour).UTC().Format(time.RFC3339)
 		stored.AccountId = "000000000000"
-		selected := depstore.Select(baseSecret, stored, true)
+		dir := t.TempDir()
+		store := depstore.New(dir, key)
+		if err := store.Write("bastion", stored); err != nil {
+			t.Fatal(err)
+		}
+		log2, _ := newTestLog()
+		sup2 := NewDepSupervisor(log2)
+		sup2.store = store
+		selected := sup2.selectFromStore(log2, "bastion", baseSecret)
 		if selected.AccessToken != "pod-access-token" {
 			t.Fatalf("expected pod token for different identity; got %q", selected.AccessToken)
 		}
@@ -482,7 +505,16 @@ func TestStoreFilePrunedAtStart(t *testing.T) {
 
 func TestSocketStatusReturnsEntriesWithoutSecrets(t *testing.T) {
 	log, _ := newTestLog()
-	dep := &fakeDep{}
+	dep := &fakeRenewableDep{
+		documentFn: func() awssso.SSOSecret {
+			return awssso.SSOSecret{
+				AccountId:    "123456789012",
+				RoleName:     "TestRole",
+				AccessToken:  "initial-access-token",
+				RefreshToken: "refresh-tok-value",
+			}
+		},
+	}
 	sup := NewDepSupervisor(log)
 	sup.Add("bastion", dep)
 
@@ -826,8 +858,8 @@ func TestRefreshOnLoginRequiredReturnsLoginRequired(t *testing.T) {
 	if resp.Dependency.State != depstatus.StateLoginRequired {
 		t.Fatalf("dependency state = %q; want login_required", resp.Dependency.State)
 	}
-	if elapsed > 35*time.Second {
-		t.Fatalf("refresh took %v; want ≤ 35s", elapsed)
+	if elapsed > 3*time.Second {
+		t.Fatalf("refresh took %v; want ≤ 3s", elapsed)
 	}
 
 	cancel()
