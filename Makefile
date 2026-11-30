@@ -22,7 +22,7 @@ E2E_TEST := $(GO) test -tags e2e -json -count=1 -timeout 30m
 SHARED_ROOT := $(patsubst %/.git,%,$(shell git rev-parse --path-format=absolute --git-common-dir))
 DEVX_LOCK := $(SHARED_ROOT)/.dev/claims/devx-e2e.lock
 
-.PHONY: build build-devxtest image image-conformance test test-integration e2e e2e-devx e2e-devx-unit e2e-matrix contract-check
+.PHONY: build build-devxtest image image-conformance test test-integration e2e e2e-devx e2e-devx-unit e2e-matrix contract-check testhash
 
 build:
 	CGO_ENABLED=1 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/sag ./cmd/sag
@@ -98,6 +98,9 @@ e2e-devx-unit:
 		-run 'DXAC44_SagGuard|TestDXAC49_SkillNamesToolsAndCodes' \
 		-in $(REPORT)/devx-unit/events.json \
 		-out $(REPORT)
+
+testhash:
+	$(GO) run ./e2e/cmd/testhash -out testhash.txt
 
 contract-check:
 	$(GO) build ./...

@@ -14,6 +14,14 @@ on:
       - "!docs/**"
       - "!*.md"
       - "!LICENSE"
+  schedule:
+    - cron: "23 2 * * 1"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Run each job and ignore pass records
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
@@ -23,7 +31,54 @@ permissions:
   contents: read
 
 jobs:
+  testhash:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      unit: ${{ steps.decide.outputs.unit }}
+      unit_hash: ${{ steps.decide.outputs.unit_hash }}
+      build_macos: ${{ steps.decide.outputs.build_macos }}
+      build_macos_hash: ${{ steps.decide.outputs.build_macos_hash }}
+      devx_unit: ${{ steps.decide.outputs.devx_unit }}
+      devx_unit_hash: ${{ steps.decide.outputs.devx_unit_hash }}
+      e2e: ${{ steps.decide.outputs.e2e }}
+      e2e_hash: ${{ steps.decide.outputs.e2e_hash }}
+      image: ${{ steps.decide.outputs.image }}
+      image_hash: ${{ steps.decide.outputs.image_hash }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          FORCE: ${{ github.event_name == 'schedule' || inputs.force == true }}
+        run: |
+          go run ./e2e/cmd/testhash -out testhash.txt
+          while IFS='=' read -r scope hash; do
+            key="${scope//-/_}"
+            decision=run
+            if [ "$FORCE" != true ]; then
+              found=$(gh api "repos/$REPO/actions/artifacts?name=pass-$scope-$hash&per_page=100" \
+                --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id)] | length') || found=0
+              if [ "${found:-0}" -gt 0 ]; then decision=skip; fi
+            fi
+            echo "$key=$decision" >> "$GITHUB_OUTPUT"
+            echo "${key}_hash=$hash" >> "$GITHUB_OUTPUT"
+            echo "- $scope: $decision ($hash)" >> "$GITHUB_STEP_SUMMARY"
+          done < testhash.txt
+
   unit:
+    needs: [testhash]
+    if: needs.testhash.outputs.unit == 'run'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -36,8 +91,18 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make test
+      - env:
+          RECORD: pass-unit-${{ needs.testhash.outputs.unit_hash }}
+        run: printf '%s\n' "$RECORD" > pass-record.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pass-unit-${{ needs.testhash.outputs.unit_hash }}
+          path: pass-record.txt
+          retention-days: 90
 
   build-macos:
+    needs: [testhash]
+    if: needs.testhash.outputs.build_macos == 'run'
     runs-on: macos-26
     timeout-minutes: 15
     env:
@@ -51,8 +116,18 @@ jobs:
           go-version-file: go.mod
       - run: go build ./...
       - run: go build ./cmd/sag
+      - env:
+          RECORD: pass-build-macos-${{ needs.testhash.outputs.build_macos_hash }}
+        run: printf '%s\n' "$RECORD" > pass-record.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pass-build-macos-${{ needs.testhash.outputs.build_macos_hash }}
+          path: pass-record.txt
+          retention-days: 90
 
   e2e:
+    needs: [testhash]
+    if: needs.testhash.outputs.e2e == 'run'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -77,6 +152,8 @@ jobs:
           path: e2e/report/
 
   devx-unit:
+    needs: [testhash]
+    if: needs.testhash.outputs.devx_unit == 'run'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -95,10 +172,18 @@ jobs:
       - run: go vet -tags devxe2e ./e2e/devx/...
       - run: go test -count=1 -tags devxtest ./internal/...
       - run: node --test "internal/agentsetup/assets/pi/*.test.ts"
+      - env:
+          RECORD: pass-devx-unit-${{ needs.testhash.outputs.devx_unit_hash }}
+        run: printf '%s\n' "$RECORD" > pass-record.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pass-devx-unit-${{ needs.testhash.outputs.devx_unit_hash }}
+          path: pass-record.txt
+          retention-days: 90
 
   e2e-report:
-    needs: [unit, build-macos, e2e]
-    if: always()
+    needs: [testhash, unit, build-macos, e2e]
+    if: always() && needs.testhash.outputs.e2e == 'run'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -114,11 +199,19 @@ jobs:
           pattern: ac-report-pg*
           path: reports
       - env:
-          MACOS_BUILD: ${{ needs.build-macos.result }}
+          MACOS_BUILD: ${{ (needs.build-macos.result == 'skipped' && needs.testhash.outputs.build_macos == 'skip') && 'success' || needs.build-macos.result }}
         run: |
           args=()
           for f in reports/ac-report-pg*/ac-report.json; do args+=(-in "$f"); done
           go run ./e2e/cmd/acreport merge "${args[@]}" -macos-build "$MACOS_BUILD" -out e2e-report
+      - env:
+          RECORD: pass-e2e-${{ needs.testhash.outputs.e2e_hash }}
+        run: printf '%s\n' "$RECORD" > pass-record.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pass-e2e-${{ needs.testhash.outputs.e2e_hash }}
+          path: pass-record.txt
+          retention-days: 90
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -126,8 +219,14 @@ jobs:
           path: e2e-report/
 
   image-main:
-    needs: [unit, e2e, e2e-report, devx-unit]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [testhash, unit, build-macos, e2e, e2e-report, devx-unit]
+    if: >-
+      always()
+      && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      && needs.testhash.result == 'success'
+      && needs.testhash.outputs.image == 'run'
+      && !contains(needs.*.result, 'failure')
+      && !contains(needs.*.result, 'cancelled')
     concurrency:
       group: image-main
       cancel-in-progress: false
@@ -137,6 +236,25 @@ jobs:
     with:
       tag: main
       version: main-${{ github.sha }}
+      pass-record: pass-image-${{ needs.testhash.outputs.image_hash }}
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  ci-pass:
+    needs: [testhash, unit, build-macos, e2e, devx-unit, e2e-report, image-main]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          TESTHASH: ${{ needs.testhash.result }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          [ "$TESTHASH" = success ] || { echo "testhash: $TESTHASH"; exit 1; }
+          for r in $RESULTS; do
+            case "$r" in
+              success|skipped) ;;
+              *) echo "job result: $r"; exit 1 ;;
+            esac
+          done
