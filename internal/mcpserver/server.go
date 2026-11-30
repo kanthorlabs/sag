@@ -10,6 +10,7 @@ import (
 
 	"github.com/kanthorlabs/sag/internal/audit"
 	"github.com/kanthorlabs/sag/internal/core"
+	"github.com/kanthorlabs/sag/internal/depstatus"
 	"github.com/kanthorlabs/sag/internal/inventory"
 	"github.com/kanthorlabs/sag/internal/pipeline"
 )
@@ -27,6 +28,7 @@ var (
 type Options struct {
 	Inventory *inventory.Inventory
 	Pipeline  *pipeline.Pipeline
+	DepSource depstatus.Source
 	Version   string
 }
 
@@ -47,7 +49,7 @@ func New(opts Options) (*mcp.Server, error) {
 	if opts.Pipeline == nil {
 		return nil, errNoPipeline
 	}
-	return newServer(opts.Inventory, opts.Pipeline, opts.Version), nil
+	return newServer(opts.Inventory, opts.Pipeline, opts.Version, opts.DepSource), nil
 }
 
 func Handler(srv *mcp.Server) http.Handler {
@@ -57,13 +59,16 @@ func Handler(srv *mcp.Server) http.Handler {
 	)
 }
 
-func newServer(inv visibility, calls caller, version string) *mcp.Server {
+func newServer(inv visibility, calls caller, version string, src ...depstatus.Source) *mcp.Server {
 	srv := mcp.NewServer(&mcp.Implementation{Name: "sag", Version: version}, &mcp.ServerOptions{
 		Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
 	})
 	tools := map[string]bool{listResourcesName: true}
 	addListResources(srv, inv, calls)
 	addSQLTools(srv, calls, tools)
+	if len(src) > 0 && src[0] != nil {
+		addDepTools(srv, inv, calls, src[0], tools)
+	}
 	srv.AddReceivingMiddleware(auditUnknownTools(calls, tools))
 	return srv
 }

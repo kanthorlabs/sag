@@ -133,6 +133,8 @@ func TestGateFailsOnEarlierLayer(t *testing.T) {
 		finished("TestE2E/parallel/AC02_StartRefusesBadSecrets", "pass", 1),
 		finished("TestE2E/parallel/AC03_JWTRejects", "pass", 1),
 		finished("TestE2E/parallel/AC04_JWTGenerateRefuses", "pass", 1),
+		finished("TestE2E/parallel/LCAC10_DependencyStatusVisibility", "pass", 1),
+		finished("TestE2E/parallel/LCAC11_DependencyRefreshErrors", "pass", 1),
 	)
 	cases := []struct {
 		name    string
@@ -149,14 +151,17 @@ func TestGateFailsOnEarlierLayer(t *testing.T) {
 			[]event{{Action: "fail", Test: "TestE2E/sequential"}, {Action: "fail", Test: "TestE2E"}, {Action: "fail"}},
 		), true, nil},
 		{"earlier layer AC fails", 2, layer1Pass, false, []string{"AC05_C2BlocksWrites", "AC06_SingleStatement", "AC07_NoPassThrough", "AC08_RollbackOnly", "AC09_RefusesPG13", "AC10_TLSVerifyFull", "AC11_ExtensionApproval", "AC12_OperatorCollision"}},
-		{"same layer AC fails", 1, slices.Concat(layer1Pass[:8], finished("TestE2E/parallel/AC04_JWTGenerateRefuses", "fail", 1)), false, []string{"TestE2E/parallel/AC04_JWTGenerateRefuses"}},
+		{"same layer AC fails", 1, slices.Concat(layer1Pass[:8],
+			finished("TestE2E/parallel/LCAC10_DependencyStatusVisibility", "pass", 1),
+			finished("TestE2E/parallel/LCAC11_DependencyRefreshErrors", "pass", 1),
+			finished("TestE2E/parallel/AC04_JWTGenerateRefuses", "fail", 1)), false, []string{"TestE2E/parallel/AC04_JWTGenerateRefuses"}},
 		{"other subtest fails", 1, slices.Concat(layer1Pass,
 			[]event{{Action: "run", Test: "TestE2E"}, {Action: "run", Test: "TestE2E/parallel"}},
 			finished("TestE2E/parallel/Harness_Skeleton", "fail", 1),
 			[]event{{Action: "fail", Test: "TestE2E/parallel"}, {Action: "fail", Test: "TestE2E"}, {Action: "fail"}},
 		), false, []string{"TestE2E/parallel/Harness_Skeleton"}},
-		{"suite setup fails", 1, slices.Concat(finished("TestE2E", "fail", 1), []event{{Action: "fail"}}), false, []string{"AC01_ConfigCheckRejects", "AC02_StartRefusesBadSecrets", "AC03_JWTRejects", "AC04_JWTGenerateRefuses", "Harness_Skeleton", "TestE2E"}},
-		{"build fails", 1, []event{{Action: "fail"}}, false, []string{"AC01_ConfigCheckRejects", "AC02_StartRefusesBadSecrets", "AC03_JWTRejects", "AC04_JWTGenerateRefuses", "Harness_Skeleton", "package " + pkg}},
+		{"suite setup fails", 1, slices.Concat(finished("TestE2E", "fail", 1), []event{{Action: "fail"}}), false, []string{"AC01_ConfigCheckRejects", "AC02_StartRefusesBadSecrets", "AC03_JWTRejects", "AC04_JWTGenerateRefuses", "LCAC10_DependencyStatusVisibility", "LCAC11_DependencyRefreshErrors", "Harness_Skeleton", "TestE2E"}},
+		{"build fails", 1, []event{{Action: "fail"}}, false, []string{"AC01_ConfigCheckRejects", "AC02_StartRefusesBadSecrets", "AC03_JWTRejects", "AC04_JWTGenerateRefuses", "LCAC10_DependencyStatusVisibility", "LCAC11_DependencyRefreshErrors", "Harness_Skeleton", "package " + pkg}},
 		{"skeleton not run", 1, layer1Pass[2:], false, []string{"Harness_Skeleton"}},
 	}
 	for _, c := range cases {
@@ -241,6 +246,8 @@ func TestRunExitCodes(t *testing.T) {
 		finished("TestE2E/parallel/AC02_StartRefusesBadSecrets", "pass", 1),
 		finished("TestE2E/parallel/AC03_JWTRejects", "pass", 1),
 		finished("TestE2E/sequential/AC04_JWTGenerateRefuses", "pass", 1),
+		finished("TestE2E/parallel/LCAC10_DependencyStatusVisibility", "pass", 1),
+		finished("TestE2E/parallel/LCAC11_DependencyRefreshErrors", "pass", 1),
 	)
 	info := reportVersion{GeneratedAt: "2026-11-25T12:00:00.000Z", Commit: "abc", Image: "sha256:feed", ImageVersion: "v-abc"}
 	probe := func() reportVersion { return info }
@@ -261,7 +268,7 @@ func TestRunExitCodes(t *testing.T) {
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Schema != 1 || got.Layer != 1 || got.Commit != "abc" || got.Image != "sha256:feed" || got.ImageVersion != "v-abc" || !slices.Equal(got.PGMajors, []int{14, 17}) || len(got.ACs) != 35 || !got.Gate.Passed {
+	if got.Schema != 1 || got.Layer != 1 || got.Commit != "abc" || got.Image != "sha256:feed" || got.ImageVersion != "v-abc" || !slices.Equal(got.PGMajors, []int{14, 17}) || len(got.ACs) != 37 || !got.Gate.Passed {
 		t.Errorf("report = %+v", got)
 	}
 	if _, err := os.Stat(filepath.Join(out, "ac-report.md")); err != nil {
@@ -399,6 +406,8 @@ func TestMarkdownGateLineNamesExcluded(t *testing.T) {
 	for _, row := range e2e.ACTable[:4] {
 		events = append(events, finished("TestE2E/parallel/"+row.Test, "pass", 1)...)
 	}
+	events = append(events, finished("TestE2E/parallel/LCAC10_DependencyStatusVisibility", "pass", 1)...)
+	events = append(events, finished("TestE2E/parallel/LCAC11_DependencyRefreshErrors", "pass", 1)...)
 	for skip, want := range map[string]string{
 		"":          "- Gate layer 1: PASS\n",
 		"AC31":      "- Gate layer 1: PASS (excluded: AC31)\n",
@@ -426,14 +435,14 @@ func TestRunSkipFlag(t *testing.T) {
 		t.Errorf("exit without -skip = %d, want 1", code)
 	}
 	stderr.Reset()
-	if code := run([]string{"-layer", "1", "-in", in, "-skip", " AC04, AC31 ", "-out", out}, &stderr, probe); code != 0 {
+	if code := run([]string{"-layer", "1", "-in", in, "-skip", " AC04, LC-AC10, LC-AC11, AC31 ", "-out", out}, &stderr, probe); code != 0 {
 		t.Errorf("exit with -skip = %d, want 0; stderr: %s", code, stderr.String())
 	}
 	if strings.Contains(stderr.String(), "warning") {
 		t.Errorf("stderr = %q, want no warning for known IDs", stderr.String())
 	}
 	stderr.Reset()
-	if code := run([]string{"-layer", "1", "-in", in, "-skip", "AC04 AC99 ac31", "-out", out}, &stderr, probe); code != 0 {
+	if code := run([]string{"-layer", "1", "-in", in, "-skip", "AC04 LC-AC10 LC-AC11 AC99 ac31", "-out", out}, &stderr, probe); code != 0 {
 		t.Errorf("exit with unknown -skip IDs = %d, want 0; stderr: %s", code, stderr.String())
 	}
 	for _, id := range []string{"AC99", "ac31"} {
