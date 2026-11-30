@@ -458,6 +458,7 @@ type CredentialKind interface {
 
 type CredentialNotes struct {
 	LoopbackHost bool
+	Host         string
 }
 ```
 
@@ -466,6 +467,7 @@ type CredentialNotes struct {
 - v1 kind `postgres`:
   - `ValidateCredential` is the `parseDSN` function of the adapter. Thus `create` accepts exactly the values that the daemon accepts.
   - `ValidateCredential` sets `LoopbackHost` for the host `localhost`, an address in `127.0.0.0/8`, or `::1`.
+  - `ValidateCredential` sets `Host` to the host of the DSN.
   - `CheckCredential` opens one connection with the `tls` and `tls_ca` of the resource, then runs the `Engine` and `Version` checks of PRD 9.1.
 - A later kind, for example `cloudwatch_logs`, adds its own prompt, form check, and connection check.
 
@@ -495,9 +497,10 @@ type CredentialNotes struct {
 8. Read the value (section 7.3).
 9. `ValidateCredential` passes. A failure gives exit 1 also with `--accept-failed-check`.
 10. When `LoopbackHost` is set, write `warn dsn host is a loopback address; in the container it is the container; for a database on this machine use host.containers.internal; on Linux the database must listen on a non-loopback address`.
-11. `CheckCredential` passes.
+11. Amazon RDS CA: when `--tls` is `verify-full`, `--tls-ca` is absent, and `Host` is an Amazon RDS endpoint, use the RDS roots of that region as the CA bundle. Write `ok tls-ca amazon-rds <region>`. The rules of section 7.6 apply.
+12. `CheckCredential` passes.
 
-Connection check (rule 11):
+Connection check (rule 12):
 
 - `create` runs `podman exec -i sag sag credential check --kind <kind> --tls <mode>`. It writes `{"value": <value>, "tls_ca": <PEM text or null>}` to the standard input of `podman exec`.
 - The check runs in the container, so it uses the network view of the daemon.
@@ -525,6 +528,14 @@ Each secret gets the labels `sag.resource=<name>`, `sag.kind=<kind>`, and `sag.r
 - After the rollback, `create` runs `sag service start` and exits 1.
 - The output is `resource <name> created; SAG restarted; run sag resource test <name>`.
 - A create restarts SAG. In-flight requests fail during the restart.
+
+### 7.6 Amazon RDS CA
+
+- An Amazon RDS endpoint is a host name that ends in `.rds.amazonaws.com`, after a lowercase conversion and the removal of one final dot. The label before the suffix is the region. The region matches `^[a-z]{2}(-[a-z]+)+-[0-9]+$`. At least one non-empty label precedes the region.
+- The binary embeds the AWS RDS global CA bundle. `make rds-ca` replaces it with the current file of the AWS trust store.
+- The roots of a region are the CA certificates with the common name prefix `Amazon RDS <region> Root CA ` that are valid now. Beta and Preview roots are not used.
+- A region without such a root gives no CA bundle. `create` then behaves as without this rule.
+- The CA bundle goes to the CA secret of section 7.5, as a `--tls-ca` file does.
 
 ## 8. `sag credential list` and `sag credential inspect`
 
@@ -1057,6 +1068,7 @@ Each criterion has one e2e test, except DX-AC44, which is a Node test, and DX-AC
 | DX-AC51 | `agent setup claude-code --url https://<test address>:8443/mcp --sub remote-a` with a JWT typed on a pseudo-terminal exits 0. The entry has that `url`. No `podman` child process runs. Without a terminal, it exits 3 and changes no file. A JWT with another `sub` gives exit 1. `--url http://<test address>:8443/mcp` gives exit 2. An entry with the header value `${SAG_JWT}` gives exit 1 with the `another form` line. | Harness stubs | A, B |
 | DX-AC52 | On macOS with Tailscale up and no TCP 8443 entry in `tailscale serve status --json`, `bootstrap --autostart yes --agent-setup claude-code=no --agent-setup pi=no` exits 0. `tailscale serve status --json` shows the SAG rule of section 5.8. `curl --cacert <cfg>/ca.pem https://<tailscale IP>:8443/healthz` returns 200. `lsof -nP -iTCP:8443 -sTCP:LISTEN` shows no listener on `*:8443`. After `tailscale serve --tcp 8443 off`, `tailscale serve status --json` has no TCP 8443 entry, and the `curl` fails. | macOS, Tailscale | A |
 | DX-AC53 | A process outside Podman listens on `127.0.0.1:8443`. `bootstrap --autostart no` and `sag service start` each exit 1 with the line `fail port 8443 held by <process>`. Another container publishes 8443. Both commands exit 1 with the line `fail port 8443 held by container <name>`. In each case, no file, secret, or container changes. | None | A, B |
+| DX-AC54 | `create` with an RDS endpoint host, `verify-full` and no `--tls-ca` passes the 3 `eu-west-1` roots to the check, stores them as the CA secret, and writes `ok tls-ca amazon-rds eu-west-1`. An explicit `--tls-ca` is kept. `insecure-skip-verify`, `disable` and a host that is not RDS get no CA. | None | A, B |
 
 ### 17.1 Test environment
 

@@ -28,7 +28,7 @@ func (Adapter) ValidateCredential(cred secret.Credential) (core.CredentialNotes,
 	if err != nil {
 		return core.CredentialNotes{}, err
 	}
-	return core.CredentialNotes{LoopbackHost: isLoopbackHost(f.host)}, nil
+	return core.CredentialNotes{LoopbackHost: isLoopbackHost(f.host), Host: f.host}, nil
 }
 
 func isLoopbackHost(host string) bool {
