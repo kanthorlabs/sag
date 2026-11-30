@@ -1,0 +1,16 @@
+version: 1
+server:
+  tls_cert: secret:sag-tls-cert
+  tls_key: secret:sag-tls-key
+dependencies:
+  bastion:
+    kind: aws-ssm
+    target: i-0abc
+    region: us-east-1
+    profile: test
+resources:
+  partner-ledger:
+    kind: postgres
+    connection: secret:sag-partner-ledger
+    agents: [claude-code]
+    via: [bastion]

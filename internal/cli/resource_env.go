@@ -14,7 +14,9 @@ import (
 	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/core"
 	"github.com/kanthorlabs/sag/internal/daemon"
+	"github.com/kanthorlabs/sag/internal/depstore"
 	"github.com/kanthorlabs/sag/internal/keys"
+	"github.com/kanthorlabs/sag/internal/scrub"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/secret/awssm"
 )
@@ -77,6 +79,11 @@ func resourceFromPaths(name string) (resourceTarget, error) {
 			names = append(names, s)
 		}
 	}
+	for _, depName := range r.Via {
+		if d, ok := cfg.Dependencies[depName]; ok && d.Kind == "aws-ssm" {
+			names = append(names, daemon.DependencySecretName(depName))
+		}
+	}
 	creds, err := secret.Load(paths.Secrets, paths.SecretUID, names)
 	if err != nil {
 		return resourceTarget{}, err
@@ -134,13 +141,19 @@ func resourceFromPaths(name string) (resourceTarget, error) {
 		if !ok {
 			return resourceTarget{}, fmt.Errorf("dependency %s: unknown kind %s", depName, d.Kind)
 		}
-		dep, err := factory.Open(core.DependencyConfig{
-			"target": d.Target, "region": d.Region, "profile": d.Profile, "document": d.Document,
-		}, nil)
+		log := slog.New(slog.NewJSONHandler(io.Discard, nil))
+		var depStore *depstore.Store
+		if depKey, dkErr := keys.DepTokenKey(master); dkErr == nil {
+			depStore = depstore.New(filepath.Join(paths.State, "deps"), depKey)
+		}
+		dcfg, err := daemon.DependencyOpenConfig(depName, d, creds, depStore, scrub.New(nil), log)
+		if err != nil {
+			return resourceTarget{}, fmt.Errorf("dependency %s: %w", depName, err)
+		}
+		dep, err := factory.Open(dcfg, nil)
 		if err != nil {
 			return resourceTarget{}, fmt.Errorf("dependency %s: open failed: %w", depName, err)
 		}
-		log := slog.New(slog.NewJSONHandler(io.Discard, nil))
 		sup = daemon.NewDepSupervisor(log)
 		sup.Add(depName, dep)
 		depCtx, depCancel := context.WithCancel(context.Background())
