@@ -613,7 +613,7 @@ func groupedCAOpts(t *testing.T, dir string, gs *fakeGroupStorage, caPem []byte)
 	}
 }
 
-func TestSGAC27_GroupedCreateStoresCA(t *testing.T) {
+func TestGroupedCreateStoresCA(t *testing.T) {
 	t.Run("explicit ca stored in group backend and tls_ca ref written", func(t *testing.T) {
 		dir := t.TempDir()
 		writeSAGYAML(t, dir, groupedCAYAML)
