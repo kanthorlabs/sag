@@ -59,15 +59,15 @@ func Handler(srv *mcp.Server) http.Handler {
 	)
 }
 
-func newServer(inv visibility, calls caller, version string, src ...depstatus.Source) *mcp.Server {
+func newServer(inv visibility, calls caller, version string, src depstatus.Source) *mcp.Server {
 	srv := mcp.NewServer(&mcp.Implementation{Name: "sag", Version: version}, &mcp.ServerOptions{
 		Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
 	})
 	tools := map[string]bool{listResourcesName: true}
 	addListResources(srv, inv, calls)
 	addSQLTools(srv, calls, tools)
-	if len(src) > 0 && src[0] != nil {
-		addDepTools(srv, inv, calls, src[0], tools)
+	if src != nil {
+		addDepTools(srv, inv, calls, src, tools)
 	}
 	srv.AddReceivingMiddleware(auditUnknownTools(calls, tools))
 	return srv

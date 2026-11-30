@@ -52,7 +52,7 @@ func TestClientDisconnectReleasesSlot(t *testing.T) {
 	}
 	withCapabilities(t, sql.Capability())
 	p := pipeline.New(pipeline.Options{Inventory: inv, MaxConcurrentPerAgent: 1})
-	session := connect(t, auth.RequireBearerToken(subAsToken, nil)(Handler(newServer(inv, p, "test"))), "c4")
+	session := connect(t, auth.RequireBearerToken(subAsToken, nil)(Handler(newServer(inv, p, "test", nil))), "c4")
 	t.Cleanup(func() { close(res.stop) })
 	args := map[string]any{"resource": "main", "sql": "SELECT 1"}
 

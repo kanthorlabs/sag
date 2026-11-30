@@ -229,7 +229,7 @@ func TestDepRefreshRejectsExtraArgs(t *testing.T) {
 func TestDepStatusNotRegisteredWithoutSource(t *testing.T) {
 	inv := &laxInventory{}
 	calls := &recordingCaller{}
-	handler := auth.RequireBearerToken(subAsToken, nil)(Handler(newServer(inv, calls, "test")))
+	handler := auth.RequireBearerToken(subAsToken, nil)(Handler(newServer(inv, calls, "test", nil)))
 	session := connect(t, handler, "agt-nosrc")
 	res := callTool(t, session, dependencyStatusName, map[string]any{})
 	if !res.IsError {
@@ -240,31 +240,31 @@ func TestDepStatusNotRegisteredWithoutSource(t *testing.T) {
 	}
 }
 
-func TestDepStatusBreakProof(t *testing.T) {
+func TestDepStatusFiltersToVisible(t *testing.T) {
 	src := &fakeSource{entries: []depstatus.Entry{
 		{Name: "eu-bastion", Kind: "aws-ssm", State: depstatus.StateReady},
 	}}
 	entries := []inventory.Entry{
-		{Name: "res-bp", Kind: "postgres", Capabilities: []string{"sql"}, Agents: []string{"agt-bp-s"}, Via: []string{"eu-bastion"}, Status: inventory.StatusServed},
+		{Name: "res-fv", Kind: "postgres", Capabilities: []string{"sql"}, Agents: []string{"agt-fv-s"}, Via: []string{"eu-bastion"}, Status: inventory.StatusServed},
 	}
-	session := depConnect(t, entries, &recordingCaller{}, src, "agt-bp-s")
+	session := depConnect(t, entries, &recordingCaller{}, src, "agt-fv-s")
 	out := statusResult(t, session)
 	if len(out.Dependencies) != 1 {
-		t.Fatalf("FAIL: expected 1 dep, got %d — the visibility filter is broken", len(out.Dependencies))
+		t.Fatalf("got %d dependencies; want 1", len(out.Dependencies))
 	}
 }
 
-func TestDepRefreshBreakProof(t *testing.T) {
+func TestDepRefreshReturnsEntry(t *testing.T) {
 	src := &fakeSource{entries: []depstatus.Entry{
 		{Name: "eu-bastion", Kind: "aws-ssm", State: depstatus.StateReady},
 	}}
 	entries := []inventory.Entry{
-		{Name: "res-bp2", Kind: "postgres", Capabilities: []string{"sql"}, Agents: []string{"agt-bp-r"}, Via: []string{"eu-bastion"}, Status: inventory.StatusServed},
+		{Name: "res-re", Kind: "postgres", Capabilities: []string{"sql"}, Agents: []string{"agt-re-r"}, Via: []string{"eu-bastion"}, Status: inventory.StatusServed},
 	}
-	session := depConnect(t, entries, &recordingCaller{}, src, "agt-bp-r")
+	session := depConnect(t, entries, &recordingCaller{}, src, "agt-re-r")
 	out := refreshResult(t, session, "eu-bastion")
 	if out.Dependency.Name != "eu-bastion" {
-		t.Fatalf("FAIL: dep name = %q — the refresh is broken", out.Dependency.Name)
+		t.Fatalf("dependency name = %q; want eu-bastion", out.Dependency.Name)
 	}
 }
 
