@@ -96,6 +96,7 @@ type Agent struct {
 	firstMsgIsText bool
 	conn           *websocket.Conn
 	seqOut         int64
+	inExpected     int64
 	muxSelected    bool
 }
 
@@ -109,6 +110,7 @@ func NewAgent(cfg AgentConfig) *Agent {
 	return &Agent{
 		cfg:         cfg,
 		ackReceived: make(chan struct{}, 1),
+		seqOut:      FirstDataSequenceNumber,
 	}
 }
 
@@ -206,6 +208,9 @@ func (a *Agent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			a.mu.Lock()
 			a.handshakeResp = &hResp
+			if msg.SequenceNumber == a.inExpected {
+				a.inExpected++
+			}
 			a.muxSelected = SelectsMuxPortForwarding(hResp.ClientVersion)
 			a.mu.Unlock()
 			gotResp = true
@@ -263,7 +268,7 @@ func (a *Agent) sendHandshakeRequest(ctx context.Context, conn *websocket.Conn) 
 	id[0] = 0xab
 	msg := Message{
 		MessageType:    msgTypeOutputStreamData,
-		SequenceNumber: 100,
+		SequenceNumber: handshakeRequestSequenceNumber,
 		Flags:          1,
 		MessageID:      id,
 		PayloadType:    payloadTypeHandshakeRequest,
@@ -281,7 +286,7 @@ func (a *Agent) sendHandshakeComplete(ctx context.Context, conn *websocket.Conn)
 	id[0] = 0xcd
 	msg := Message{
 		MessageType:    msgTypeOutputStreamData,
-		SequenceNumber: 1,
+		SequenceNumber: handshakeCompleteSequenceNumber,
 		Flags:          0,
 		MessageID:      id,
 		PayloadType:    payloadTypeHandshakeComplete,
@@ -308,10 +313,14 @@ func (a *Agent) dataLoop(ctx context.Context, conn *websocket.Conn) {
 		a.mu.Lock()
 		a.received = append(a.received, msg)
 		muxSelected := a.muxSelected
+		inOrder := msg.MessageType == msgTypeInputStreamData && msg.SequenceNumber == a.inExpected
+		if inOrder {
+			a.inExpected++
+		}
 		a.mu.Unlock()
 
 		if msg.MessageType == msgTypeInputStreamData {
-			if a.cfg.OnData != nil && msg.PayloadType == payloadTypeOutput && !muxSelected {
+			if a.cfg.OnData != nil && msg.PayloadType == payloadTypeOutput && !muxSelected && inOrder {
 				resp := a.cfg.OnData(msg.Payload)
 				if resp != nil {
 					a.mu.Lock()

@@ -88,7 +88,7 @@ func TestReadDeadlineResetAllowsRead(t *testing.T) {
 
 	var id [16]byte
 	id[0] = 0xd0
-	if err := agent.SendOutputWithID(context.Background(), 0, 0, id, []byte("after reset")); err != nil {
+	if err := agent.SendOutputWithID(context.Background(), ssmfake.FirstDataSequenceNumber, 0, id, []byte("after reset")); err != nil {
 		t.Fatalf("SendOutputWithID: %v", err)
 	}
 

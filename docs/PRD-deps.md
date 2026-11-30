@@ -319,6 +319,9 @@ The implementation must conform to the Session Manager Plugin protocol. These re
 
 - Maintain an `outSeqNum int64` (monotonically increasing; start at 0) for outgoing `input_stream_data` messages.
 - Maintain an `inExpectedSeqNum int64` for incoming `output_stream_data` messages.
+- The `handshake_response` is the first outgoing `input_stream_data` message. It takes sequence number 0, and the first data message takes 1.
+- The agent sends `handshake_request` and `handshake_complete` as `output_stream_data` messages with their own sequence numbers. Count them in `inExpectedSeqNum`, so that the first data message from the agent follows them.
+- The agent acknowledges and drops an incoming message with a sequence number that it already processed.
 - Buffer out-of-order incoming messages in an `IncomingMessageBuffer` (map from sequence number to payload) and deliver them in order (S4).
 
 **Acknowledge (S1, S2).**
@@ -636,6 +639,7 @@ The PRD text wins over the plan and over the tests. A test that conflicts with t
 | DP-AC31 | `credential create --kind postgres --via <dep>` writes `via`. Run `sag credential create orders --kind postgres --via prod-bastion ...` where `prod-bastion` exists in `sag.yaml`. Assert exit 0 and that `resources.orders.via` equals `[prod-bastion]` in `sag.yaml`. Run `sag credential create orders2 --kind postgres --via unknown ...` where `unknown` does not exist. Assert exit 1 and that the output contains `dependency unknown: not found`. | unit | A |
 | DP-AC32 | Real AWS dogfood. Configure the `aws-ssm` dependency with a real bastion instance and a real PostgreSQL database. Run `sag credential refresh <dep>`. Assert exit 0. Run `sag resource test <name>`. Assert exit 0 and no errors. Run `SELECT 1` through the MCP tool. Assert the result is `1`. **This criterion is dogfood by Ulrich. It is not part of the CI gate.** | dogfood (real AWS) | manual |
 | DP-AC33 | Basic port forwarding mode. The fake SSM agent applies the real agent rule: a handshake `ClientVersion` of `1.1.70` or later selects smux port forwarding, and the fake agent then does not relay raw data. Assert that the `ClientVersion` in `open_data_channel` and in `handshake_response` selects basic port forwarding. Assert that bytes written to the dialed connection reach the fake agent relay and that the reply returns. | integration (fake agent) | A |
+| DP-AC34 | Handshake sequence numbers. The fake SSM agent numbers `handshake_request` 0 and `handshake_complete` 1, so that its first data message is 2. It relays an incoming `input_stream_data` message only when the sequence number is the next expected number, and the `handshake_response` takes the first number. Assert that bytes written to the dialed connection reach the fake agent relay and that the reply returns. | integration (fake agent) | A |
 
 ---
 

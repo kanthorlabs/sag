@@ -424,7 +424,7 @@ func startFakeSSMAgentProxy(t *testing.T, ln net.Listener, pgAddr string) (*http
 	t.Helper()
 	p := &fakeSSMProxy{pgAddr: pgAddr}
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s := &fakeSSMSession{pgAddr: p.pgAddr, relay: &p.sessions}
+		s := &fakeSSMSession{pgAddr: p.pgAddr, relay: &p.sessions, seqOut: ssmfake.FirstDataSequenceNumber}
 		s.agent = ssmfake.NewAgent(ssmfake.AgentConfig{OnData: s.onData})
 		s.agent.ServeHTTP(w, r)
 		s.mu.Lock()

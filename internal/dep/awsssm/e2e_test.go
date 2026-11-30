@@ -52,7 +52,7 @@ type pgProxyAgent struct {
 }
 
 func newPgProxyAgent(pgAddr string) *pgProxyAgent {
-	p := &pgProxyAgent{pgAddr: pgAddr}
+	p := &pgProxyAgent{pgAddr: pgAddr, seqOut: ssmfake.FirstDataSequenceNumber}
 	p.agent = ssmfake.NewAgent(ssmfake.AgentConfig{
 		OnData: func(payload []byte) []byte {
 			p.mu.Lock()
