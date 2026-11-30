@@ -181,6 +181,10 @@ func (d *Dep) Deadlines() awssso.Deadlines {
 	return d.provider.Deadlines()
 }
 
+func (d *Dep) SetTokenObserver(fn func(awssso.SSOSecret)) {
+	d.provider.SetTokenObserver(fn)
+}
+
 func (d *Dep) Renew(ctx context.Context, force bool) (bool, error) {
 	return d.provider.Renew(ctx, force)
 }

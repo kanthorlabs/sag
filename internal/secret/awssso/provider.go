@@ -26,15 +26,16 @@ type Provider struct {
 	scrub  func(string)
 	endpts SSOEndpointOptions
 
-	mu           sync.Mutex
-	accessTok    string
-	refreshTok   string
-	tokExpiry    time.Time
-	regExpiry    time.Time
-	cachedKey    string
-	cachedSecret string
-	cachedToken  string
-	credExpiry   time.Time
+	mu            sync.Mutex
+	accessTok     string
+	refreshTok    string
+	tokExpiry     time.Time
+	regExpiry     time.Time
+	cachedKey     string
+	cachedSecret  string
+	cachedToken   string
+	credExpiry    time.Time
+	tokenObserver func(SSOSecret)
 }
 
 func NewProvider(s SSOSecret, scrub func(string), endpts SSOEndpointOptions) *Provider {
@@ -68,15 +69,27 @@ func NewProvider(s SSOSecret, scrub func(string), endpts SSOEndpointOptions) *Pr
 	return p
 }
 
-func (p *Provider) GetRoleCredentials(ctx context.Context) (accessKeyId, secretAccessKey, sessionToken string, err error) {
+func (p *Provider) SetTokenObserver(fn func(SSOSecret)) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.tokenObserver = fn
+}
+
+func (p *Provider) GetRoleCredentials(ctx context.Context) (accessKeyId, secretAccessKey, sessionToken string, err error) {
+	p.mu.Lock()
+	var notify func()
+	defer func() {
+		p.mu.Unlock()
+		if notify != nil {
+			notify()
+		}
+	}()
 
 	if p.cachedKey != "" && time.Until(p.credExpiry) > 5*time.Minute {
 		return p.cachedKey, p.cachedSecret, p.cachedToken, nil
 	}
 
-	tok, err := p.accessToken(ctx)
+	tok, renewed, err := p.accessToken(ctx)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -114,16 +127,22 @@ func (p *Provider) GetRoleCredentials(ctx context.Context) (accessKeyId, secretA
 	p.cachedToken = sessTok
 	p.credExpiry = expiry
 
+	if renewed && p.tokenObserver != nil {
+		obs := p.tokenObserver
+		doc := p.documentLocked()
+		notify = func() { obs(doc) }
+	}
+
 	return key, sec, sessTok, nil
 }
 
-func (p *Provider) accessToken(ctx context.Context) (string, error) {
+func (p *Provider) accessToken(ctx context.Context) (string, bool, error) {
 	if time.Until(p.tokExpiry) > 5*time.Minute {
-		return p.accessTok, nil
+		return p.accessTok, false, nil
 	}
 
 	if p.refreshTok == "" || (!p.regExpiry.IsZero() && time.Now().After(p.regExpiry)) {
-		return "", ErrSSOExpired
+		return "", false, ErrSSOExpired
 	}
 
 	client := ssooidcClient(p.secret.Region, p.endpts.SSOOIDCBaseEndpoint)
@@ -135,9 +154,9 @@ func (p *Provider) accessToken(ctx context.Context) (string, error) {
 	})
 	if err != nil {
 		if isAuthError(err) {
-			return "", ErrSSOExpired
+			return "", false, ErrSSOExpired
 		}
-		return "", fmt.Errorf("sso oidc: create token: %w", err)
+		return "", false, fmt.Errorf("sso oidc: create token: %w", err)
 	}
 
 	newTok := aws.ToString(out.AccessToken)
@@ -153,7 +172,7 @@ func (p *Provider) accessToken(ctx context.Context) (string, error) {
 		p.refreshTok = newRefresh
 	}
 
-	return newTok, nil
+	return newTok, true, nil
 }
 
 func (p *Provider) IdentityKey() [4]string {
@@ -213,7 +232,13 @@ func (p *Provider) Deadlines() Deadlines {
 
 func (p *Provider) Renew(ctx context.Context, force bool) (tokenRenewed bool, err error) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	var notify func()
+	defer func() {
+		p.mu.Unlock()
+		if notify != nil {
+			notify()
+		}
+	}()
 
 	needToken := force || time.Until(p.tokExpiry) < 10*time.Minute
 	if needToken {
@@ -243,6 +268,11 @@ func (p *Provider) Renew(ctx context.Context, force bool) (tokenRenewed bool, er
 			p.refreshTok = newRefresh
 		}
 		tokenRenewed = true
+		if p.tokenObserver != nil {
+			obs := p.tokenObserver
+			doc := p.documentLocked()
+			notify = func() { obs(doc) }
+		}
 	}
 
 	needCreds := force || p.cachedKey == "" || time.Until(p.credExpiry) < 10*time.Minute
@@ -281,9 +311,7 @@ func (p *Provider) Renew(ctx context.Context, force bool) (tokenRenewed bool, er
 	return tokenRenewed, nil
 }
 
-func (p *Provider) Document() SSOSecret {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+func (p *Provider) documentLocked() SSOSecret {
 	doc := p.secret
 	doc.AccessToken = p.accessTok
 	doc.RefreshToken = p.refreshTok
@@ -291,6 +319,12 @@ func (p *Provider) Document() SSOSecret {
 		doc.ExpiresAt = p.tokExpiry.UTC().Format(time.RFC3339)
 	}
 	return doc
+}
+
+func (p *Provider) Document() SSOSecret {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.documentLocked()
 }
 
 func isAuthError(err error) bool {

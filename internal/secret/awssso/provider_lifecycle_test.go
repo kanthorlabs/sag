@@ -92,7 +92,7 @@ func TestCreateTokenServerErrorNotExpired(t *testing.T) {
 	}
 	p := NewProvider(sec, func(string) {}, endpts)
 
-	_, err := p.accessToken(context.Background())
+	_, _, err := p.accessToken(context.Background())
 	if err == nil {
 		t.Fatal("accessToken: want error, got nil")
 	}
@@ -117,7 +117,7 @@ func TestCreateTokenAuthErrorIsExpired(t *testing.T) {
 	}
 	p := NewProvider(sec, func(string) {}, endpts)
 
-	_, err := p.accessToken(context.Background())
+	_, _, err := p.accessToken(context.Background())
 	if !errors.Is(err, ErrSSOExpired) {
 		t.Fatalf("accessToken: InvalidGrantException must return ErrSSOExpired; got %v", err)
 	}
@@ -364,5 +364,108 @@ func TestReplaceSecretResetsDeadlines(t *testing.T) {
 	dl2 := p.Deadlines()
 	if !dl2.AccessToken.IsZero() {
 		t.Errorf("Deadlines.AccessToken = %v; want zero when ExpiresAt is empty", dl2.AccessToken)
+	}
+}
+
+func TestObserverFiresOncePerCreateToken(t *testing.T) {
+	var oidcCalls atomic.Int32
+	oidcSrv := fakeOIDCRenewServer(t, &oidcCalls)
+	defer oidcSrv.Close()
+
+	var credCalls atomic.Int32
+	ssoCreds := fakeSSOCredsServer(t, &credCalls)
+	defer ssoCreds.Close()
+
+	sec := baseSec(oidcSrv.URL, ssoCreds.URL)
+	sec.ExpiresAt = time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
+	endpts := SSOEndpointOptions{
+		SSOOIDCBaseEndpoint: oidcSrv.URL,
+		SSOBaseEndpoint:     ssoCreds.URL,
+	}
+	p := NewProvider(sec, func(string) {}, endpts)
+
+	var observerCalls atomic.Int32
+	var lastDoc SSOSecret
+	p.SetTokenObserver(func(doc SSOSecret) {
+		observerCalls.Add(1)
+		lastDoc = doc
+	})
+
+	_, _, _, err := p.GetRoleCredentials(context.Background())
+	if err != nil {
+		t.Fatalf("GetRoleCredentials: %v", err)
+	}
+	if observerCalls.Load() != 1 {
+		t.Fatalf("observer calls = %d after first CreateToken; want 1", observerCalls.Load())
+	}
+	if lastDoc.AccessToken == "" {
+		t.Fatal("observer doc has empty AccessToken")
+	}
+
+	_, _, _, err = p.GetRoleCredentials(context.Background())
+	if err != nil {
+		t.Fatalf("GetRoleCredentials (cached): %v", err)
+	}
+	if observerCalls.Load() != 1 {
+		t.Fatalf("observer calls = %d after cached hit; want 1", observerCalls.Load())
+	}
+}
+
+func TestObserverNotCalledOnFailure(t *testing.T) {
+	srv500 := fakeOIDC500Server(t)
+	defer srv500.Close()
+
+	var credCalls atomic.Int32
+	ssoCreds := fakeSSOCredsServer(t, &credCalls)
+	defer ssoCreds.Close()
+
+	sec := baseSec(srv500.URL, ssoCreds.URL)
+	sec.ExpiresAt = time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
+	endpts := SSOEndpointOptions{
+		SSOOIDCBaseEndpoint: srv500.URL,
+		SSOBaseEndpoint:     ssoCreds.URL,
+	}
+	p := NewProvider(sec, func(string) {}, endpts)
+
+	var observerCalls atomic.Int32
+	p.SetTokenObserver(func(SSOSecret) { observerCalls.Add(1) })
+
+	_, _, err := p.accessToken(context.Background())
+	if err == nil {
+		t.Fatal("accessToken: want error, got nil")
+	}
+	if observerCalls.Load() != 0 {
+		t.Fatalf("observer calls = %d after failed CreateToken; want 0", observerCalls.Load())
+	}
+}
+
+func TestObserverNotCalledOnCacheHit(t *testing.T) {
+	var oidcCalls atomic.Int32
+	oidcSrv := fakeOIDCRenewServer(t, &oidcCalls)
+	defer oidcSrv.Close()
+
+	var credCalls atomic.Int32
+	ssoCreds := fakeSSOCredsServer(t, &credCalls)
+	defer ssoCreds.Close()
+
+	sec := baseSec(oidcSrv.URL, ssoCreds.URL)
+	sec.ExpiresAt = time.Now().Add(11 * time.Minute).UTC().Format(time.RFC3339)
+	endpts := SSOEndpointOptions{
+		SSOOIDCBaseEndpoint: oidcSrv.URL,
+		SSOBaseEndpoint:     ssoCreds.URL,
+	}
+	p := NewProvider(sec, func(string) {}, endpts)
+	p.cachedKey = "existing"
+	p.credExpiry = time.Now().Add(11 * time.Minute)
+
+	var observerCalls atomic.Int32
+	p.SetTokenObserver(func(SSOSecret) { observerCalls.Add(1) })
+
+	_, _, _, err := p.GetRoleCredentials(context.Background())
+	if err != nil {
+		t.Fatalf("GetRoleCredentials: %v", err)
+	}
+	if observerCalls.Load() != 0 {
+		t.Fatalf("observer calls = %d on cache hit; want 0", observerCalls.Load())
 	}
 }

@@ -28,9 +28,10 @@ import (
 
 type fakeRenewableDep struct {
 	fakeDep
-	deadlinesFn func() awssso.Deadlines
-	renewFn     func(ctx context.Context, force bool) (bool, error)
-	documentFn  func() awssso.SSOSecret
+	deadlinesFn   func() awssso.Deadlines
+	renewFn       func(ctx context.Context, force bool) (bool, error)
+	documentFn    func() awssso.SSOSecret
+	setObserverFn func(func(awssso.SSOSecret))
 }
 
 func (d *fakeRenewableDep) Kind() string { return fakeDep1Kind }
@@ -54,6 +55,12 @@ func (d *fakeRenewableDep) Document() awssso.SSOSecret {
 		return d.documentFn()
 	}
 	return awssso.SSOSecret{}
+}
+
+func (d *fakeRenewableDep) SetTokenObserver(fn func(awssso.SSOSecret)) {
+	if d.setObserverFn != nil {
+		d.setObserverFn(fn)
+	}
 }
 
 func newFakeOIDCRenewServer(t *testing.T, calls *atomic.Int32) *httptest.Server {
@@ -308,6 +315,7 @@ func TestStoreWrittenAfterRenewal(t *testing.T) {
 		documentFn: func() awssso.SSOSecret {
 			return provider.Document()
 		},
+		setObserverFn: provider.SetTokenObserver,
 	}
 
 	log, _ := newTestLog()
@@ -905,4 +913,92 @@ func TestLastErrorCodeNoTarget(t *testing.T) {
 
 func slogDiscard() *slog.Logger {
 	return slog.New(slog.NewJSONHandler(io.Discard, &slog.HandlerOptions{}))
+}
+
+type fakeProviderDep struct {
+	name     string
+	provider *awssso.Provider
+}
+
+func (d *fakeProviderDep) Kind() string { return fakeDep1Kind }
+
+func (d *fakeProviderDep) Start(ctx context.Context) error {
+	_, _, _, err := d.provider.GetRoleCredentials(ctx)
+	return err
+}
+
+func (d *fakeProviderDep) Health(ctx context.Context) error { return nil }
+
+func (d *fakeProviderDep) Stop() {}
+
+func (d *fakeProviderDep) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	return nil, nil
+}
+
+func (d *fakeProviderDep) SetTokenObserver(fn func(awssso.SSOSecret)) {
+	d.provider.SetTokenObserver(fn)
+}
+
+func TestStoreWrittenOnLazyRenewal(t *testing.T) {
+	dir := t.TempDir()
+	master := make([]byte, 32)
+	key, err := keys.DepTokenKey(master)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := depstore.New(dir, key)
+
+	var oidcCalls atomic.Int32
+	oidcSrv := newFakeOIDCRenewServer(t, &oidcCalls)
+	defer oidcSrv.Close()
+	ssoCreds := newFakeSSOCredsServer(t)
+	defer ssoCreds.Close()
+
+	expiredAt := time.Now().Add(-time.Minute).Truncate(time.Second)
+	sec := newSSOSecret(oidcSrv.URL, ssoCreds.URL, expiredAt)
+
+	provider := awssso.NewProvider(sec, nil, awssso.SSOEndpointOptions{
+		SSOOIDCBaseEndpoint: oidcSrv.URL,
+		SSOBaseEndpoint:     ssoCreds.URL,
+	})
+
+	dep := &fakeProviderDep{name: "bastion", provider: provider}
+
+	log, _ := newTestLog()
+	sup := NewDepSupervisor(log)
+	sup.store = store
+	sup.Add("bastion", dep)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	readyCh := make(chan struct{}, 1)
+	sup.Start(ctx, "bastion", func() { readyCh <- struct{}{} }, nil)
+	select {
+	case <-readyCh:
+	case <-ctx.Done():
+		t.Fatal("dep not ready")
+	}
+
+	storeFile := filepath.Join(dir, "bastion.sso.enc")
+	if _, err := os.Stat(storeFile); err != nil {
+		t.Fatalf("store file not written after lazy renewal on Start: %v", err)
+	}
+
+	retrieved, found, err := store.Read("bastion")
+	if err != nil {
+		t.Fatalf("store read failed: %v", err)
+	}
+	if !found {
+		t.Fatal("store entry not found after lazy renewal")
+	}
+	if retrieved.AccessToken == sec.AccessToken {
+		t.Fatal("store holds original expired token; want renewed token")
+	}
+	if oidcCalls.Load() == 0 {
+		t.Fatal("oidc server not called; lazy renewal did not happen")
+	}
+
+	cancel()
+	sup.Wait()
 }
