@@ -213,6 +213,9 @@ func (s *DepSupervisor) runLifecycle(ctx context.Context, e *depEntry) {
 		err := e.dep.Start(ctx)
 		elapsed := time.Since(start)
 
+		if err != nil && ctx.Err() != nil {
+			return
+		}
 		if err != nil {
 			if errors.Is(err, awssso.ErrSSOExpired) {
 				s.log.Info("dependency login required",

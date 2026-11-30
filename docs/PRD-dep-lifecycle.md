@@ -77,6 +77,7 @@ Each `aws-ssm` dependency reports these deadlines. Each value is an RFC 3339 UTC
 - The daemon renews 10 minutes before the earlier of `access_token_expires_at` and `role_credentials_expires_at`.
 - A renewal calls `CreateToken` with the refresh token when the access token expires within 10 minutes. Then it calls `GetRoleCredentials` when the role credentials expire within 10 minutes.
 - A renewal that gives `ErrSSOExpired` moves the dependency to `login_required`.
+- A renewal that moves the dependency to `login_required` cancels a start in progress. A start that fails because its context is cancelled changes no state and writes no log line. The dependency stays `login_required`.
 - A renewal that fails with another error keeps the state and tries again after 60 seconds.
 - `CreateToken` gives `ErrSSOExpired` only for an authorization error (`isAuthError`). A transport error or a server error gives a plain error. The current code returns `ErrSSOExpired` for each `CreateToken` error and must change.
 - The renewal of PRD-deps 6.3 in `DialContext` stays.
@@ -263,3 +264,4 @@ The daemon renews a usable token with an expired access token (section 2.3). The
 | LC-AC22 | Usable token rule of section 6.3: a token valid for 59 minutes is usable. An expired access token with a refresh token and a live registration is usable. An expired access token without a refresh token, without a client id or secret, or with an expired registration is not usable. `refresh --expired` without a daemon and `refresh <dep>` run no login for a usable token. | unit | B |
 | LC-AC23 | Reload answer of section 6.4: a reload whose `Start` gives `ErrSSOExpired` answers `login_required` within 5 seconds. A reload whose `Start` never succeeds answers at the time limit. | unit | B |
 | LC-AC24 | Login fallback: a usable cache token and a reload that answers `login_required` give one login and a second reload. A second `login_required` answer gives exit 1 and no second login. A token that is not usable gives one login before the first reload and no login after it. | unit | B |
+| LC-AC25 | Cancelled start: a start that blocks until its context ends, then a move to `login_required` and a cancel, leaves the state `login_required`. The log has no `dependency start failed` line. |
