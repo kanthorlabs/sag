@@ -126,7 +126,7 @@ func TestPreToolUseHookNoAddsNeither(t *testing.T) {
 	}
 }
 
-func TestPreToolUseHookOnlySessionStartGetsPTUAdded(t *testing.T) {
+func TestPreToolUseHookAddedWhenOnlySessionStartPresent(t *testing.T) {
 	dir := t.TempDir()
 	restore := testWriteJSON(t)
 	defer restore()
