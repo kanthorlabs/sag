@@ -310,6 +310,9 @@ func TestStdinTerminalRefused(t *testing.T) {
 	if !errors.Is(err, prompt.ErrNoTerminal) {
 		t.Fatalf("want ErrNoTerminal, got %v", err)
 	}
+	if strings.Contains(err.Error(), "no terminal") || !strings.Contains(err.Error(), "run without --stdin") {
+		t.Fatalf("message %q does not tell the user to run without --stdin", err.Error())
+	}
 }
 
 func TestPipedWithoutStdinExit3(t *testing.T) {

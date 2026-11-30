@@ -290,10 +290,18 @@ func rollback(ctx context.Context, opts CreateOptions, snapshot []byte, created 
 	return cause
 }
 
+type stdinIsTerminalError struct{}
+
+func (stdinIsTerminalError) Error() string {
+	return "--stdin reads a pipe; standard input is a terminal; run without --stdin to type the value"
+}
+
+func (stdinIsTerminalError) Unwrap() error { return prompt.ErrNoTerminal }
+
 func readValue(opts CreateOptions, credPrompt string) (secret.Credential, error) {
 	if opts.Stdin {
 		if opts.IsStdinTerm {
-			return secret.Credential{}, fmt.Errorf("--stdin: standard input is a terminal: %w", prompt.ErrNoTerminal)
+			return secret.Credential{}, stdinIsTerminalError{}
 		}
 		return readStdin(opts.StdinReader, false)
 	}
