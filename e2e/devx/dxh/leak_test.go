@@ -113,7 +113,7 @@ func TestKeyScanPrintsNoContent(t *testing.T) {
 	os.Stdout = wOut
 	os.Stderr = wErr
 
-	result, scanErr := ScanForMatchingKey(context.Background(), dir, "", &key.PublicKey, time.Unix(0, 0))
+	result, scanErr := ScanForMatchingKey(context.Background(), dir, "", nil, &key.PublicKey, time.Unix(0, 0))
 
 	wOut.Close()
 	wErr.Close()
@@ -168,7 +168,7 @@ func TestKeyScanSkipsFileSymlink(t *testing.T) {
 		t.Fatalf("remove real file: %v", err)
 	}
 
-	result, err := ScanForMatchingKey(context.Background(), dir, "", &key.PublicKey, time.Unix(0, 0))
+	result, err := ScanForMatchingKey(context.Background(), dir, "", nil, &key.PublicKey, time.Unix(0, 0))
 	if err != nil {
 		t.Fatalf("ScanForMatchingKey: %v", err)
 	}
@@ -198,7 +198,7 @@ func TestKeyScanSkipsSymlinkRoot(t *testing.T) {
 		t.Fatalf("symlink dir: %v", err)
 	}
 
-	result, err := ScanForMatchingKey(context.Background(), linkPath, "", &key.PublicKey, time.Unix(0, 0))
+	result, err := ScanForMatchingKey(context.Background(), linkPath, "", nil, &key.PublicKey, time.Unix(0, 0))
 	if err != nil {
 		t.Fatalf("ScanForMatchingKey: %v", err)
 	}
@@ -226,7 +226,7 @@ func TestKeyScanSkipsOldFiles(t *testing.T) {
 	}
 
 	futureStart := time.Now().Add(10 * time.Minute)
-	result, err := ScanForMatchingKey(context.Background(), dir, "", &key.PublicKey, futureStart)
+	result, err := ScanForMatchingKey(context.Background(), dir, "", nil, &key.PublicKey, futureStart)
 	if err != nil {
 		t.Fatalf("ScanForMatchingKey with future start: %v", err)
 	}
@@ -235,7 +235,7 @@ func TestKeyScanSkipsOldFiles(t *testing.T) {
 	}
 
 	pastStart := time.Unix(0, 0)
-	result2, err := ScanForMatchingKey(context.Background(), dir, "", &key.PublicKey, pastStart)
+	result2, err := ScanForMatchingKey(context.Background(), dir, "", nil, &key.PublicKey, pastStart)
 	if err != nil {
 		t.Fatalf("ScanForMatchingKey with past start: %v", err)
 	}
@@ -271,7 +271,7 @@ func TestKeyScanLimitsBySize(t *testing.T) {
 	}
 
 	pastStart := time.Unix(0, 0)
-	resultAt, err := ScanForMatchingKey(context.Background(), dir, "", &key.PublicKey, pastStart)
+	resultAt, err := ScanForMatchingKey(context.Background(), dir, "", nil, &key.PublicKey, pastStart)
 	if err != nil {
 		t.Fatalf("ScanForMatchingKey at limit: %v", err)
 	}
@@ -289,7 +289,7 @@ func TestKeyScanLimitsBySize(t *testing.T) {
 		t.Fatalf("write over-limit file: %v", err)
 	}
 
-	resultOver, err := ScanForMatchingKey(context.Background(), dir, "", &key.PublicKey, pastStart)
+	resultOver, err := ScanForMatchingKey(context.Background(), dir, "", nil, &key.PublicKey, pastStart)
 	if err != nil {
 		t.Fatalf("ScanForMatchingKey over limit: %v", err)
 	}
@@ -323,7 +323,7 @@ func TestKeyScanCountsDenied(t *testing.T) {
 	}
 	defer os.Chmod(deniedDir, 0o700)
 
-	result, err := ScanForMatchingKey(context.Background(), dir, "", &key.PublicKey, time.Unix(0, 0))
+	result, err := ScanForMatchingKey(context.Background(), dir, "", nil, &key.PublicKey, time.Unix(0, 0))
 	if err != nil {
 		t.Fatalf("ScanForMatchingKey: %v", err)
 	}
@@ -346,7 +346,7 @@ func TestKeyScanTimesOut(t *testing.T) {
 	keyScanTimeout = 1 * time.Nanosecond
 	defer func() { keyScanTimeout = origTimeout }()
 
-	result, err := ScanForMatchingKey(context.Background(), dir, "", &key.PublicKey, time.Unix(0, 0))
+	result, err := ScanForMatchingKey(context.Background(), dir, "", nil, &key.PublicKey, time.Unix(0, 0))
 	if err == nil {
 		t.Fatal("expected error from timed-out scan")
 	}
@@ -399,11 +399,46 @@ func TestKeyScanStaysOnFilesystem(t *testing.T) {
 	}
 	defer func() { keyScanDevOf = origDevOf }()
 
-	result, err := ScanForMatchingKey(context.Background(), homeDir, alienDir, &key.PublicKey, time.Unix(0, 0))
+	result, err := ScanForMatchingKey(context.Background(), homeDir, alienDir, nil, &key.PublicKey, time.Unix(0, 0))
 	if err != nil {
 		t.Fatalf("ScanForMatchingKey: %v", err)
 	}
 	if result.MatchFound {
 		t.Error("key on a different device must not be found")
+	}
+}
+
+func TestKeyScanSkipsListedDir(t *testing.T) {
+	dir := t.TempDir()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("gen key: %v", err)
+	}
+	der, _ := x509.MarshalECPrivateKey(key)
+	var buf bytes.Buffer
+	pem.Encode(&buf, &pem.Block{Type: "EC PRIVATE KEY", Bytes: der})
+
+	cacheDir := filepath.Join(dir, "cache")
+	if err := os.MkdirAll(filepath.Join(cacheDir, "ab"), 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(cacheDir, "ab", "entry"), buf.Bytes(), 0o600); err != nil {
+		t.Fatalf("write key file: %v", err)
+	}
+
+	result, err := ScanForMatchingKey(context.Background(), dir, "", []string{cacheDir}, &key.PublicKey, time.Unix(0, 0))
+	if err != nil {
+		t.Fatalf("ScanForMatchingKey: %v", err)
+	}
+	if result.MatchFound {
+		t.Error("key inside a skipped directory must not be found")
+	}
+
+	result, err = ScanForMatchingKey(context.Background(), dir, "", nil, &key.PublicKey, time.Unix(0, 0))
+	if err != nil {
+		t.Fatalf("ScanForMatchingKey: %v", err)
+	}
+	if !result.MatchFound {
+		t.Error("key outside the skip list must be found")
 	}
 }
