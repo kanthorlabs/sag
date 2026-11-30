@@ -544,3 +544,19 @@ func filterByPayloadType(msgs []ssmfake.Message, pt uint32) []ssmfake.Message {
 	}
 	return out
 }
+
+func TestClientVersionSelectsBasicPortForwarding(t *testing.T) {
+	agent, srvURL := newAgentServer(t, ssmfake.AgentConfig{})
+	dialAgent(t, agent, srvURL)
+
+	resp := agent.HandshakeRespReceived()
+	if resp == nil {
+		t.Fatal("no handshake_response received")
+	}
+	if ssmfake.SelectsMuxPortForwarding(resp.ClientVersion) {
+		t.Errorf("handshake ClientVersion %q selects mux port forwarding; want basic", resp.ClientVersion)
+	}
+	if v := agent.OpenInput().ClientVersion; ssmfake.SelectsMuxPortForwarding(v) {
+		t.Errorf("open_data_channel ClientVersion %q selects mux port forwarding; want basic", v)
+	}
+}

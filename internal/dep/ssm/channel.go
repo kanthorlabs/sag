@@ -160,7 +160,7 @@ func (c *channelConn) handshake(ctx context.Context, tokenValue string) error {
 		RequestId:            fmt.Sprintf("sag-%d", time.Now().UnixNano()),
 		TokenValue:           tokenValue,
 		ClientId:             processID,
-		ClientVersion:        clientVersion,
+		ClientVersion:        basicPortForwardingClientVersion,
 	})
 	if err != nil {
 		return fmt.Errorf("ssm: marshal open_data_channel: %w", err)
@@ -231,7 +231,7 @@ func (c *channelConn) sendHandshakeResp(ctx context.Context, req agentMsg) error
 	}
 
 	respPayload, err := json.Marshal(handshakeRespPayload{
-		ClientVersion:          clientVersion,
+		ClientVersion:          basicPortForwardingClientVersion,
 		ProcessedClientActions: processed,
 		Errors:                 []string{},
 	})
