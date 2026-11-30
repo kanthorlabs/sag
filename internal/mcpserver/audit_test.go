@@ -26,7 +26,7 @@ func assertCode(t *testing.T, err error, code core.Code) {
 func auditSession(t *testing.T, inv visibility, calls caller, sub string) *mcp.ClientSession {
 	t.Helper()
 	withCapabilities(t, sql.Capability())
-	return connect(t, auth.RequireBearerToken(subAsToken, nil)(Handler(newServer(inv, calls, "test"))), sub)
+	return connect(t, auth.RequireBearerToken(subAsToken, nil)(Handler(newServer(inv, calls, "test", nil))), sub)
 }
 
 func servedEntry(name string, agents ...string) inventory.Entry {

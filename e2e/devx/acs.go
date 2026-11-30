@@ -348,6 +348,12 @@ var ACTable = []ACRow{
 		Tests: []ACTest{{Name: "CLAC10_LoginHookFires", Layer: 5}},
 	},
 	{
+		ID:    "LC-AC16",
+		Run:   "A",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "LCAC16_PreToolUseHookFires", Layer: 5}},
+	},
+	{
 		ID:    "CL-AC11",
 		Run:   "A",
 		RunBy: "agent",
@@ -358,6 +364,18 @@ var ACTable = []ACRow{
 		Run:   "AB",
 		RunBy: "agent",
 		Tests: []ACTest{{Name: "CLAC15_DaemonReloadDepReady", Layer: 10}},
+	},
+	{
+		ID:    "LC-AC10",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "LCAC10_DependencyStatusVisibility", Layer: 10}},
+	},
+	{
+		ID:    "LC-AC11",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "LCAC11_DependencyRefreshErrors", Layer: 10}},
 	},
 	{
 		ID:    "SG-AC8",
