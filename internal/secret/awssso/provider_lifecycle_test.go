@@ -352,4 +352,17 @@ func TestReplaceSecretResetsDeadlines(t *testing.T) {
 	if !dl.ClientRegistration.IsZero() {
 		t.Errorf("Deadlines.ClientRegistration = %v; want zero (empty RegistrationExpiresAt)", dl.ClientRegistration)
 	}
+
+	empty := SSOSecret{
+		AccessToken: "empty-expiry-tok",
+		Region:      "us-east-1",
+		StartUrl:    "https://example.awsapps.com/start",
+		AccountId:   "123456789012",
+		RoleName:    "TestRole",
+	}
+	p.ReplaceSecret(empty, func(string) {})
+	dl2 := p.Deadlines()
+	if !dl2.AccessToken.IsZero() {
+		t.Errorf("Deadlines.AccessToken = %v; want zero when ExpiresAt is empty", dl2.AccessToken)
+	}
 }
