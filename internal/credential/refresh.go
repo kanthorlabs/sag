@@ -16,13 +16,13 @@ import (
 var ErrNoTerminal = errors.New("refuse aws sso login needs a terminal")
 
 type RefreshDepOptions struct {
-	CfgDir         string
-	HomeDir        string
-	Backend        secret.SecureStorage
-	RunSSOLogin    func(ctx context.Context, profile string, tty *os.File) error
-	ServiceRestart func(ctx context.Context, out io.Writer) error
-	Out            io.Writer
-	Err            io.Writer
+	CfgDir      string
+	HomeDir     string
+	Backend     secret.SecureStorage
+	RunSSOLogin func(ctx context.Context, profile string, tty *os.File) error
+	DepReloadFn func(ctx context.Context, name string, sec []byte) error
+	Out         io.Writer
+	Err         io.Writer
 }
 
 func RefreshDependency(ctx context.Context, name string, tty *os.File, opts RefreshDepOptions) error {
@@ -48,10 +48,10 @@ func RefreshDependency(ctx context.Context, name string, tty *os.File, opts Refr
 
 	token, found := awssso.FindCachedToken(cacheDir, startUrl, ssoSession)
 	if !found || awssso.TokenExpired(token.ExpiresAt) {
-		if tty == nil {
-			return fmt.Errorf("refuse aws sso login needs a terminal; run sag credential refresh %s on a terminal", name)
-		}
 		if err := opts.RunSSOLogin(ctx, dep.Profile, tty); err != nil {
+			if tty == nil {
+				return fmt.Errorf("refuse aws sso login: command exited %v; run sag credential refresh %s on a terminal", err, name)
+			}
 			return fmt.Errorf("aws sso login: %w", err)
 		}
 		token, found = awssso.FindCachedToken(cacheDir, startUrl, ssoSession)
@@ -84,12 +84,11 @@ func RefreshDependency(ctx context.Context, name string, tty *os.File, opts Refr
 
 	fmt.Fprintf(opts.Out, "ok dependency %s secret %s\n", name, secName)
 
-	if opts.ServiceRestart != nil {
-		if err := opts.ServiceRestart(ctx, opts.Out); err != nil {
-			return fmt.Errorf("restart: %w", err)
+	if opts.DepReloadFn != nil {
+		if err := opts.DepReloadFn(ctx, name, data); err != nil {
+			fmt.Fprintf(opts.Err, "warn reload dep %s: %v\n", name, err)
 		}
 	}
-	fmt.Fprintf(opts.Out, "ok sag restart\n")
 
 	return nil
 }

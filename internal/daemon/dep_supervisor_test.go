@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/kanthorlabs/sag/internal/inventory"
 	"github.com/kanthorlabs/sag/internal/scrub"
 	"github.com/kanthorlabs/sag/internal/secret"
+	"github.com/kanthorlabs/sag/internal/secret/awssso"
 )
 
 const fakeDep1Kind = "daemon-fake-dep"
@@ -589,4 +591,248 @@ func TestDepStartStopNoOverlap(t *testing.T) {
 	if concurrent {
 		t.Fatal("dep.Stop was called while dep.Start was still running (violation of PRD §4.7)")
 	}
+}
+
+type reloadableBlockDep struct {
+	mu              sync.Mutex
+	startedCh       chan struct{}
+	inStart         bool
+	startCalls      int
+	stopDuring      bool
+	concurrentStart bool
+	key             [4]string
+}
+
+func (d *reloadableBlockDep) Kind() string { return "test-reload-block" }
+
+func (d *reloadableBlockDep) Start(ctx context.Context) error {
+	d.mu.Lock()
+	d.startCalls++
+	if d.inStart {
+		d.concurrentStart = true
+	}
+	d.inStart = true
+	ch := d.startedCh
+	d.mu.Unlock()
+	defer func() {
+		d.mu.Lock()
+		d.inStart = false
+		d.mu.Unlock()
+	}()
+	if ch != nil {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(200 * time.Millisecond):
+		return nil
+	}
+}
+
+func (d *reloadableBlockDep) Health(_ context.Context) error { return nil }
+
+func (d *reloadableBlockDep) Stop() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.inStart {
+		d.stopDuring = true
+	}
+}
+
+func (d *reloadableBlockDep) DialContext(_ context.Context, _, _ string) (net.Conn, error) {
+	c1, _ := net.Pipe()
+	return c1, nil
+}
+
+func (d *reloadableBlockDep) IdentityKey() [4]string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.key
+}
+
+func (d *reloadableBlockDep) ReplaceSecret(sec awssso.SSOSecret) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.key = [4]string{sec.AccountId, sec.RoleName, sec.Region, sec.StartUrl}
+}
+
+func TestReloadDuringSlowStart(t *testing.T) {
+	defer goleak.VerifyNone(t, goleak.IgnoreTopFunction("testing.(*T).Run"))
+
+	log, _ := newTestLog()
+	startedCh := make(chan struct{}, 1)
+	dep := &reloadableBlockDep{
+		startedCh: startedCh,
+		key:       [4]string{"123456789012", "MyRole", "us-east-1", "https://example.awsapps.com/start"},
+	}
+	sup := NewDepSupervisor(log)
+	sup.Add("bastion", dep)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	sup.Start(ctx, "bastion", nil, nil)
+
+	select {
+	case <-startedCh:
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for Start to be entered")
+	}
+
+	sec := awssso.SSOSecret{
+		AccountId: "123456789012",
+		RoleName:  "MyRole",
+		Region:    "us-east-1",
+		StartUrl:  "https://example.awsapps.com/start",
+		ExpiresAt: "2099-01-01T00:00:00Z",
+	}
+
+	reloadDone := make(chan error, 1)
+	go func() {
+		reloadDone <- sup.Reload(ctx, "bastion", sec)
+	}()
+
+	select {
+	case err := <-reloadDone:
+		if err != nil {
+			t.Fatalf("Reload = %v; want nil", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("Reload did not complete in time")
+	}
+
+	dep.mu.Lock()
+	calls := dep.startCalls
+	stopped := dep.stopDuring
+	concurrent := dep.concurrentStart
+	dep.mu.Unlock()
+
+	if calls < 2 {
+		t.Fatalf("startCalls = %d; want >= 2 (initial + reload restart)", calls)
+	}
+	if stopped {
+		t.Fatal("dep.Stop was called while dep.Start was running during reload")
+	}
+	if concurrent {
+		t.Fatal("two goroutines entered dep.Start concurrently during reload")
+	}
+
+	cancel()
+	sup.Wait()
+}
+
+func TestCallbacksDoNotAccumulate(t *testing.T) {
+	defer goleak.VerifyNone(t, goleak.IgnoreTopFunction("testing.(*T).Run"))
+
+	log, _ := newTestLog()
+	dep := &reloadableBlockDep{
+		key: [4]string{"123456789012", "MyRole", "us-east-1", "https://example.awsapps.com/start"},
+	}
+	sup := NewDepSupervisor(log)
+	sup.Add("bastion", dep)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	var readyCount int32
+	onReady := func() { atomic.AddInt32(&readyCount, 1) }
+	readyCh := make(chan struct{}, 1)
+	sup.Start(ctx, "bastion", func() {
+		onReady()
+		select {
+		case readyCh <- struct{}{}:
+		default:
+		}
+	}, nil)
+	select {
+	case <-readyCh:
+	case <-ctx.Done():
+		t.Fatal("initial ready timed out")
+	}
+
+	sec := awssso.SSOSecret{
+		AccountId: "123456789012",
+		RoleName:  "MyRole",
+		Region:    "us-east-1",
+		StartUrl:  "https://example.awsapps.com/start",
+		ExpiresAt: "2099-01-01T00:00:00Z",
+	}
+	for i := 0; i < 3; i++ {
+		if err := sup.Reload(ctx, "bastion", sec); err != nil {
+			t.Fatalf("Reload %d: %v", i+1, err)
+		}
+	}
+
+	got := atomic.LoadInt32(&readyCount)
+	if got != 4 {
+		t.Fatalf("onReady called %d times; want 4 (initial + 3 reloads)", got)
+	}
+
+	cancel()
+	sup.Wait()
+}
+
+func TestConcurrentReloadsDoNotRace(t *testing.T) {
+	defer goleak.VerifyNone(t, goleak.IgnoreTopFunction("testing.(*T).Run"))
+
+	log, _ := newTestLog()
+	dep := &reloadableBlockDep{
+		key: [4]string{"123456789012", "MyRole", "us-east-1", "https://example.awsapps.com/start"},
+	}
+	sup := NewDepSupervisor(log)
+	sup.Add("bastion", dep)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	readyCh := make(chan struct{}, 1)
+	sup.Start(ctx, "bastion", func() {
+		select {
+		case readyCh <- struct{}{}:
+		default:
+		}
+	}, nil)
+	select {
+	case <-readyCh:
+	case <-ctx.Done():
+		t.Fatal("initial ready timed out")
+	}
+
+	sec := awssso.SSOSecret{
+		AccountId: "123456789012",
+		RoleName:  "MyRole",
+		Region:    "us-east-1",
+		StartUrl:  "https://example.awsapps.com/start",
+		ExpiresAt: "2099-01-01T00:00:00Z",
+	}
+
+	done1 := make(chan error, 1)
+	done2 := make(chan error, 1)
+	go func() { done1 <- sup.Reload(ctx, "bastion", sec) }()
+	go func() { done2 <- sup.Reload(ctx, "bastion", sec) }()
+
+	for _, ch := range []chan error{done1, done2} {
+		select {
+		case err := <-ch:
+			if err != nil {
+				t.Errorf("Reload = %v; want nil", err)
+			}
+		case <-ctx.Done():
+			t.Fatal("Reload did not complete in time")
+		}
+	}
+
+	dep.mu.Lock()
+	concurrent := dep.concurrentStart
+	dep.mu.Unlock()
+	if concurrent {
+		t.Fatal("two goroutines entered dep.Start concurrently")
+	}
+
+	cancel()
+	sup.Wait()
 }

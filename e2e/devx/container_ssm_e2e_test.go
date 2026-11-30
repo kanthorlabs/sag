@@ -273,6 +273,72 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	if relay.sessions.Load() < 2 {
 		t.Fatal("DPAC29: the serve container did not reach PostgreSQL through its own SSM tunnel session")
 	}
+
+	t.Run("CLAC15_DaemonReloadDepReady", func(t *testing.T) {
+		reloadCmd := exec.CommandContext(ctx, "podman", "exec", "-i", "sag", "sag", "dep", "reload", "dp29-bastion")
+		reloadCmd.Stdin = bytes.NewReader(ssoJSON)
+		reloadOut, err := reloadCmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("CLAC15: dep reload: %v\n%s", err, reloadOut)
+		}
+
+		select1Body := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"sql_query","arguments":{"resource":"dp29-db","sql":"SELECT 1 AS n"}}}`
+		req2, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp",
+			strings.NewReader(select1Body))
+		if err != nil {
+			t.Fatalf("CLAC15: build MCP request: %v", err)
+		}
+		req2.Header.Set("Authorization", "Bearer "+jwt)
+		req2.Header.Set("Content-Type", "application/json")
+		req2.Header.Set("Accept", "application/json, text/event-stream")
+		req2.Header.Set("Mcp-Protocol-Version", "2025-06-18")
+
+		resp2, err := mcpClient.Do(req2)
+		if err != nil {
+			t.Fatalf("CLAC15: sql_query MCP call: %v", err)
+		}
+		defer resp2.Body.Close()
+		body2, err := io.ReadAll(resp2.Body)
+		if err != nil {
+			t.Fatalf("CLAC15: read sql_query response: %v", err)
+		}
+		if resp2.StatusCode != http.StatusOK {
+			t.Fatalf("CLAC15: sql_query HTTP %d; want 200; body: %s", resp2.StatusCode, body2)
+		}
+
+		mcpJSON2 := string(body2)
+		for _, line := range strings.Split(string(body2), "\n") {
+			line = strings.TrimRight(line, "\r")
+			if strings.HasPrefix(line, "data: ") {
+				mcpJSON2 = strings.TrimPrefix(line, "data: ")
+				break
+			}
+		}
+		var rpc2 struct {
+			Result struct {
+				IsError bool `json:"isError"`
+				Content []struct {
+					Text string `json:"text"`
+				} `json:"content"`
+				StructuredContent struct {
+					Rows [][]any `json:"rows"`
+				} `json:"structuredContent"`
+			} `json:"result"`
+		}
+		if err := json.Unmarshal([]byte(strings.TrimSpace(mcpJSON2)), &rpc2); err != nil {
+			t.Fatalf("CLAC15: parse sql_query response: %v; body: %s", err, body2)
+		}
+		if len(rpc2.Result.Content) == 0 {
+			t.Fatalf("CLAC15: sql_query response has no content; body: %s", body2)
+		}
+		if rpc2.Result.IsError {
+			t.Fatalf("CLAC15: sql_query returned a tool error: %s", rpc2.Result.Content[0].Text)
+		}
+		rows2 := rpc2.Result.StructuredContent.Rows
+		if len(rows2) != 1 || len(rows2[0]) != 1 || fmt.Sprint(rows2[0][0]) != "1" {
+			t.Fatalf("CLAC15: sql_query rows = %v; want [[1]]", rows2)
+		}
+	})
 }
 
 func listenOnRandomPort(t *testing.T) net.Listener {

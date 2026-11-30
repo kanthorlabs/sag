@@ -132,6 +132,13 @@ func Run(ctx context.Context, opts Options) error {
 		_ = depName
 	}
 
+	reloadSrv := NewReloadServer(filepath.Join(opts.StateDir, "reload.sock"), 65532, sup, scrubber)
+	go func() {
+		if err := reloadSrv.Run(ctx); err != nil {
+			log.Error("reload server stopped", "error", scrubber.Error(err).Error())
+		}
+	}()
+
 	opened, err := openResources(ctx, log, cfg, creds, loader, scrubber, inv, approvals, opts.WrapDialect, sched, sup)
 	defer func() { closeResources(log, opened) }()
 	if err != nil {

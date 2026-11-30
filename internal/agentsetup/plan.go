@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/kanthorlabs/sag/internal/hoststate"
 	"github.com/kanthorlabs/sag/internal/prompt"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/stepline"
+	"go.yaml.in/yaml/v3"
 )
 
 var checkContainerRunning = func(ctx context.Context, podmanPath string) bool {
@@ -136,6 +138,18 @@ func run(ctx context.Context, opts Options) error {
 
 	if err := applyGuard(ctx, opts, harnessPathsFromOpts(opts).Dir, sagGuardTS); err != nil {
 		return err
+	}
+
+	hps := harnessPathsFromOpts(opts)
+	switch opts.Harness {
+	case HarnessClaudeCode:
+		if err := installLoginHookClaudeCode(opts, hps); err != nil {
+			return err
+		}
+	case HarnessPi:
+		if err := installLoginHookPi(opts, hps); err != nil {
+			return err
+		}
 	}
 
 	if err := verify(ctx, opts); err != nil {
@@ -286,7 +300,58 @@ func resolveAnswers(opts Options, asker prompt.Asker) (ResolvedAnswers, error) {
 				}
 			}
 		}
+
+		loginFile := filepath.Join(paths.Dir, "extensions", "sag-login.ts")
+		if _, err := os.Stat(loginFile); os.IsNotExist(err) {
+			if hasAWSSSMDep(opts.SAGYamlPath) || opts.LoginHook == "yes" {
+				storedVal := ""
+				if stored.LoginHook != nil {
+					storedVal = stored.LoginHook[loginFile]
+				}
+				val, err := prompt.ResolveYesNo(asker, opts.LoginHook, storedVal, "Install session-start hook for sag credential refresh? [y/N] ", "--login-hook")
+				if err != nil {
+					return ResolvedAnswers{}, err
+				}
+				answers.LoginHook = val
+				if opts.AnswersPath != "" && val != storedVal {
+					answers.pending = append(answers.pending, func() { saveAnswerLoginHook(opts.AnswersPath, loginFile, val) })
+				}
+			}
+		} else {
+			answers.LoginHook = opts.LoginHook
+			if answers.LoginHook == "" && stored.LoginHook != nil {
+				answers.LoginHook = stored.LoginHook[loginFile]
+			}
+		}
 	}
+
+	if opts.Harness == HarnessClaudeCode {
+		settingsPath := paths.SettingsFile
+		present, _ := loginHookClaudeCodePresent(settingsPath)
+		if !present {
+			if hasAWSSSMDep(opts.SAGYamlPath) || opts.LoginHook == "yes" {
+				storedVal := ""
+				if stored.LoginHook != nil {
+					storedVal = stored.LoginHook[settingsPath]
+				}
+				question := "Install session-start hook for sag credential refresh? [y/N] "
+				val, err := prompt.ResolveYesNo(asker, opts.LoginHook, storedVal, question, "--login-hook")
+				if err != nil {
+					return ResolvedAnswers{}, err
+				}
+				answers.LoginHook = val
+				if opts.AnswersPath != "" && val != storedVal {
+					answers.pending = append(answers.pending, func() { saveAnswerLoginHook(opts.AnswersPath, settingsPath, val) })
+				}
+			}
+		} else {
+			answers.LoginHook = opts.LoginHook
+			if answers.LoginHook == "" && stored.LoginHook != nil {
+				answers.LoginHook = stored.LoginHook[settingsPath]
+			}
+		}
+	}
+
 	return answers, nil
 }
 
@@ -299,6 +364,9 @@ func applyAnswers(opts *Options, answers ResolvedAnswers) {
 	}
 	if answers.Guard != "" && opts.Guard == "" {
 		opts.Guard = answers.Guard
+	}
+	if answers.LoginHook != "" && opts.LoginHook == "" {
+		opts.LoginHook = answers.LoginHook
 	}
 }
 
@@ -346,6 +414,23 @@ func saveAnswerGuard(answersPath, guardPath, val string) {
 		a.Guard = map[string]string{}
 	}
 	a.Guard[guardPath] = val
+	raw, err := json.Marshal(a)
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(answersPath, raw, 0o600)
+}
+
+func saveAnswerLoginHook(answersPath, hookPath, val string) {
+	var a hoststate.Answers
+	data, err := os.ReadFile(answersPath)
+	if err == nil {
+		_ = json.Unmarshal(data, &a)
+	}
+	if a.LoginHook == nil {
+		a.LoginHook = map[string]string{}
+	}
+	a.LoginHook[hookPath] = val
 	raw, err := json.Marshal(a)
 	if err != nil {
 		return
@@ -557,4 +642,25 @@ func shellLabel(shell string) string {
 		return "an unknown shell"
 	}
 	return shell
+}
+
+func hasAWSSSMDep(path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var doc struct {
+		Dependencies map[string]struct {
+			Kind string `yaml:"kind"`
+		} `yaml:"dependencies"`
+	}
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return false
+	}
+	for _, d := range doc.Dependencies {
+		if d.Kind == "aws-ssm" {
+			return true
+		}
+	}
+	return false
 }

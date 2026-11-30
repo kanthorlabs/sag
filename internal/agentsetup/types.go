@@ -33,6 +33,8 @@ type Options struct {
 	DenyRules    string
 	ShellProfile string
 	Guard        string
+	LoginHook    string
+	SAGYamlPath  string
 	UnderLock    bool
 	DeferCATrust bool
 	AnswersPath  string
@@ -43,6 +45,7 @@ type ResolvedAnswers struct {
 	DenyRules    string
 	ShellProfile string
 	Guard        string
+	LoginHook    string
 	pending      []func()
 }
 

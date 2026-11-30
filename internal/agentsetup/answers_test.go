@@ -29,6 +29,7 @@ func piOpts(t *testing.T, shell string) Options {
 		Env:         env,
 		Home:        dir,
 		GOOS:        "darwin",
+		LoginHook:   "no",
 		AnswersPath: filepath.Join(dir, "answers.json"),
 	}
 }
@@ -109,6 +110,7 @@ func TestRemoteRunWithoutTerminalIsNoTerminalBeforeLock(t *testing.T) {
 		Home:      home,
 		GOOS:      "darwin",
 		DenyRules: "no",
+		LoginHook: "no",
 		Env:       map[string]string{"CLAUDE_CONFIG_DIR": claudeDir, "PATH": binDir},
 	}
 	err := run(context.Background(), opts)
@@ -150,6 +152,7 @@ func TestRemoteRunWithoutTerminalWritesNoAnswers(t *testing.T) {
 		Home:        home,
 		GOOS:        "darwin",
 		DenyRules:   "yes",
+		LoginHook:   "no",
 		UnderLock:   true,
 		AnswersPath: answersPath,
 		Env:         map[string]string{"CLAUDE_CONFIG_DIR": filepath.Join(home, "claude"), "PATH": binDir},

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -39,6 +40,7 @@ var (
 	openTTY              = func() (*os.File, error) {
 		return os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	}
+	userHomeDir = os.UserHomeDir
 )
 
 func defaultBuildCfgNoLock() (service.Config, func(), error) {
@@ -54,7 +56,7 @@ func defaultBuildCfgNoLock() (service.Config, func(), error) {
 	if err != nil {
 		return service.Config{}, noop, err
 	}
-	home, err := os.UserHomeDir()
+	home, err := userHomeDir()
 	if err != nil {
 		return service.Config{}, noop, err
 	}
@@ -623,12 +625,74 @@ func credentialDelete(args []string, std IO) int {
 	return fail(std, err)
 }
 
-func credentialRefresh(args []string, std IO) int {
-	if len(args) != 1 {
-		fmt.Fprintln(std.Err, "usage: sag credential refresh <dep>")
+const credentialLoginUsage = "usage: sag credential login aws/<profile> -- <argv>..."
+
+func credentialLogin(args []string, std IO) int {
+	if len(args) == 0 {
+		fmt.Fprintln(std.Err, credentialLoginUsage)
 		return ExitUsage
 	}
-	name := args[0]
+	key := args[0]
+	args = args[1:]
+
+	if len(args) == 1 && args[0] == "--default" {
+		cfg, release, err := buildCfgFn()
+		if err != nil {
+			return fail(std, err)
+		}
+		defer release()
+		if err := credential.RemoveLogin(context.Background(), key, cfg.CfgDir); err != nil {
+			return fail(std, err)
+		}
+		fmt.Fprintf(std.Out, "ok login %s default\n", key)
+		return ExitOK
+	}
+
+	sepIdx := -1
+	for i, a := range args {
+		if a == "--" {
+			sepIdx = i
+			break
+		}
+	}
+	if sepIdx < 0 {
+		fmt.Fprintln(std.Err, credentialLoginUsage)
+		return ExitUsage
+	}
+	argv := args[sepIdx+1:]
+	if len(argv) == 0 {
+		fmt.Fprintln(std.Err, credentialLoginUsage)
+		return ExitUsage
+	}
+
+	cfg, release, err := buildCfgFn()
+	if err != nil {
+		return fail(std, err)
+	}
+	defer release()
+
+	if err := credential.RegisterLogin(context.Background(), key, argv, cfg.CfgDir); err != nil {
+		return fail(std, err)
+	}
+	fmt.Fprintf(std.Out, "ok login %s\n", key)
+	return ExitOK
+}
+
+func credentialRefresh(args []string, std IO) int {
+	fs := flag.NewFlagSet("credential refresh", flag.ContinueOnError)
+	fs.SetOutput(std.Err)
+	expired := fs.Bool("expired", false, "")
+	quiet := fs.Bool("quiet", false, "")
+	if err := fs.Parse(args); err != nil {
+		return ExitUsage
+	}
+	remaining := fs.Args()
+
+	if !*expired && len(remaining) == 0 {
+		fmt.Fprintln(std.Err, "usage: sag credential refresh <dep>")
+		fmt.Fprintln(std.Err, "       sag credential refresh --expired [--quiet]")
+		return ExitUsage
+	}
 
 	cfg, release, err := buildCfgFn()
 	if err != nil {
@@ -641,7 +705,7 @@ func credentialRefresh(args []string, std IO) int {
 		return fail(std, errors.New("internal: unexpected podman command type"))
 	}
 
-	home, err := os.UserHomeDir()
+	home, err := userHomeDir()
 	if err != nil {
 		return fail(std, err)
 	}
@@ -653,6 +717,29 @@ func credentialRefresh(args []string, std IO) int {
 		defer tty.Close()
 	}
 
+	if *expired {
+		expiredOpts := credential.RefreshExpiredOptions{
+			CfgDir:      cfg.CfgDir,
+			HomeDir:     home,
+			Backend:     secretpodman.New(runner),
+			Quiet:       *quiet,
+			DepReloadFn: makeDepReloadFn(runner),
+			Out:         std.Out,
+			Err:         std.Err,
+		}
+		err = credential.RefreshExpired(context.Background(), tty, expiredOpts)
+		if err == nil {
+			return ExitOK
+		}
+		msg := err.Error()
+		if len(msg) >= 6 && msg[:6] == "refuse" {
+			fmt.Fprintf(std.Err, "sag: %v\n", err)
+			return ExitRefusal
+		}
+		return fail(std, err)
+	}
+
+	name := remaining[0]
 	opts := credential.RefreshDepOptions{
 		CfgDir:  cfg.CfgDir,
 		HomeDir: home,
@@ -660,11 +747,9 @@ func credentialRefresh(args []string, std IO) int {
 		RunSSOLogin: func(ctx context.Context, profile string, t *os.File) error {
 			return runSSOLogin(ctx, profile, t)
 		},
-		ServiceRestart: func(ctx context.Context, out io.Writer) error {
-			return startFn(ctx, cfg, stepline.New(out))
-		},
-		Out: std.Out,
-		Err: std.Err,
+		DepReloadFn: makeDepReloadFn(runner),
+		Out:         std.Out,
+		Err:         std.Err,
 	}
 
 	err = credential.RefreshDependency(context.Background(), name, tty, opts)
@@ -680,11 +765,30 @@ func credentialRefresh(args []string, std IO) int {
 }
 
 func runSSOLogin(ctx context.Context, profile string, tty *os.File) error {
+	devNull, err := os.OpenFile(os.DevNull, os.O_RDONLY, 0)
+	if err != nil {
+		return err
+	}
+	defer devNull.Close()
 	cmd := exec.CommandContext(ctx, "aws", "sso", "login", "--profile", profile)
-	cmd.Stdin = tty
+	cmd.Stdin = devNull
 	cmd.Stdout = tty
 	cmd.Stderr = tty
 	return cmd.Run()
+}
+
+func makeDepReloadFn(r podman.Runner) func(ctx context.Context, name string, sec []byte) error {
+	return func(ctx context.Context, name string, sec []byte) error {
+		_, err := r.Exec(ctx, bytes.NewReader(sec), "sag", "sag", "dep", "reload", name)
+		if err != nil {
+			var re *podman.RunError
+			if errors.As(err, &re) && (re.ExitCode == 125 || strings.Contains(re.Stderr, "no such container") || strings.Contains(re.Stderr, "container not found")) {
+				return nil
+			}
+			return err
+		}
+		return nil
+	}
 }
 
 func credentialCreateDep(args []string, std IO) int {
@@ -710,9 +814,16 @@ func credentialCreateDep(args []string, std IO) int {
 	if err := fs.Parse(args); err != nil {
 		return ExitUsage
 	}
-	if target == "" || region == "" || profile == "" {
+	if target == "" || region == "" {
 		fmt.Fprintln(std.Err, "sag: credential create --kind aws-ssm: --target, --region, and --profile are required")
 		return ExitUsage
+	}
+	if profile == "" {
+		homeDir, _ := userHomeDir()
+		configPath := filepath.Join(homeDir, ".aws", "config")
+		ssoProfiles, _ := awssso.ListSSOProfiles(configPath)
+		fmt.Fprintf(std.Err, "sag: aws profile not found: (empty); available profiles: %s\n", strings.Join(ssoProfiles, ", "))
+		return ExitFailure
 	}
 
 	cfg, release, err := buildCfgFn()
@@ -726,7 +837,7 @@ func credentialCreateDep(args []string, std IO) int {
 		return fail(std, errors.New("internal: unexpected podman command type"))
 	}
 
-	home, err := os.UserHomeDir()
+	home, err := userHomeDir()
 	if err != nil {
 		return fail(std, err)
 	}
@@ -745,9 +856,7 @@ func credentialCreateDep(args []string, std IO) int {
 		RunSSOLogin: func(ctx context.Context, p string, t *os.File) error {
 			return runSSOLogin(ctx, p, t)
 		},
-		ServiceRestart: func(ctx context.Context, out io.Writer) error {
-			return startFn(ctx, cfg, stepline.New(out))
-		},
+		DepReloadFn: makeDepReloadFn(runner),
 		CheckCredentials: func(ctx context.Context, s awssso.SSOSecret) error {
 			return nil
 		},

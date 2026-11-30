@@ -32,6 +32,7 @@ func agentSetup(args []string, std IO) int {
 	}
 	opts.CfgDir = hsPaths.Cfg
 	opts.AnswersPath = hsPaths.AnswersJSON
+	opts.SAGYamlPath = hsPaths.SAGYaml
 
 	opts.Env = makeAbsoluteConfigDirs(opts.Env)
 
@@ -114,6 +115,9 @@ func parseAgentSetupFlags(args []string, std IO) (agentsetup.Options, bool) {
 	var guard string
 	fs.StringVar(&guard, "guard", "", "yes|no")
 
+	var loginHook string
+	fs.StringVar(&loginHook, "login-hook", "", "yes|no")
+
 	if err := fs.Parse(args); err != nil {
 		return agentsetup.Options{}, false
 	}
@@ -130,6 +134,9 @@ func parseAgentSetupFlags(args []string, std IO) (agentsetup.Options, bool) {
 		return agentsetup.Options{}, false
 	}
 	if !validYesNoFlag("--guard", guard, std.Err) {
+		return agentsetup.Options{}, false
+	}
+	if !validYesNoFlag("--login-hook", loginHook, std.Err) {
 		return agentsetup.Options{}, false
 	}
 
@@ -179,6 +186,7 @@ func parseAgentSetupFlags(args []string, std IO) (agentsetup.Options, bool) {
 		DenyRules:    denyRules,
 		ShellProfile: shellProfile,
 		Guard:        guard,
+		LoginHook:    loginHook,
 	}
 	return opts, true
 }

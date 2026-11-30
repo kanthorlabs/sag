@@ -342,6 +342,24 @@ var ACTable = []ACRow{
 		Tests: []ACTest{{Name: "DPAC29_ContainerSSME2E", Layer: 10}},
 	},
 	{
+		ID:    "CL-AC10",
+		Run:   "A",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "CLAC10_LoginHookFires", Layer: 5}},
+	},
+	{
+		ID:    "CL-AC11",
+		Run:   "A",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "CLAC11_PiLoginHook", Layer: 5}},
+	},
+	{
+		ID:    "CL-AC15",
+		Run:   "AB",
+		RunBy: "agent",
+		Tests: []ACTest{{Name: "CLAC15_DaemonReloadDepReady", Layer: 10}},
+	},
+	{
 		ID:    "SG-AC8",
 		Run:   "AB",
 		RunBy: "agent",

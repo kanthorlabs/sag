@@ -155,6 +155,17 @@ func (d *Dep) DialContext(ctx context.Context, network, addr string) (net.Conn, 
 	return conn, nil
 }
 
+func (d *Dep) IdentityKey() [4]string {
+	return d.provider.IdentityKey()
+}
+
+func (d *Dep) ReplaceSecret(sec awssso.SSOSecret) {
+	d.provider.ReplaceSecret(sec, d.scrubFn)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.closed = false
+}
+
 func buildSSMClient(region, accessKeyId, secretKey, sessionToken string) *awsssmsdk.Client {
 	opts := awsssmsdk.Options{
 		Region: region,

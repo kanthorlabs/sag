@@ -64,6 +64,18 @@ func AcquireLock(p Paths) (*Lock, error) {
 	return &Lock{file: f}, nil
 }
 
+func AcquireLockWait(lockPath string) (*Lock, error) {
+	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return &Lock{file: f}, nil
+}
+
 func (l *Lock) Release() error {
 	if err := syscall.Flock(int(l.file.Fd()), syscall.LOCK_UN); err != nil {
 		l.file.Close()

@@ -1,0 +1,190 @@
+package credential
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"time"
+
+	"github.com/kanthorlabs/sag/internal/config"
+	"github.com/kanthorlabs/sag/internal/hoststate"
+	"github.com/kanthorlabs/sag/internal/secret"
+	"github.com/kanthorlabs/sag/internal/secret/awssso"
+)
+
+type RefreshExpiredOptions struct {
+	CfgDir      string
+	HomeDir     string
+	Backend     secret.SecureStorage
+	Quiet       bool
+	RunLogin    func(ctx context.Context, argv []string, tty *os.File) error
+	DepReloadFn func(ctx context.Context, name string, sec []byte) error
+	Out         io.Writer
+	Err         io.Writer
+}
+
+func RefreshExpired(ctx context.Context, tty *os.File, opts RefreshExpiredOptions) error {
+	cfg, err := loadSAGConfig(opts.CfgDir)
+	if err != nil {
+		return err
+	}
+
+	byProfile := map[string][]string{}
+	for name, dep := range cfg.Dependencies {
+		if dep.Kind != "aws-ssm" {
+			continue
+		}
+		byProfile[dep.Profile] = append(byProfile[dep.Profile], name)
+	}
+
+	lockPath := filepath.Join(opts.CfgDir, "lock")
+	lock, err := hoststate.AcquireLockWait(lockPath)
+	if err != nil {
+		return fmt.Errorf("acquire refresh lock: %w", err)
+	}
+	defer lock.Release()
+
+	for profile, depNames := range byProfile {
+		if err := refreshExpiredProfile(ctx, profile, depNames, tty, cfg, opts); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func tokenNeedsRefresh(expiresAt string) bool {
+	if expiresAt == "" {
+		return true
+	}
+	t, err := time.Parse(time.RFC3339, expiresAt)
+	if err != nil {
+		return true
+	}
+	return time.Until(t) < 60*time.Minute
+}
+
+func refreshExpiredProfile(ctx context.Context, profile string, depNames []string, tty *os.File, cfg *config.Config, opts RefreshExpiredOptions) error {
+	configPath := filepath.Join(opts.HomeDir, ".aws", "config")
+
+	dep, exists := cfg.Dependencies[depNames[0]]
+	if !exists {
+		return nil
+	}
+
+	awsProfile, err := awssso.ParseAWSConfig(configPath, dep.Profile)
+	if err != nil {
+		return err
+	}
+
+	cacheDir := filepath.Join(opts.HomeDir, ".aws", "sso", "cache")
+	startUrl := awsProfile["sso_start_url"]
+	ssoSession := awsProfile["sso_session"]
+
+	token, found := awssso.FindCachedToken(cacheDir, startUrl, ssoSession)
+	if found && !tokenNeedsRefresh(token.ExpiresAt) {
+		return nil
+	}
+
+	if err := runExpiredLogin(ctx, profile, cfg, tty, opts); err != nil {
+		return err
+	}
+
+	token, found = awssso.FindCachedToken(cacheDir, startUrl, ssoSession)
+	if !found {
+		return fmt.Errorf("aws sso login: cached token not found after login for profile %s", profile)
+	}
+
+	for _, name := range depNames {
+		d, ok := cfg.Dependencies[name]
+		if !ok {
+			continue
+		}
+		ap, err := awssso.ParseAWSConfig(configPath, d.Profile)
+		if err != nil {
+			return err
+		}
+		ssoSec := awssso.BuildSecret(ap, token)
+		data, err := json.Marshal(ssoSec)
+		if err != nil {
+			return fmt.Errorf("marshal sso secret: %w", err)
+		}
+
+		secName := "sag-dep-" + name + ".sso"
+		cred := secret.NewCredential(secName, data)
+
+		if err := opts.Backend.Put(ctx, secName, cred, map[string]string{"sag.dep": name}); err != nil {
+			if !errors.Is(err, secret.ErrExists) {
+				return fmt.Errorf("write secret %s: %w", secName, err)
+			}
+			if err := opts.Backend.Delete(ctx, secName); err != nil {
+				return fmt.Errorf("replace secret %s: delete: %w", secName, err)
+			}
+			if err := opts.Backend.Put(ctx, secName, cred, map[string]string{"sag.dep": name}); err != nil {
+				return fmt.Errorf("replace secret %s: put: %w", secName, err)
+			}
+		}
+
+		if !opts.Quiet {
+			fmt.Fprintf(opts.Out, "ok dependency %s secret %s\n", name, secName)
+		}
+
+		if opts.DepReloadFn != nil {
+			if err := opts.DepReloadFn(ctx, name, data); err != nil {
+				fmt.Fprintf(opts.Err, "warn reload dep %s: %v\n", name, err)
+			}
+		}
+	}
+	return nil
+}
+
+func runExpiredLogin(ctx context.Context, profile string, cfg *config.Config, tty *os.File, opts RefreshExpiredOptions) error {
+	loginKey := "aws/" + profile
+	var argv []string
+	if entry, ok := cfg.Logins[loginKey]; ok && len(entry.Command) > 0 {
+		argv = entry.Command
+	} else {
+		argv = []string{"aws", "sso", "login", "--profile", profile}
+	}
+
+	var runErr error
+	if opts.RunLogin != nil {
+		runErr = opts.RunLogin(ctx, argv, tty)
+	} else {
+		var loginStdout io.Writer = opts.Err
+		if !opts.Quiet && tty != nil {
+			loginStdout = opts.Out
+		}
+		runErr = execLogin(ctx, argv, loginStdout, opts.Err)
+	}
+
+	if runErr != nil {
+		if tty == nil {
+			code := -1
+			var exitErr *exec.ExitError
+			if errors.As(runErr, &exitErr) {
+				code = exitErr.ExitCode()
+			}
+			return fmt.Errorf("refuse login aws/%s: command exited %d; run sag credential refresh --expired on a terminal", profile, code)
+		}
+		return fmt.Errorf("aws sso login: %w", runErr)
+	}
+	return nil
+}
+
+func execLogin(ctx context.Context, argv []string, stdout, stderr io.Writer) error {
+	devNull, err := os.OpenFile(os.DevNull, os.O_RDONLY, 0)
+	if err != nil {
+		return err
+	}
+	defer devNull.Close()
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Stdin = devNull
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	return cmd.Run()
+}

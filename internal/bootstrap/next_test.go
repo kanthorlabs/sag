@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -222,5 +224,105 @@ func TestCATrustConflictStep15Runs(t *testing.T) {
 	output := out.String()
 	if !strings.Contains(output, "https://localhost:8443/mcp") {
 		t.Fatalf("step 15 did not run; endpoint not printed; output = %q", output)
+	}
+}
+
+func TestBootstrapSuggestsSSO(t *testing.T) {
+	dir := t.TempDir()
+	awsDir := filepath.Join(dir, ".aws")
+	if err := os.MkdirAll(awsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	configContent := `[profile alpha]
+sso_start_url = https://my-sso.awsapps.com/start
+sso_region = us-east-1
+
+[profile beta]
+sso_session = my-session
+
+[sso-session my-session]
+sso_start_url = https://my-sso.awsapps.com/start
+sso_region = us-east-1
+`
+	if err := os.WriteFile(filepath.Join(awsDir, "config"), []byte(configContent), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	azDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(azDir, "az"), []byte("#!/bin/sh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gcloudDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(gcloudDir, "gcloud"), []byte("#!/bin/sh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	d := agentTestDeps(dir)
+	d.Home = func() string { return dir }
+	d.Print = &out
+	d.Environ = func() map[string]string {
+		return map[string]string{"PATH": azDir + ":" + gcloudDir}
+	}
+
+	as := &agentRunState{}
+	s := &State{Out: stepline.New(io.Discard), Home: dir}
+
+	if err := d.printEndpoint(context.Background(), s, as); err != nil {
+		t.Fatalf("printEndpoint: %v", err)
+	}
+
+	output := out.String()
+	if !strings.Contains(output, "info aws profile alpha found") {
+		t.Errorf("output missing 'info aws profile alpha found'; got:\n%s", output)
+	}
+	if !strings.Contains(output, "info aws profile beta found") {
+		t.Errorf("output missing 'info aws profile beta found'; got:\n%s", output)
+	}
+	if !strings.Contains(output, "info az cli found; not supported in this version") {
+		t.Errorf("output missing az unsupported line; got:\n%s", output)
+	}
+	if !strings.Contains(output, "info gcloud cli found; not supported in this version") {
+		t.Errorf("output missing gcloud unsupported line; got:\n%s", output)
+	}
+}
+
+func TestBootstrapNoSSO(t *testing.T) {
+	dir := t.TempDir()
+	awsDir := filepath.Join(dir, ".aws")
+	if err := os.MkdirAll(awsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	configContent := `[profile plain]
+region = us-east-1
+`
+	if err := os.WriteFile(filepath.Join(awsDir, "config"), []byte(configContent), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	d := agentTestDeps(dir)
+	d.Home = func() string { return dir }
+	d.Print = &out
+	d.Environ = func() map[string]string {
+		return map[string]string{"PATH": t.TempDir()}
+	}
+
+	as := &agentRunState{}
+	s := &State{Out: stepline.New(io.Discard), Home: dir}
+
+	if err := d.printEndpoint(context.Background(), s, as); err != nil {
+		t.Fatalf("printEndpoint: %v", err)
+	}
+
+	output := out.String()
+	if strings.Contains(output, "info aws profile") {
+		t.Errorf("output has aws profile suggestion but no SSO profiles; got:\n%s", output)
+	}
+	if strings.Contains(output, "info az cli found") {
+		t.Errorf("output has az line but az not in PATH; got:\n%s", output)
+	}
+	if strings.Contains(output, "info gcloud cli found") {
+		t.Errorf("output has gcloud line but gcloud not in PATH; got:\n%s", output)
 	}
 }

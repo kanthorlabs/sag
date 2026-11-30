@@ -30,9 +30,11 @@ func DeleteDependency(ctx context.Context, name string, tty *os.File, opts Delet
 		return err
 	}
 
-	if _, exists := cfg.Dependencies[name]; !exists {
+	dep, exists := cfg.Dependencies[name]
+	if !exists {
 		return fmt.Errorf("dependency %s not found", name)
 	}
+	profile := dep.Profile
 
 	var inUseBy []string
 	for resName, r := range cfg.Resources {
@@ -73,6 +75,10 @@ func DeleteDependency(ctx context.Context, name string, tty *os.File, opts Delet
 			fmt.Fprintf(opts.Err, "warn rollback yaml: %v\n", err2)
 		}
 		return fmt.Errorf("delete secret %s: %w", depSecretName, err)
+	}
+
+	if err := RemoveLoginIfUnused(ctx, profile, opts.CfgDir); err != nil {
+		fmt.Fprintf(opts.Err, "warn remove login entry: %v\n", err)
 	}
 
 	fmt.Fprintf(opts.Out, "ok dependency %s deleted\n", name)

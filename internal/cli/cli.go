@@ -78,6 +78,7 @@ var commands = []command{
 	{path: []string{"service", "start"}, run: serviceStart, kind: kindHostOnly},
 	{path: []string{"service", "stop"}, run: serviceStop, kind: kindHostOnly},
 	{path: []string{"credential", "create"}, run: credentialCreate, kind: kindHostOnly},
+	{path: []string{"credential", "login"}, run: credentialLogin, kind: kindHostOnly},
 	{path: []string{"credential", "refresh"}, run: credentialRefresh, kind: kindHostOnly},
 	{path: []string{"credential", "list"}, run: credentialList, kind: kindHostOnly},
 	{path: []string{"credential", "inspect"}, run: credentialInspect, kind: kindHostOnly},
@@ -95,6 +96,7 @@ var commands = []command{
 	{path: []string{"credential", "check"}, run: credentialCheck, kind: kindInternal},
 	{path: []string{"audit", "read"}, run: auditRead, kind: kindInternal},
 	{path: []string{"agent", "issue"}, run: agentIssue, kind: kindInternal},
+	{path: []string{"dep", "reload"}, run: depReload, kind: kindInternal},
 }
 
 func Run(args []string, std IO) int {
