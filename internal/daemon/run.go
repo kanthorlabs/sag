@@ -162,7 +162,7 @@ func Run(ctx context.Context, opts Options) error {
 			Log:                   log,
 		}),
 		Version:   opts.Version,
-		DepSource: sup,
+		DepSource: depSourceFor(cfg, sup),
 	})
 	if err != nil {
 		return fatal(errMCP, err)
