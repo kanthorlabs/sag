@@ -1,6 +1,9 @@
 package mcpserver
 
-import "github.com/kanthorlabs/sag/internal/core"
+import (
+	"github.com/kanthorlabs/sag/internal/core"
+	"github.com/kanthorlabs/sag/internal/depstatus"
+)
 
 type ListResourcesInput struct{}
 
@@ -60,4 +63,16 @@ type ErrorResult struct {
 	Code      core.Code `json:"code"`
 	Message   string    `json:"message"`
 	RequestID string    `json:"request_id"`
+}
+
+type DependencyStatusOutput struct {
+	Dependencies []depstatus.Entry `json:"dependencies"`
+}
+
+type DependencyRefreshInput struct {
+	Name string `json:"name"`
+}
+
+type DependencyRefreshOutput struct {
+	Dependency depstatus.Entry `json:"dependency"`
 }

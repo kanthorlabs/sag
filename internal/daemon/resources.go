@@ -57,6 +57,7 @@ func openResources(ctx context.Context, log *slog.Logger, cfg *config.Config, cr
 			Description:  r.Description,
 			Capabilities: capabilityNames(adapter.Capabilities()),
 			Agents:       r.Agents,
+			Via:          r.Via,
 			Limits:       resourceLimits(r.Limits),
 			Redact:       r.RedactColumns,
 			Status:       inventory.StatusPending,

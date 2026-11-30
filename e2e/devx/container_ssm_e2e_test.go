@@ -339,6 +339,14 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 			t.Fatalf("CLAC15: sql_query rows = %v; want [[1]]", rows2)
 		}
 	})
+
+	t.Run("LCAC10_DependencyStatusVisibility", func(t *testing.T) {
+		runDependencyStatusVisibility(t, ctx, mcpClient, jwt)
+	})
+
+	t.Run("LCAC11_DependencyRefreshErrors", func(t *testing.T) {
+		runDependencyRefreshErrors(t, ctx, mcpClient, jwt)
+	})
 }
 
 func listenOnRandomPort(t *testing.T) net.Listener {

@@ -82,7 +82,7 @@ func withCapabilities(t *testing.T, caps ...core.Capability) {
 func sqlSession(t *testing.T, calls caller, sub string) *mcp.ClientSession {
 	t.Helper()
 	withCapabilities(t, sql.Capability())
-	handler := Handler(newServer(&laxInventory{}, calls, "test"))
+	handler := Handler(newServer(&laxInventory{}, calls, "test", nil))
 	if sub == "" {
 		return connect(t, handler, "")
 	}
@@ -144,7 +144,7 @@ func TestToolsFromRegistry(t *testing.T) {
 		InputSchema: json.RawMessage(`{"type":"object"}`),
 	}}}
 	withCapabilities(t, sql.Capability(), other, sql.Capability())
-	session := connect(t, Handler(newServer(&laxInventory{}, &recordingCaller{}, "test")), "")
+	session := connect(t, Handler(newServer(&laxInventory{}, &recordingCaller{}, "test", nil)), "")
 	tools, err := session.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -184,7 +184,7 @@ func TestToolsFromRegistry(t *testing.T) {
 	}
 
 	withCapabilities(t)
-	session = connect(t, Handler(newServer(&laxInventory{}, &recordingCaller{}, "test")), "")
+	session = connect(t, Handler(newServer(&laxInventory{}, &recordingCaller{}, "test", nil)), "")
 	tools, err = session.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
