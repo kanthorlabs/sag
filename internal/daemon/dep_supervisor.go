@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -832,53 +831,14 @@ func (s *DepSupervisor) startDeps(ctx context.Context, cfg *config.Config, creds
 			)
 			continue
 		}
-		dcfg := core.DependencyConfig{
-			"name":     name,
-			"target":   d.Target,
-			"region":   d.Region,
-			"profile":  d.Profile,
-			"document": d.Document,
-		}
-		if d.Kind == "aws-ssm" {
-			secName := "sag-dep-" + name + ".sso"
-			cred, ok := creds[secName]
-			if !ok {
-				log.Error("dependency sso secret not loaded",
-					"dep_name", name,
-					"dep_kind", d.Kind,
-					"dep_event", "start_failed",
-					"secret", secName,
-				)
-				continue
+		dcfg, err := DependencyOpenConfig(name, d, creds, s.store, scrubber, log)
+		if err != nil {
+			attrs := []any{"dep_name", name, "dep_kind", d.Kind, "dep_event", "start_failed"}
+			if errors.Is(err, errDependencySecretNotLoaded) {
+				attrs = append(attrs, "secret", DependencySecretName(name))
 			}
-			var ssoSec awssso.SSOSecret
-			if err := json.Unmarshal(cred.Reveal(), &ssoSec); err != nil {
-				log.Error("dependency sso secret parse failed",
-					"dep_name", name,
-					"dep_kind", d.Kind,
-					"dep_event", "start_failed",
-				)
-				continue
-			}
-
-			if s.store != nil {
-				selected := s.selectFromStore(log, name, ssoSec)
-				ssoSec = selected
-			}
-
-			if ssoSec.AccessToken != "" {
-				scrubber.Add(secret.NewCredential(name+"-sso-access", []byte(ssoSec.AccessToken)))
-			}
-			if ssoSec.RefreshToken != "" {
-				scrubber.Add(secret.NewCredential(name+"-sso-refresh", []byte(ssoSec.RefreshToken)))
-			}
-			if ssoSec.ClientSecret != "" {
-				scrubber.Add(secret.NewCredential(name+"-sso-client-secret", []byte(ssoSec.ClientSecret)))
-			}
-			dcfg["ssoSecret"] = ssoSec
-			dcfg["scrubFn"] = func(v string) {
-				scrubber.Add(secret.NewCredential(name+"-tok", []byte(v)))
-			}
+			log.Error(err.Error(), attrs...)
+			continue
 		}
 		dep, err := factory.Open(dcfg, nil)
 		if err != nil {
@@ -906,12 +866,7 @@ func (s *DepSupervisor) startDeps(ctx context.Context, cfg *config.Config, creds
 }
 
 func (s *DepSupervisor) selectFromStore(log *slog.Logger, name string, fromSecret awssso.SSOSecret) awssso.SSOSecret {
-	stored, found, err := s.store.Read(name)
-	if err != nil {
-		log.Warn("dependency store ignored", "dep_name", name, "error", err.Error())
-		return fromSecret
-	}
-	return depstore.Select(fromSecret, stored, found)
+	return selectDependencySecret(log, s.store, name, fromSecret)
 }
 
 func awaitFirstOutcome(ctx context.Context, outcome <-chan struct{}, timeout time.Duration) {

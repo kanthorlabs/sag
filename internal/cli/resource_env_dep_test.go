@@ -6,10 +6,12 @@ import (
 	"encoding/base64"
 	"net"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/kanthorlabs/sag/internal/core"
+	"github.com/kanthorlabs/sag/internal/daemon"
 )
 
 const testDepDialKind = "cli-b2-test-dep"
@@ -83,5 +85,20 @@ func TestCLIDialRoutesThroughDep(t *testing.T) {
 
 	if testDialDepInstance.getDialCalls() != 1 {
 		t.Fatalf("dep DialContext called %d times; want 1", testDialDepInstance.getDialCalls())
+	}
+}
+
+func TestLoadResourceLoadsDependencySSOSecret(t *testing.T) {
+	secrets := t.TempDir()
+	writeSecret(t, secrets, "sag-partner-ledger", []byte("postgres://reader@db.example.net:5432/ledger"))
+	writeSecret(t, secrets, "sag-master-key", []byte(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32))))
+	setConfigCheckPaths(t, Paths{Config: configFixture("cli-via-aws-ssm"), Secrets: secrets, SecretUID: os.Getuid(), State: t.TempDir()})
+
+	_, err := loadResource("partner-ledger")
+	if err == nil {
+		t.Fatal("loadResource without the dependency sso secret succeeded")
+	}
+	if !strings.Contains(err.Error(), daemon.DependencySecretName("bastion")) {
+		t.Fatalf("err = %v; want an error that names the dependency sso secret", err)
 	}
 }
