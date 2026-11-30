@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -679,6 +680,14 @@ func credentialLogin(args []string, std IO) int {
 }
 
 func credentialRefresh(args []string, std IO) int {
+	code := runCredentialRefresh(args, std)
+	if code == ExitUsage && slices.Contains(args, "--quiet") {
+		return ExitFailure
+	}
+	return code
+}
+
+func runCredentialRefresh(args []string, std IO) int {
 	fs := flag.NewFlagSet("credential refresh", flag.ContinueOnError)
 	fs.SetOutput(std.Err)
 	expired := fs.Bool("expired", false, "")
@@ -738,9 +747,6 @@ func credentialRefresh(args []string, std IO) int {
 			} else {
 				code = fail(std, err)
 			}
-		}
-		if *quiet && code == ExitUsage {
-			return ExitFailure
 		}
 		return code
 	}
