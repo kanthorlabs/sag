@@ -146,6 +146,7 @@ Gate rule: `acreport` exits 1 if any AC with `layer <= N` is not `PASS` and not 
 - A skipped job uses no runner. When `build-macos` is skipped by its record, `e2e-report` passes `success` to `-macos-build`.
 - `image-main` runs on a push to `main` when the `image` scope has no record. Otherwise the `main` tag keeps the image of the earlier commit with the same image inputs.
 - The weekly schedule and `workflow_dispatch` with `force` run each job and ignore records.
+- A re-run of a run does not see the records of that same run, so it runs each job again. A new run on the same tree skips.
 - Runner Podman is rootless.
 
 ## 6. AC map
