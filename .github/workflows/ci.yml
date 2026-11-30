@@ -2,7 +2,22 @@ name: ci
 
 on:
   push:
+    branches: [main]
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!*.md"
+      - "!LICENSE"
   pull_request:
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!*.md"
+      - "!LICENSE"
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -81,7 +96,7 @@ jobs:
       - run: go test -count=1 -tags devxtest ./internal/...
       - run: node --test "internal/agentsetup/assets/pi/*.test.ts"
 
-  ac35:
+  e2e-report:
     needs: [unit, build-macos, e2e]
     if: always()
     runs-on: ubuntu-24.04
@@ -103,15 +118,15 @@ jobs:
         run: |
           args=()
           for f in reports/ac-report-pg*/ac-report.json; do args+=(-in "$f"); done
-          go run ./e2e/cmd/acreport merge "${args[@]}" -macos-build "$MACOS_BUILD" -out ac35
+          go run ./e2e/cmd/acreport merge "${args[@]}" -macos-build "$MACOS_BUILD" -out e2e-report
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ac35
-          path: ac35/
+          name: e2e-report
+          path: e2e-report/
 
   image-main:
-    needs: [unit, e2e, ac35, devx-unit]
+    needs: [unit, e2e, e2e-report, devx-unit]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     concurrency:
       group: image-main

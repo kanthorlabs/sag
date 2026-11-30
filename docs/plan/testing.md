@@ -120,16 +120,19 @@ Gate rule: `acreport` exits 1 if any AC with `layer <= N` is not `PASS` and not 
 | `unit` | `ubuntu-24.04` | `make test` | `X.1` |
 | `build-macos` | `macos-26` (arm64) | `go build ./...`, then `go build ./cmd/sag` | `X.1` |
 | `e2e` | `ubuntu-24.04`, matrix `pg: [14, 15, 16, 17, 18, 19]`, `fail-fast: false` | `make test-integration PG=${{ matrix.pg }}`, then `make e2e LAYER=6 PG=${{ matrix.pg }} AC_SKIP=AC31`. A step with `if: always()` uploads `e2e/report/` as artifact `ac-report-pg<major>`. | `T6.3` |
-| `ac35` | `ubuntu-24.04`, `needs: [unit, build-macos, e2e]`, `if: always()` | `setup-go` with `cache: false`. Download each `ac-report-pg*` artifact to `reports/`. Run `go run ./e2e/cmd/acreport merge` with one `-in reports/ac-report-pg<major>/ac-report.json` per major and `-macos-build ${{ needs.build-macos.result }}`. Upload `ac35/` as artifact `ac35`. | `T6.3` |
+| `e2e-report` | `ubuntu-24.04`, `needs: [unit, build-macos, e2e]`, `if: always()` | `setup-go` with `cache: false`. Download each `ac-report-pg*` artifact to `reports/`. Run `go run ./e2e/cmd/acreport merge` with one `-in reports/ac-report-pg<major>/ac-report.json` per major and `-macos-build ${{ needs.build-macos.result }}`. Upload `e2e-report/` as artifact `e2e-report`. | `T6.3` |
 
 - The `e2e` step has no `continue-on-error`. `AC_SKIP=AC31` marks AC31 `EXCLUDED`, and the per-run gate does not count it. A matrix job is red only on a real failure.
 - The integration tier runs in each matrix job against the major of that job. A failed integration step gives no `ac-report.json`, so the merge names the absent major.
 - AC31 needs a logged-in Claude Code. CI has no login. AC31 runs only in the local gate, with an empty `AC_SKIP`.
 - `AC_SKIP` takes a value only from the make command line. A value in the environment does not change the gate. The Markdown gate line names each `EXCLUDED` AC. `acreport` prints a warning for an `AC_SKIP` ID that is not in the AC table.
 - Merge rule: AC35 is `PASS` only if all conditions are true. The inputs cover exactly the majors 14 to 19. Each input holds a row for each AC of the table. Each AC except AC31 and AC35 has status `PASS` and `by_major` `PASS` in each input. Each input holds `Harness_Skeleton` in `others`, and each `others` entry is `PASS`. `build-macos` is `success`. The merged report marks AC31 `EXCLUDED`. Exit codes: 0 when the merged gate passes, 1 when the merged gate fails (AC35 or another row is not `PASS`), 2 on a usage or input error. A failed `make test`, integration step, or image build gives no `ac-report.json`, so the merge exits 2.
-- The merged report in artifact `ac35` is the CI result for AC35.
+- The merged report in artifact `e2e-report` is the CI result for AC35.
 - The runner user is not root. AC27 needs this, because root ignores directory modes.
 - Pin each action by commit SHA.
+- Triggers: a pull request, and a push to `main`. A push to another branch does not start a run, so each pull request commit runs one time.
+- A change that touches only `docs/`, the Markdown files at the repository root, or `LICENSE` does not start a run. A Markdown file under `internal/` is a product asset and starts a run.
+- A new commit on a pull request cancels the run of the previous commit. Runs on `main` are not cancelled.
 - Runner Podman is rootless.
 
 ## 6. AC map
@@ -170,4 +173,4 @@ Gate rule: `acreport` exits 1 if any AC with `layer <= N` is not `PASS` and not 
 | AC32 | 6 | `AC32_ContainerInspect` | `T6.1` | Full |
 | AC33 | 6 | `AC33_SecretMounts` | `T6.2` | Full, with the e2e busybox mount |
 | AC34 | 6 | `AC34_JWTGenerateNoTTY` | `T6.1` | Full |
-| AC35 | 6 | CI job `ac35` | `T6.3` | CI only. Needs a push of the branch by Ulrich. |
+| AC35 | 6 | CI job `e2e-report` | `T6.3` | CI only. Needs a push of the branch by Ulrich. |

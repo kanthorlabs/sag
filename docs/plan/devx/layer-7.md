@@ -28,7 +28,7 @@
 - Content:
   - `image.Reference() (ref string, devBuild bool)`: `docker.io/kanthorlabs/sag@<deploy.ImageDigest>`, else `docker.io/kanthorlabs/sag:main`.
   - `release.yml` jobs: `image`, `binaries` (matrix of three targets), `release`.
-  - `ci.yml` job `image-main` with `if: github.event_name == 'push' && github.ref == 'refs/heads/main'` and `needs: [unit, e2e, ac35, devx-unit]`.
+  - `ci.yml` job `image-main` with `if: github.event_name == 'push' && github.ref == 'refs/heads/main'` and `needs: [unit, e2e, e2e-report, devx-unit]`.
   - `suite_main_test.go`: add the group `image` to `TestDevxMain` with its group setup (README section 5.1). The group has no `docker.io/kanthorlabs/sag:main` tag.
   - Confirm on the development machine that `podman pull --tls-verify=false <registry>/kanthorlabs/sag@<digest>` reaches a local registry container on a free host port. Record the registry image digest and the result in `docs/reviews/devx-layer-7.md`.
   - The confirmation changes no setting of `podman-machine-default`. The registry container has the label `sag.devx-e2e=1`. Remove it and the pulled reference after the check.
