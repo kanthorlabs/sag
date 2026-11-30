@@ -216,24 +216,29 @@ func TestAckFields(t *testing.T) {
 
 	time.Sleep(100 * time.Millisecond)
 
+	type ackContent struct {
+		AcknowledgedMessageId             string `json:"AcknowledgedMessageId"`
+		AcknowledgedMessageSequenceNumber int64  `json:"AcknowledgedMessageSequenceNumber"`
+	}
 	received := agent.Received()
 	var ackMsg *ssmfake.Message
+	var ac ackContent
 	for i := range received {
-		if received[i].MessageType == "acknowledge" {
+		if received[i].MessageType != "acknowledge" {
+			continue
+		}
+		var c ackContent
+		if err := json.Unmarshal(received[i].Payload, &c); err != nil {
+			t.Fatalf("parse ack payload: %v", err)
+		}
+		if c.AcknowledgedMessageSequenceNumber == 42 {
 			ackMsg = &received[i]
+			ac = c
 			break
 		}
 	}
 	if ackMsg == nil {
-		t.Fatal("no ack received by agent")
-	}
-
-	var ac struct {
-		AcknowledgedMessageId             string `json:"AcknowledgedMessageId"`
-		AcknowledgedMessageSequenceNumber int64  `json:"AcknowledgedMessageSequenceNumber"`
-	}
-	if err := json.Unmarshal(ackMsg.Payload, &ac); err != nil {
-		t.Fatalf("parse ack payload: %v", err)
+		t.Fatal("no ack for sequence 42 received by agent")
 	}
 
 	wantID := "00010203-0405-0607-0809-0a0b0c0d0e0f"
@@ -560,4 +565,84 @@ func TestClientVersionSelectsBasicPortForwarding(t *testing.T) {
 	if v := agent.OpenInput().ClientVersion; ssmfake.SelectsMuxPortForwarding(v) {
 		t.Errorf("open_data_channel ClientVersion %q selects mux port forwarding; want basic", v)
 	}
+}
+
+func TestEachMessageHasUniqueMessageID(t *testing.T) {
+	agent, srvURL := newAgentServer(t, ssmfake.AgentConfig{})
+	conn := dialAgent(t, agent, srvURL)
+	for _, p := range []string{"one", "two", "three"} {
+		if _, err := conn.Write([]byte(p)); err != nil {
+			t.Fatalf("Write: %v", err)
+		}
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	var data []ssmfake.Message
+	for time.Now().Before(deadline) {
+		data = data[:0]
+		for _, m := range agent.Received() {
+			if m.MessageType == "input_stream_data" {
+				data = append(data, m)
+			}
+		}
+		if len(data) >= 3 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(data) < 3 {
+		t.Fatalf("agent received %d data messages; want 3", len(data))
+	}
+	seen := map[[16]byte]bool{}
+	for _, m := range data {
+		if m.MessageID == ([16]byte{}) {
+			t.Fatalf("message %d has a zero MessageId", m.SequenceNumber)
+		}
+		if seen[m.MessageID] {
+			t.Fatalf("message %d repeats a MessageId", m.SequenceNumber)
+		}
+		seen[m.MessageID] = true
+	}
+}
+
+func TestClientIDIsUUID(t *testing.T) {
+	agent, srvURL := newAgentServer(t, ssmfake.AgentConfig{})
+	dialAgent(t, agent, srvURL)
+	id := agent.OpenInput().ClientId
+	if len(id) != 36 || strings.Count(id, "-") != 4 || id[14] != '4' {
+		t.Fatalf("ClientId %q is not a version 4 UUID", id)
+	}
+}
+
+func TestTerminateFlagTakesNextSequenceNumber(t *testing.T) {
+	agent, srvURL := newAgentServer(t, ssmfake.AgentConfig{})
+	conn := dialAgent(t, agent, srvURL)
+	if _, err := conn.Write([]byte("data")); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	conn.Close()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		var dataSeq, flagSeq int64 = -1, -1
+		for _, m := range agent.Received() {
+			if m.MessageType != "input_stream_data" {
+				continue
+			}
+			switch m.PayloadType {
+			case 1:
+				dataSeq = m.SequenceNumber
+			case 10:
+				flagSeq = m.SequenceNumber
+			}
+		}
+		if flagSeq >= 0 {
+			if flagSeq != dataSeq+1 {
+				t.Fatalf("flag sequence %d; want %d after data sequence %d", flagSeq, dataSeq+1, dataSeq)
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("agent received no flag message")
 }

@@ -91,6 +91,9 @@ func encodeMsg(m agentMsg) []byte {
 	binary.BigEndian.PutUint64(buf[48:56], uint64(m.SequenceNumber))
 	binary.BigEndian.PutUint64(buf[56:64], m.Flags)
 
+	if m.MessageID == ([16]byte{}) {
+		m.MessageID = newUUID()
+	}
 	wid := uuidWireEncode(m.MessageID)
 	copy(buf[64:80], wid[:])
 
