@@ -3,17 +3,21 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
 	"math/rand/v2"
 	"net"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/core"
+	"github.com/kanthorlabs/sag/internal/depstatus"
+	"github.com/kanthorlabs/sag/internal/depstore"
 	"github.com/kanthorlabs/sag/internal/scrub"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
@@ -22,18 +26,23 @@ import (
 type depState int
 
 const (
-	depStateStopped      depState = iota
-	depStateStarting     depState = iota
-	depStateReady        depState = iota
-	depStateReconnecting depState = iota
-	depStateStopping     depState = iota
+	depStateStopped       depState = iota
+	depStateStarting      depState = iota
+	depStateReady         depState = iota
+	depStateReconnecting  depState = iota
+	depStateLoginRequired depState = iota
+	depStateStopping      depState = iota
 )
 
 const (
-	depHealthInterval = 30 * time.Second
-	depInitialDelay   = 1 * time.Second
-	depMaxDelay       = 60 * time.Second
-	depJitterFactor   = 0.25
+	depHealthInterval  = 30 * time.Second
+	depInitialDelay    = 1 * time.Second
+	depMaxDelay        = 60 * time.Second
+	depJitterFactor    = 0.25
+	depRenewBefore     = 10 * time.Minute
+	depRenewalRetry    = 60 * time.Second
+	depRefreshCooldown = 60 * time.Second
+	depRefreshTimeout  = 30 * time.Second
 )
 
 type secretReloader interface {
@@ -41,25 +50,36 @@ type secretReloader interface {
 	ReplaceSecret(sec awssso.SSOSecret)
 }
 
-type depEntry struct {
-	mu               sync.Mutex
-	reloadMu         sync.Mutex
-	name             string
-	dep              core.Dependency
-	state            depState
-	onReady          []func()
-	onUnavailable    []func()
-	readyOnceWaiters []chan struct{}
-	depStopped       bool
-	parentCtx        context.Context
-	lifecycleCancel  context.CancelFunc
-	lifecycleDone    chan struct{}
+type depRenewer interface {
+	Deadlines() awssso.Deadlines
+	Renew(ctx context.Context, force bool) (bool, error)
+	Document() awssso.SSOSecret
 }
 
-func (e *depEntry) setState(s depState) {
+type depEntry struct {
+	mu                sync.Mutex
+	stateCond         *sync.Cond
+	reloadMu          sync.Mutex
+	name              string
+	dep               core.Dependency
+	state             depState
+	lastError         string
+	lastForcedRenewal time.Time
+	onReady           []func()
+	onUnavailable     []func()
+	readyOnceWaiters  []chan struct{}
+	depStopped        bool
+	parentCtx         context.Context
+	lifecycleCancel   context.CancelFunc
+	lifecycleDone     chan struct{}
+}
+
+func (e *depEntry) transition(s depState, errCode string) {
 	e.mu.Lock()
-	defer e.mu.Unlock()
 	e.state = s
+	e.lastError = errCode
+	e.stateCond.Broadcast()
+	e.mu.Unlock()
 }
 
 func (e *depEntry) getState() depState {
@@ -74,6 +94,9 @@ type DepSupervisor struct {
 	log            *slog.Logger
 	wg             sync.WaitGroup
 	healthInterval time.Duration
+	store          *depstore.Store
+	now            func() time.Time
+	timerAfter     func(time.Duration) <-chan time.Time
 }
 
 func NewDepSupervisor(log *slog.Logger) *DepSupervisor {
@@ -81,6 +104,8 @@ func NewDepSupervisor(log *slog.Logger) *DepSupervisor {
 		entries:        map[string]*depEntry{},
 		log:            log,
 		healthInterval: depHealthInterval,
+		now:            time.Now,
+		timerAfter:     time.After,
 	}
 }
 
@@ -91,7 +116,9 @@ func (s *DepSupervisor) Wait() {
 func (s *DepSupervisor) Add(name string, dep core.Dependency) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.entries[name] = &depEntry{name: name, dep: dep, state: depStateStopped}
+	e := &depEntry{name: name, dep: dep, state: depStateStopped}
+	e.stateCond = sync.NewCond(&e.mu)
+	s.entries[name] = e
 }
 
 func (s *DepSupervisor) Names() []string {
@@ -117,6 +144,9 @@ func (s *DepSupervisor) Start(ctx context.Context, name string, onReady func(), 
 	e.onUnavailable = append(e.onUnavailable, onUnavailable)
 	e.mu.Unlock()
 	s.launchLifecycle(ctx, e)
+	if _, ok := e.dep.(depRenewer); ok {
+		s.startRenewalTimer(ctx, e)
+	}
 }
 
 func (s *DepSupervisor) launchLifecycle(ctx context.Context, e *depEntry) {
@@ -134,7 +164,10 @@ func (s *DepSupervisor) launchLifecycle(ctx context.Context, e *depEntry) {
 		s.runLifecycle(depCtx, e)
 		e.mu.Lock()
 		if e.lifecycleDone == done {
-			e.state = depStateStopped
+			if e.state != depStateLoginRequired {
+				e.state = depStateStopped
+				e.stateCond.Broadcast()
+			}
 		}
 		e.mu.Unlock()
 	}()
@@ -156,13 +189,31 @@ func (s *DepSupervisor) AddCallbacks(name string, onReady func(), onUnavailable 
 func (s *DepSupervisor) runLifecycle(ctx context.Context, e *depEntry) {
 	delay := depInitialDelay
 	for {
-		e.setState(depStateStarting)
+		e.transition(depStateStarting, e.lastErrorUnlocked())
 
 		start := time.Now()
 		err := e.dep.Start(ctx)
 		elapsed := time.Since(start)
 
 		if err != nil {
+			if errors.Is(err, awssso.ErrSSOExpired) {
+				s.log.Info("dependency login required",
+					"dep_name", e.name,
+					"dep_kind", e.dep.Kind(),
+					"dep_event", depstatus.StateLoginRequired,
+					"dep_duration_ms", elapsed.Milliseconds(),
+				)
+				e.transition(depStateLoginRequired, depstatus.ErrorSessionEnded)
+				e.mu.Lock()
+				cbs := e.onUnavailable
+				e.mu.Unlock()
+				for _, fn := range cbs {
+					if fn != nil {
+						fn()
+					}
+				}
+				return
+			}
 			s.log.Error("dependency start failed",
 				"dep_name", e.name,
 				"dep_kind", e.dep.Kind(),
@@ -170,7 +221,8 @@ func (s *DepSupervisor) runLifecycle(ctx context.Context, e *depEntry) {
 				"dep_duration_ms", elapsed.Milliseconds(),
 				"error", err.Error(),
 			)
-			e.setState(depStateReconnecting)
+			errCode := mapStartErrCode(err)
+			e.transition(depStateReconnecting, errCode)
 			e.mu.Lock()
 			cbs := e.onUnavailable
 			e.mu.Unlock()
@@ -188,10 +240,10 @@ func (s *DepSupervisor) runLifecycle(ctx context.Context, e *depEntry) {
 		s.log.Info("dependency ready",
 			"dep_name", e.name,
 			"dep_kind", e.dep.Kind(),
-			"dep_event", "ready",
+			"dep_event", depstatus.StateReady,
 			"dep_duration_ms", elapsed.Milliseconds(),
 		)
-		e.setState(depStateReady)
+		e.transition(depStateReady, "")
 		e.mu.Lock()
 		readyCbs := e.onReady
 		waiters := e.readyOnceWaiters
@@ -210,10 +262,33 @@ func (s *DepSupervisor) runLifecycle(ctx context.Context, e *depEntry) {
 		}
 		delay = depInitialDelay
 
-		if s.runHealth(ctx, e) {
+		loginRequired, stopped := s.runHealth(ctx, e)
+		if stopped {
 			return
 		}
-		e.setState(depStateReconnecting)
+		if loginRequired {
+			s.log.Info("dependency login required",
+				"dep_name", e.name,
+				"dep_kind", e.dep.Kind(),
+				"dep_event", depstatus.StateLoginRequired,
+			)
+			e.transition(depStateLoginRequired, depstatus.ErrorSessionEnded)
+			e.mu.Lock()
+			cbs := e.onUnavailable
+			e.mu.Unlock()
+			for _, fn := range cbs {
+				if fn != nil {
+					fn()
+				}
+			}
+			return
+		}
+		s.log.Info("dependency reconnecting",
+			"dep_name", e.name,
+			"dep_kind", e.dep.Kind(),
+			"dep_event", depstatus.StateReconnecting,
+		)
+		e.transition(depStateReconnecting, e.lastErrorUnlocked())
 		e.mu.Lock()
 		unavailCbs := e.onUnavailable
 		e.mu.Unlock()
@@ -228,18 +303,27 @@ func (s *DepSupervisor) runLifecycle(ctx context.Context, e *depEntry) {
 	}
 }
 
-func (s *DepSupervisor) runHealth(ctx context.Context, e *depEntry) (stopped bool) {
+func (e *depEntry) lastErrorUnlocked() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.lastError
+}
+
+func (s *DepSupervisor) runHealth(ctx context.Context, e *depEntry) (loginRequired bool, stopped bool) {
 	ticker := time.NewTicker(s.healthInterval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			return true
+			return false, true
 		case <-ticker.C:
 			start := time.Now()
 			err := e.dep.Health(ctx)
 			elapsed := time.Since(start)
 			if err != nil {
+				if errors.Is(err, awssso.ErrSSOExpired) {
+					return true, false
+				}
 				s.log.Warn("dependency unhealthy",
 					"dep_name", e.name,
 					"dep_kind", e.dep.Kind(),
@@ -247,10 +331,134 @@ func (s *DepSupervisor) runHealth(ctx context.Context, e *depEntry) (stopped boo
 					"dep_duration_ms", elapsed.Milliseconds(),
 					"error", err.Error(),
 				)
-				return false
+				errCode := mapStartErrCode(err)
+				e.mu.Lock()
+				e.lastError = errCode
+				e.mu.Unlock()
+				return false, false
 			}
 		}
 	}
+}
+
+func (s *DepSupervisor) startRenewalTimer(ctx context.Context, e *depEntry) {
+	renewer, ok := e.dep.(depRenewer)
+	if !ok {
+		return
+	}
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		for {
+			dl := renewer.Deadlines()
+			wait := s.nextRenewalWait(dl)
+
+			select {
+			case <-ctx.Done():
+				return
+			case <-s.timerAfter(wait):
+			}
+
+			e.mu.Lock()
+			st := e.state
+			e.mu.Unlock()
+			if st == depStateLoginRequired || st == depStateStopped || st == depStateStopping {
+				select {
+				case <-ctx.Done():
+					return
+				case <-s.timerAfter(depRenewalRetry):
+					continue
+				}
+			}
+
+			e.reloadMu.Lock()
+
+			e.mu.Lock()
+			st = e.state
+			e.mu.Unlock()
+			if st == depStateLoginRequired || st == depStateStopped || st == depStateStopping {
+				e.reloadMu.Unlock()
+				select {
+				case <-ctx.Done():
+					return
+				case <-s.timerAfter(depRenewalRetry):
+					continue
+				}
+			}
+
+			tokenRenewed, err := renewer.Renew(ctx, true)
+			if err != nil {
+				e.reloadMu.Unlock()
+				if errors.Is(err, awssso.ErrSSOExpired) {
+					e.mu.Lock()
+					cancel := e.lifecycleCancel
+					e.mu.Unlock()
+					s.log.Info("dependency login required",
+						"dep_name", e.name,
+						"dep_kind", e.dep.Kind(),
+						"dep_event", depstatus.StateLoginRequired,
+					)
+					e.transition(depStateLoginRequired, depstatus.ErrorSessionEnded)
+					if cancel != nil {
+						cancel()
+					}
+					select {
+					case <-ctx.Done():
+						return
+					case <-s.timerAfter(depRenewalRetry):
+						continue
+					}
+				}
+				s.log.Warn("dependency renewal failed",
+					"dep_name", e.name,
+					"dep_kind", e.dep.Kind(),
+					"dep_event", "renewal_failed",
+					"error", err.Error(),
+				)
+				e.mu.Lock()
+				e.lastError = depstatus.ErrorRenewalFailed
+				e.mu.Unlock()
+				select {
+				case <-ctx.Done():
+					return
+				case <-s.timerAfter(depRenewalRetry):
+					continue
+				}
+			}
+
+			if tokenRenewed && s.store != nil {
+				doc := renewer.Document()
+				if wErr := s.store.Write(e.name, doc); wErr != nil {
+					s.log.Warn("dependency store write failed",
+						"dep_name", e.name,
+						"error", wErr.Error(),
+					)
+				}
+			}
+			e.reloadMu.Unlock()
+		}
+	}()
+}
+
+func (s *DepSupervisor) nextRenewalWait(dl awssso.Deadlines) time.Duration {
+	var earliest time.Time
+	if !dl.AccessToken.IsZero() {
+		earliest = dl.AccessToken
+	}
+	if !dl.RoleCredentials.IsZero() {
+		if earliest.IsZero() || dl.RoleCredentials.Before(earliest) {
+			earliest = dl.RoleCredentials
+		}
+	}
+	if earliest.IsZero() {
+		return depRenewalRetry
+	}
+	renewAt := earliest.Add(-depRenewBefore)
+	wait := renewAt.Sub(s.now())
+	if wait < 0 {
+		return 0
+	}
+	return wait
 }
 
 func (s *DepSupervisor) backoffWait(ctx context.Context, delay *time.Duration) bool {
@@ -290,7 +498,7 @@ func (s *DepSupervisor) Stop(name string) {
 	}
 	e.depStopped = true
 	e.mu.Unlock()
-	e.setState(depStateStopping)
+	e.transition(depStateStopping, "")
 
 	start := time.Now()
 	e.dep.Stop()
@@ -301,7 +509,7 @@ func (s *DepSupervisor) Stop(name string) {
 		"dep_event", "stop",
 		"dep_duration_ms", elapsed.Milliseconds(),
 	)
-	e.setState(depStateStopped)
+	e.transition(depStateStopped, "")
 }
 
 func (s *DepSupervisor) Shutdown(cancel context.CancelFunc) {
@@ -369,6 +577,19 @@ func (s *DepSupervisor) Reload(ctx context.Context, name string, sec awssso.SSOS
 		}
 	}
 	reloader.ReplaceSecret(sec)
+
+	if s.store != nil {
+		if renewer, ok := e.dep.(depRenewer); ok {
+			doc := renewer.Document()
+			if wErr := s.store.Write(e.name, doc); wErr != nil {
+				s.log.Warn("dependency store write failed",
+					"dep_name", e.name,
+					"error", wErr.Error(),
+				)
+			}
+		}
+	}
+
 	if parentCtx == nil {
 		parentCtx = ctx
 	}
@@ -385,9 +606,214 @@ func (s *DepSupervisor) Reload(ctx context.Context, name string, sec awssso.SSOS
 	}
 }
 
+func (s *DepSupervisor) Entries() []depstatus.Entry {
+	names := s.Names()
+	result := make([]depstatus.Entry, 0, len(names))
+	for _, name := range names {
+		s.mu.Lock()
+		e, ok := s.entries[name]
+		s.mu.Unlock()
+		if !ok {
+			continue
+		}
+		result = append(result, s.makeEntry(e))
+	}
+	return result
+}
+
+func (s *DepSupervisor) Refresh(ctx context.Context, name string) (depstatus.Entry, error) {
+	s.mu.Lock()
+	e, ok := s.entries[name]
+	s.mu.Unlock()
+	if !ok {
+		return depstatus.Entry{}, fmt.Errorf("dependency %s: %w", name, depstatus.ErrNotFound)
+	}
+
+	e.reloadMu.Lock()
+
+	e.mu.Lock()
+	now := s.now()
+	sinceLast := now.Sub(e.lastForcedRenewal)
+	e.mu.Unlock()
+
+	if sinceLast < depRefreshCooldown {
+		e.reloadMu.Unlock()
+		return s.makeEntry(e), nil
+	}
+
+	e.mu.Lock()
+	e.lastForcedRenewal = now
+	st := e.state
+	e.mu.Unlock()
+
+	renewer, hasRenewer := e.dep.(depRenewer)
+
+	needRelaunch := false
+
+	if st == depStateLoginRequired {
+		startErr := e.dep.Start(ctx)
+		if startErr == nil {
+			needRelaunch = true
+		} else if errors.Is(startErr, awssso.ErrSSOExpired) {
+			e.transition(depStateLoginRequired, depstatus.ErrorSessionEnded)
+		}
+	} else if hasRenewer {
+		tokenRenewed, err := renewer.Renew(ctx, true)
+		if err != nil {
+			if errors.Is(err, awssso.ErrSSOExpired) {
+				e.mu.Lock()
+				cancel := e.lifecycleCancel
+				e.mu.Unlock()
+				e.transition(depStateLoginRequired, depstatus.ErrorSessionEnded)
+				if cancel != nil {
+					cancel()
+				}
+			} else {
+				e.mu.Lock()
+				e.lastError = depstatus.ErrorRenewalFailed
+				e.mu.Unlock()
+			}
+		} else {
+			if tokenRenewed && s.store != nil {
+				doc := renewer.Document()
+				if wErr := s.store.Write(e.name, doc); wErr != nil {
+					s.log.Warn("dependency store write failed",
+						"dep_name", e.name,
+						"error", wErr.Error(),
+					)
+				}
+			}
+			if st != depStateReady {
+				needRelaunch = true
+			}
+		}
+	}
+
+	if needRelaunch {
+		e.mu.Lock()
+		cancel := e.lifecycleCancel
+		done := e.lifecycleDone
+		parentCtx := e.parentCtx
+		if parentCtx == nil {
+			parentCtx = ctx
+		}
+		e.mu.Unlock()
+		if cancel != nil {
+			cancel()
+		}
+		if done != nil {
+			select {
+			case <-done:
+			case <-ctx.Done():
+				e.reloadMu.Unlock()
+				return s.makeEntry(e), ctx.Err()
+			}
+		}
+		s.launchLifecycle(parentCtx, e)
+	}
+
+	e.reloadMu.Unlock()
+
+	timeoutCtx, timeoutCancel := context.WithTimeout(ctx, depRefreshTimeout)
+	timeoutCh := make(chan struct{})
+	go func() {
+		<-timeoutCtx.Done()
+		e.mu.Lock()
+		e.stateCond.Broadcast()
+		e.mu.Unlock()
+		close(timeoutCh)
+	}()
+
+	e.mu.Lock()
+	for e.state != depStateReady && e.state != depStateLoginRequired {
+		if timeoutCtx.Err() != nil {
+			break
+		}
+		e.stateCond.Wait()
+	}
+	e.mu.Unlock()
+	timeoutCancel()
+	<-timeoutCh
+
+	return s.makeEntry(e), nil
+}
+
+func (s *DepSupervisor) makeEntry(e *depEntry) depstatus.Entry {
+	e.mu.Lock()
+	st := e.state
+	lastErr := e.lastError
+	e.mu.Unlock()
+
+	ent := depstatus.Entry{
+		Name:      e.name,
+		Kind:      e.dep.Kind(),
+		State:     depStateString(st),
+		LastError: lastErr,
+	}
+
+	if st == depStateLoginRequired {
+		ent.LoginCommand = depstatus.LoginCommand
+	}
+
+	if r, ok := e.dep.(depRenewer); ok {
+		dl := r.Deadlines()
+		ent.AccessTokenExpiresAt = formatDeadline(dl.AccessToken)
+		ent.RoleCredentialsExpiresAt = formatDeadline(dl.RoleCredentials)
+		ent.ClientRegistrationExpiresAt = formatDeadline(dl.ClientRegistration)
+	}
+
+	return ent
+}
+
+func depStateString(s depState) string {
+	switch s {
+	case depStateStarting:
+		return depstatus.StateStarting
+	case depStateReady:
+		return depstatus.StateReady
+	case depStateReconnecting:
+		return depstatus.StateReconnecting
+	case depStateLoginRequired:
+		return depstatus.StateLoginRequired
+	case depStateStopping, depStateStopped:
+		return depstatus.StateStopped
+	}
+	return depstatus.StateStopped
+}
+
+func formatDeadline(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
+func mapStartErrCode(err error) string {
+	if err == nil {
+		return ""
+	}
+	if errors.Is(err, awssso.ErrSSOExpired) {
+		return depstatus.ErrorSessionEnded
+	}
+	msg := err.Error()
+	if strings.Contains(msg, "aws ssm: access denied") {
+		return depstatus.ErrorSSMAccessDenied
+	}
+	if strings.Contains(msg, "unreachable") || strings.Contains(msg, "NoSuchTarget") {
+		return depstatus.ErrorSSMTargetUnreachable
+	}
+	return depstatus.ErrorStartFailed
+}
+
 func (s *DepSupervisor) startDeps(ctx context.Context, cfg *config.Config, creds map[string]secret.Credential, log *slog.Logger, scrubber scrub.Scrubber) []string {
+	depNames := slices.Sorted(maps.Keys(cfg.Dependencies))
+	if s.store != nil {
+		if err := s.store.Prune(depNames); err != nil {
+			log.Warn("dependency store prune failed", "error", err.Error())
+		}
+	}
 	started := make([]string, 0, len(cfg.Dependencies))
-	for _, name := range slices.Sorted(maps.Keys(cfg.Dependencies)) {
+	for _, name := range depNames {
 		d := cfg.Dependencies[name]
 		factory, ok := core.LookupDep(d.Kind)
 		if !ok {
@@ -426,6 +852,12 @@ func (s *DepSupervisor) startDeps(ctx context.Context, cfg *config.Config, creds
 				)
 				continue
 			}
+
+			if s.store != nil {
+				selected := s.selectFromStore(log, name, ssoSec)
+				ssoSec = selected
+			}
+
 			if ssoSec.AccessToken != "" {
 				scrubber.Add(secret.NewCredential(name+"-sso-access", []byte(ssoSec.AccessToken)))
 			}
@@ -463,6 +895,15 @@ func (s *DepSupervisor) startDeps(ctx context.Context, cfg *config.Config, creds
 		started = append(started, name)
 	}
 	return started
+}
+
+func (s *DepSupervisor) selectFromStore(log *slog.Logger, name string, fromSecret awssso.SSOSecret) awssso.SSOSecret {
+	stored, found, err := s.store.Read(name)
+	if err != nil {
+		log.Warn("dependency store ignored", "dep_name", name, "error", err.Error())
+		return fromSecret
+	}
+	return depstore.Select(fromSecret, stored, found)
 }
 
 func awaitFirstOutcome(ctx context.Context, outcome <-chan struct{}, timeout time.Duration) {

@@ -13,6 +13,8 @@ import (
 	"github.com/kanthorlabs/sag/internal/approval"
 	"github.com/kanthorlabs/sag/internal/audit"
 	"github.com/kanthorlabs/sag/internal/config"
+	"github.com/kanthorlabs/sag/internal/depstatus"
+	"github.com/kanthorlabs/sag/internal/depstore"
 	"github.com/kanthorlabs/sag/internal/endpoint"
 	"github.com/kanthorlabs/sag/internal/inventory"
 	"github.com/kanthorlabs/sag/internal/keys"
@@ -125,12 +127,17 @@ func Run(ctx context.Context, opts Options) error {
 	})
 
 	sup := NewDepSupervisor(log)
+	if depKey, dkErr := keys.DepTokenKey(master); dkErr == nil {
+		sup.store = depstore.New(filepath.Join(opts.StateDir, "deps"), depKey)
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer sup.Shutdown(cancel)
 
 	for _, depName := range sup.startDeps(ctx, cfg, creds, log, scrubber) {
 		_ = depName
 	}
+
+	var _ depstatus.Source = sup
 
 	reloadSrv := NewReloadServer(filepath.Join(opts.StateDir, "reload.sock"), 65532, sup, scrubber)
 	go func() {

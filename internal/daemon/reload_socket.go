@@ -9,14 +9,25 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kanthorlabs/sag/internal/depstatus"
 	"github.com/kanthorlabs/sag/internal/scrub"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
 )
 
-type reloadRequest struct {
-	Dep    string `json:"dep"`
-	Secret string `json:"secret"`
+type socketRequest struct {
+	Op     string `json:"op,omitempty"`
+	Dep    string `json:"dep,omitempty"`
+	Secret string `json:"secret,omitempty"`
+}
+
+type reloadRequest = socketRequest
+
+type socketResponse struct {
+	OK           bool              `json:"ok"`
+	Error        string            `json:"error,omitempty"`
+	Dependencies []depstatus.Entry `json:"dependencies,omitempty"`
+	Dependency   *depstatus.Entry  `json:"dependency,omitempty"`
 }
 
 type reloadResponse struct {
@@ -66,22 +77,48 @@ func (r *ReloadServer) Run(ctx context.Context) error {
 func (r *ReloadServer) handle(ctx context.Context, conn net.Conn) {
 	defer conn.Close()
 	if err := conn.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
-		writeReloadResponse(conn, reloadResponse{Error: err.Error()})
+		writeSocketResponse(conn, socketResponse{Error: err.Error()})
 		return
 	}
-	var req reloadRequest
+	var req socketRequest
 	if err := json.NewDecoder(conn).Decode(&req); err != nil {
-		writeReloadResponse(conn, reloadResponse{Error: err.Error()})
+		writeSocketResponse(conn, socketResponse{Error: err.Error()})
 		return
 	}
+
+	switch req.Op {
+	case "status":
+		r.handleStatus(conn)
+	case "refresh":
+		r.handleRefresh(ctx, conn, req.Dep)
+	default:
+		r.handleReload(ctx, conn, req)
+	}
+}
+
+func (r *ReloadServer) handleStatus(conn net.Conn) {
+	entries := r.sup.Entries()
+	writeSocketResponse(conn, socketResponse{OK: true, Dependencies: entries})
+}
+
+func (r *ReloadServer) handleRefresh(ctx context.Context, conn net.Conn, dep string) {
+	entry, err := r.sup.Refresh(ctx, dep)
+	if err != nil {
+		writeSocketResponse(conn, socketResponse{Error: err.Error()})
+		return
+	}
+	writeSocketResponse(conn, socketResponse{OK: true, Dependency: &entry})
+}
+
+func (r *ReloadServer) handleReload(ctx context.Context, conn net.Conn, req socketRequest) {
 	raw, err := base64.StdEncoding.DecodeString(req.Secret)
 	if err != nil {
-		writeReloadResponse(conn, reloadResponse{Error: err.Error()})
+		writeSocketResponse(conn, socketResponse{Error: err.Error()})
 		return
 	}
 	var sec awssso.SSOSecret
 	if err := json.Unmarshal(raw, &sec); err != nil {
-		writeReloadResponse(conn, reloadResponse{Error: err.Error()})
+		writeSocketResponse(conn, socketResponse{Error: err.Error()})
 		return
 	}
 	if sec.AccessToken != "" {
@@ -94,10 +131,14 @@ func (r *ReloadServer) handle(ctx context.Context, conn net.Conn) {
 		r.scrubber.Add(secret.NewCredential(req.Dep+"-reload-client-secret", []byte(sec.ClientSecret)))
 	}
 	if err := r.sup.Reload(ctx, req.Dep, sec); err != nil {
-		writeReloadResponse(conn, reloadResponse{Error: err.Error()})
+		writeSocketResponse(conn, socketResponse{Error: err.Error()})
 		return
 	}
-	writeReloadResponse(conn, reloadResponse{OK: true})
+	writeSocketResponse(conn, socketResponse{OK: true})
+}
+
+func writeSocketResponse(conn net.Conn, resp socketResponse) {
+	_ = json.NewEncoder(conn).Encode(resp)
 }
 
 func writeReloadResponse(conn net.Conn, resp reloadResponse) {
