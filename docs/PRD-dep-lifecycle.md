@@ -145,6 +145,8 @@ At start, the daemon deletes each store file whose dependency name is not in `sa
 
 ## 5. MCP tools
 
+The daemon registers `dependency_status` and `dependency_refresh` only when `sag.yaml` declares at least one dependency. Without a dependency, `tools/list` holds only the tools of PRD.md section 13.3 (AC30). A new dependency in `sag.yaml` takes effect at the next daemon start.
+
 ### 5.1 Visibility
 
 An agent sees a dependency when the dependency is in `via` of a resource that `list_resources` shows to the agent. A hidden dependency and an unknown dependency give the same error.
