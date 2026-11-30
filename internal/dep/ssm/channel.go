@@ -185,6 +185,7 @@ func (c *channelConn) handshake(ctx context.Context, tokenValue string) error {
 		}
 
 		if msg.MessageType == msgTypeOutputStreamData {
+			c.inExpected = max(c.inExpected, msg.SequenceNumber+1)
 			switch msg.PayloadType {
 			case payloadTypeHandshakeRequest:
 				if err := c.sendAckMsg(ctx, msg); err != nil {
@@ -240,14 +241,16 @@ func (c *channelConn) sendHandshakeResp(ctx context.Context, req agentMsg) error
 	}
 
 	resp := agentMsg{
-		MessageType: msgTypeInputStreamData,
-		PayloadType: payloadTypeHandshakeResponse,
-		Payload:     respPayload,
+		MessageType:    msgTypeInputStreamData,
+		SequenceNumber: c.seqOut,
+		PayloadType:    payloadTypeHandshakeResponse,
+		Payload:        respPayload,
 	}
 	encoded := encodeMsg(resp)
 	if err := c.ws.Write(ctx, websocket.MessageBinary, encoded); err != nil {
 		return fmt.Errorf("ssm: send handshake_response: %w", err)
 	}
+	c.seqOut++
 	return nil
 }
 

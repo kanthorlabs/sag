@@ -302,9 +302,10 @@ func TestOrderedDelivery(t *testing.T) {
 	id2[0] = 0xa2
 
 	ctx := context.Background()
-	_ = agent.SendOutputWithID(ctx, 2, 0, id2, []byte("two"))
-	_ = agent.SendOutputWithID(ctx, 0, 0, id0, []byte("zero"))
-	_ = agent.SendOutputWithID(ctx, 1, 0, id1, []byte("one"))
+	first := ssmfake.FirstDataSequenceNumber
+	_ = agent.SendOutputWithID(ctx, first+2, 0, id2, []byte("two"))
+	_ = agent.SendOutputWithID(ctx, first, 0, id0, []byte("zero"))
+	_ = agent.SendOutputWithID(ctx, first+1, 0, id1, []byte("one"))
 
 	conn.SetDeadline(time.Now().Add(3 * time.Second))
 
