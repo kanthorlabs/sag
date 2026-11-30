@@ -102,6 +102,9 @@ func claudeLoggedIn(ctx context.Context, bin string) error {
 	authCtx, cancel := context.WithTimeout(ctx, claudeAuthWait)
 	defer cancel()
 	out, _ := exec.CommandContext(authCtx, bin, "auth", "status", "--json").Output()
+	if err := authCtx.Err(); err != nil {
+		return fmt.Errorf("harness: claude auth status: %w", err)
+	}
 	var status struct {
 		LoggedIn bool `json:"loggedIn"`
 	}
