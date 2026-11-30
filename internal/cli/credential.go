@@ -719,24 +719,30 @@ func credentialRefresh(args []string, std IO) int {
 
 	if *expired {
 		expiredOpts := credential.RefreshExpiredOptions{
-			CfgDir:      cfg.CfgDir,
-			HomeDir:     home,
-			Backend:     secretpodman.New(runner),
-			Quiet:       *quiet,
-			DepReloadFn: makeDepReloadFn(runner),
-			Out:         std.Out,
-			Err:         std.Err,
+			CfgDir:         cfg.CfgDir,
+			HomeDir:        home,
+			Backend:        secretpodman.New(runner),
+			Quiet:          *quiet,
+			DepReloadFn:    makeDepReloadFn(runner),
+			DaemonStatusFn: makeDaemonStatusFn(runner),
+			Out:            std.Out,
+			Err:            std.Err,
 		}
 		err = credential.RefreshExpired(context.Background(), tty, expiredOpts)
-		if err == nil {
-			return ExitOK
+		code := ExitOK
+		if err != nil {
+			msg := err.Error()
+			if len(msg) >= 6 && msg[:6] == "refuse" {
+				fmt.Fprintf(std.Err, "sag: %v\n", err)
+				code = ExitRefusal
+			} else {
+				code = fail(std, err)
+			}
 		}
-		msg := err.Error()
-		if len(msg) >= 6 && msg[:6] == "refuse" {
-			fmt.Fprintf(std.Err, "sag: %v\n", err)
-			return ExitRefusal
+		if *quiet && code == ExitUsage {
+			return ExitFailure
 		}
-		return fail(std, err)
+		return code
 	}
 
 	name := remaining[0]
@@ -775,6 +781,26 @@ func runSSOLogin(ctx context.Context, profile string, tty *os.File) error {
 	cmd.Stdout = tty
 	cmd.Stderr = tty
 	return cmd.Run()
+}
+
+func makeDaemonStatusFn(r podman.Runner) func(ctx context.Context) (*credential.DaemonStatusResult, error) {
+	return func(ctx context.Context) (*credential.DaemonStatusResult, error) {
+		statusCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		out, err := r.Run(statusCtx, nil, "container", "inspect", "--format", "{{.State.Running}}", "sag")
+		if err != nil || strings.TrimSpace(string(out)) != "true" {
+			return nil, errors.New("container sag not running")
+		}
+		out, err = r.Exec(statusCtx, nil, "sag", "sag", "dep", "status", "--json")
+		if err != nil {
+			return nil, fmt.Errorf("dep status: %w", err)
+		}
+		var result credential.DaemonStatusResult
+		if err := json.Unmarshal(bytes.TrimSpace(out), &result); err != nil {
+			return nil, fmt.Errorf("parse dep status: %w", err)
+		}
+		return &result, nil
+	}
 }
 
 func makeDepReloadFn(r podman.Runner) func(ctx context.Context, name string, sec []byte) error {

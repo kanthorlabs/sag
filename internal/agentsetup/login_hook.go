@@ -12,6 +12,7 @@ import (
 
 const loginHookCommand = "sag credential refresh --expired --quiet"
 const loginHookMarker = "// managed by sag agent setup"
+const preToolUseMatcher = "mcp__sag__.*"
 
 func installLoginHookClaudeCode(opts Options, paths HarnessPaths) error {
 	out := stepline.New(agentOut)
@@ -20,14 +21,17 @@ func installLoginHookClaudeCode(opts Options, paths HarnessPaths) error {
 		return nil
 	}
 
-	present, err := loginHookClaudeCodePresent(settingsPath)
+	ssPresent, err := loginHookClaudeCodePresent(settingsPath)
 	if err != nil {
 		return err
 	}
-	if present {
+	ptuPresent := loginHookPreToolUsePresent(settingsPath)
+
+	if ssPresent && ptuPresent {
 		out.Line(stepline.StatusOK, "login-hook claude-code", "")
 		return nil
 	}
+
 	if opts.LoginHook != "yes" {
 		if opts.LoginHook == "no" {
 			out.Line(stepline.StatusSkip, "login-hook claude-code", "")
@@ -35,47 +39,95 @@ func installLoginHookClaudeCode(opts Options, paths HarnessPaths) error {
 		return nil
 	}
 
-	entry := map[string]any{
-		"hooks": []any{
-			map[string]any{
-				"type":    "command",
-				"command": loginHookCommand,
-				"timeout": 300,
+	if !ssPresent {
+		entry := map[string]any{
+			"hooks": []any{
+				map[string]any{
+					"type":    "command",
+					"command": loginHookCommand,
+					"timeout": 300,
+				},
 			},
-		},
-	}
-
-	data, err := os.ReadFile(settingsPath)
-	if err != nil && !os.IsNotExist(err) {
-		return err
-	}
-
-	top := map[string]json.RawMessage{}
-	if len(data) > 0 {
-		if err := json.Unmarshal(data, &top); err != nil {
-			return fmt.Errorf("parse %s: %w", settingsPath, err)
 		}
-	}
 
-	var sessions []json.RawMessage
-	if hookRaw, ok := top["hooks"]; ok {
-		var hooks map[string]json.RawMessage
-		if err := json.Unmarshal(hookRaw, &hooks); err == nil {
-			if ssRaw, ok := hooks["SessionStart"]; ok {
-				_ = json.Unmarshal(ssRaw, &sessions)
+		data, err := os.ReadFile(settingsPath)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+
+		top := map[string]json.RawMessage{}
+		if len(data) > 0 {
+			if err := json.Unmarshal(data, &top); err != nil {
+				return fmt.Errorf("parse %s: %w", settingsPath, err)
 			}
 		}
+
+		var sessions []json.RawMessage
+		if hookRaw, ok := top["hooks"]; ok {
+			var hooks map[string]json.RawMessage
+			if err := json.Unmarshal(hookRaw, &hooks); err == nil {
+				if ssRaw, ok := hooks["SessionStart"]; ok {
+					_ = json.Unmarshal(ssRaw, &sessions)
+				}
+			}
+		}
+
+		entryRaw, err := marshalNoEscape(entry)
+		if err != nil {
+			return err
+		}
+		sessions = append(sessions, entryRaw)
+
+		if err := writeJSONFn(settingsPath, []string{"hooks", "SessionStart"}, sessions); err != nil {
+			return err
+		}
 	}
 
-	entryRaw, err := marshalNoEscape(entry)
-	if err != nil {
-		return err
-	}
-	sessions = append(sessions, entryRaw)
+	if !ptuPresent {
+		ptuEntry := map[string]any{
+			"matcher": preToolUseMatcher,
+			"hooks": []any{
+				map[string]any{
+					"type":    "command",
+					"command": loginHookCommand,
+					"timeout": 300,
+				},
+			},
+		}
 
-	if err := writeJSONFn(settingsPath, []string{"hooks", "SessionStart"}, sessions); err != nil {
-		return err
+		data, err := os.ReadFile(settingsPath)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+
+		top := map[string]json.RawMessage{}
+		if len(data) > 0 {
+			if err := json.Unmarshal(data, &top); err != nil {
+				return fmt.Errorf("parse %s: %w", settingsPath, err)
+			}
+		}
+
+		var preToolUse []json.RawMessage
+		if hookRaw, ok := top["hooks"]; ok {
+			var hooks map[string]json.RawMessage
+			if err := json.Unmarshal(hookRaw, &hooks); err == nil {
+				if ptuRaw, ok := hooks["PreToolUse"]; ok {
+					_ = json.Unmarshal(ptuRaw, &preToolUse)
+				}
+			}
+		}
+
+		ptuEntryRaw, err := marshalNoEscape(ptuEntry)
+		if err != nil {
+			return err
+		}
+		preToolUse = append(preToolUse, ptuEntryRaw)
+
+		if err := writeJSONFn(settingsPath, []string{"hooks", "PreToolUse"}, preToolUse); err != nil {
+			return err
+		}
 	}
+
 	out.Line(stepline.StatusOK, "login-hook claude-code", "")
 	return nil
 }
@@ -105,6 +157,37 @@ func loginHookClaudeCodePresent(settingsPath string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+func loginHookPreToolUsePresent(settingsPath string) bool {
+	data, err := os.ReadFile(settingsPath)
+	if err != nil {
+		return false
+	}
+	var top struct {
+		Hooks struct {
+			PreToolUse []struct {
+				Matcher string `json:"matcher"`
+				Hooks   []struct {
+					Command string `json:"command"`
+				} `json:"hooks"`
+			} `json:"PreToolUse"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal(data, &top); err != nil {
+		return false
+	}
+	for _, m := range top.Hooks.PreToolUse {
+		if m.Matcher != preToolUseMatcher {
+			continue
+		}
+		for _, h := range m.Hooks {
+			if h.Command == loginHookCommand {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func installLoginHookPi(opts Options, paths HarnessPaths) error {
