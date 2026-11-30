@@ -76,6 +76,11 @@ func Create(ctx context.Context, opts CreateOptions) error {
 			return err
 		}
 	}
+	if opts.StorageErr == nil && opts.Group != "" && opts.ExistingKey == "" {
+		if err := checkSecretAbsent(ctx, opts.GroupStorage, secretCAName(opts.GroupBackend, opts.Name)); err != nil {
+			return err
+		}
+	}
 
 	ck, ok := opts.KindLookup(opts.Kind)
 	if !ok {
@@ -229,13 +234,43 @@ func applyGroupedCreate(ctx context.Context, opts CreateOptions, cred secret.Cre
 		return rollback(ctx, opts, snapshot, nil, errors.New("test hook: fail at step 3"))
 	}
 
+	caName := secretCAName(opts.GroupBackend, opts.Name)
+	var caStored bool
+	if len(opts.TLSCAPem) > 0 {
+		caCred := secret.NewCredential(caName, opts.TLSCAPem)
+		if putErr := opts.GroupStorage.Put(ctx, caName, caCred, map[string]string{
+			"sag.resource": opts.Name,
+			"sag.kind":     opts.Kind,
+			"sag.role":     "tls_ca",
+		}); putErr != nil {
+			_ = editor.RemoveKey(ctx, opts.GroupItem, key)
+			return rollback(ctx, opts, snapshot, nil, fmt.Errorf("put CA secret: %w", putErr))
+		}
+		caStored = true
+	}
+
+	if testhook.FailTLSCACreate() {
+		if caStored {
+			_ = opts.GroupStorage.Delete(ctx, caName)
+		}
+		_ = editor.RemoveKey(ctx, opts.GroupItem, key)
+		return rollback(ctx, opts, snapshot, nil, errors.New("test hook: fail at step 3 (tls-ca)"))
+	}
+
 	connRef := groupedConnRef(opts.GroupBackend, opts.GroupItem, opts.Name)
-	if err := addResourceToYAML(opts.CfgDir, opts.Name, opts.Kind, opts.Description, opts.TLS, opts.Via, opts.Agents, connRef, "", false); err != nil {
+	caRef := backendRefPrefix(opts.GroupBackend) + caName
+	if err := addResourceToYAML(opts.CfgDir, opts.Name, opts.Kind, opts.Description, opts.TLS, opts.Via, opts.Agents, connRef, caRef, caStored); err != nil {
+		if caStored {
+			_ = opts.GroupStorage.Delete(ctx, caName)
+		}
 		_ = editor.RemoveKey(ctx, opts.GroupItem, key)
 		return restoreYAML(opts.CfgDir, snapshot)
 	}
 
 	if err := opts.ServiceStart(ctx, opts.Out); err != nil {
+		if caStored {
+			_ = opts.GroupStorage.Delete(ctx, caName)
+		}
 		_ = editor.RemoveKey(ctx, opts.GroupItem, key)
 		_ = restoreYAML(opts.CfgDir, snapshot)
 		if startErr := opts.ServiceStart(ctx, opts.Out); startErr != nil {
