@@ -149,3 +149,19 @@ func TestCredentialCheckServerConnectError(t *testing.T) {
 		t.Fatalf("credentialCheckServer query fail: got %v; want errCheckConnect", err)
 	}
 }
+
+func TestValidateCredentialReportsHost(t *testing.T) {
+	cases := map[string]string{
+		"postgres://u:p@mydb.abcdefghijkl.eu-west-1.rds.amazonaws.com:5432/db": "mydb.abcdefghijkl.eu-west-1.rds.amazonaws.com",
+		"postgresql://u:p@[::1]:5432/db":                                       "::1",
+	}
+	for dsn, want := range cases {
+		notes, err := Adapter{}.ValidateCredential(secret.NewCredential("test", []byte(dsn)))
+		if err != nil {
+			t.Fatalf("ValidateCredential error: %v", err)
+		}
+		if notes.Host != want {
+			t.Errorf("ValidateCredential host = %q; want %q", notes.Host, want)
+		}
+	}
+}

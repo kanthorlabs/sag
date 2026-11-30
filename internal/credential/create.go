@@ -7,9 +7,11 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/kanthorlabs/sag/internal/core"
 	"github.com/kanthorlabs/sag/internal/prompt"
+	"github.com/kanthorlabs/sag/internal/rdsca"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/testhook"
 )
@@ -112,6 +114,15 @@ func Create(ctx context.Context, opts CreateOptions) error {
 
 	if notes.LoopbackHost {
 		fmt.Fprintln(opts.Err, "warn dsn host is a loopback address; in the container it is the container; for a database on this machine use host.containers.internal; on Linux the database must listen on a non-loopback address")
+	}
+
+	if opts.TLS == core.TLSVerifyFull && len(opts.TLSCAPem) == 0 {
+		if region, ok := rdsca.RegionOfHost(notes.Host); ok {
+			if roots, ok := rdsca.RootsForRegion(region, time.Now()); ok {
+				opts.TLSCAPem = roots
+				fmt.Fprintf(opts.Out, "ok tls-ca amazon-rds %s\n", region)
+			}
+		}
 	}
 
 	checkErr := opts.CheckCred(ctx, opts.Kind, opts.TLS, cred, opts.TLSCAPem, opts.Via)

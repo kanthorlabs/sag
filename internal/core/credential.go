@@ -15,6 +15,7 @@ type CredentialKind interface {
 
 type CredentialNotes struct {
 	LoopbackHost bool
+	Host         string
 }
 
 func CreatableKinds() []string {
