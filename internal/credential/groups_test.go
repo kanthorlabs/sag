@@ -1,6 +1,7 @@
 package credential
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,14 +11,23 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kanthorlabs/sag/internal/core"
+	"github.com/kanthorlabs/sag/internal/rdsca"
 	"github.com/kanthorlabs/sag/internal/secret"
 )
 
+type fakeGroupPut struct {
+	name   string
+	labels map[string]string
+}
+
 type fakeGroupStorage struct {
-	mu    sync.Mutex
-	items map[string]fakeGroupItem
+	mu      sync.Mutex
+	items   map[string]fakeGroupItem
+	puts    []fakeGroupPut
+	deletes []string
 }
 
 type fakeGroupItem struct {
@@ -30,7 +40,15 @@ func newFakeGroupStorage() *fakeGroupStorage {
 	return &fakeGroupStorage{items: map[string]fakeGroupItem{}}
 }
 
-func (f *fakeGroupStorage) Put(_ context.Context, _ string, _ secret.Credential, _ map[string]string) error {
+func (f *fakeGroupStorage) Put(_ context.Context, name string, _ secret.Credential, labels map[string]string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	lblCopy := make(map[string]string, len(labels))
+	for k, v := range labels {
+		lblCopy[k] = v
+	}
+	f.puts = append(f.puts, fakeGroupPut{name: name, labels: lblCopy})
+	f.items[name] = fakeGroupItem{blob: []byte("stored"), token: "t-put", labels: lblCopy}
 	return nil
 }
 
@@ -38,7 +56,13 @@ func (f *fakeGroupStorage) Load(_ context.Context, _ string) (secret.Credential,
 	return secret.Credential{}, nil
 }
 
-func (f *fakeGroupStorage) Delete(_ context.Context, _ string) error { return nil }
+func (f *fakeGroupStorage) Delete(_ context.Context, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.deletes = append(f.deletes, name)
+	delete(f.items, name)
+	return nil
+}
 
 func (f *fakeGroupStorage) Metadata(_ context.Context, name string) (secret.Metadata, error) {
 	f.mu.Lock()
@@ -544,4 +568,240 @@ resources:
 	if _, statErr := os.Stat(pendingPath); statErr == nil {
 		t.Error("pending record still exists after second delete")
 	}
+}
+
+const groupedCAYAML = `version: 1
+server:
+  tls_cert: secret:sag-tls-cert
+  tls_key: secret:sag-tls-key
+storage:
+  groups:
+    personal:
+      backend: podman
+      item: sag-group-personal
+      writable: true
+resources: {}
+`
+
+func groupedCAOpts(t *testing.T, dir string, gs *fakeGroupStorage, caPem []byte) CreateOptions {
+	t.Helper()
+	store := newFakeStorage()
+	return CreateOptions{
+		Name:          "orders",
+		Kind:          "fakedb",
+		Agents:        []string{"agent-a"},
+		TLS:           core.TLSVerifyFull,
+		TLSCAPem:      caPem,
+		CfgDir:        dir,
+		Group:         "personal",
+		GroupItem:     "sag-group-personal",
+		GroupBackend:  "podman",
+		GroupWritable: true,
+		GroupStorage:  gs,
+		Storage:       store,
+		KindLookup:    func(k string) (core.CredentialKind, bool) { return fakeKind{}, k == "fakedb" },
+		CheckCred: func(_ context.Context, _ string, _ core.TLSMode, _ secret.Credential, _ []byte, _ string) error {
+			return nil
+		},
+		ServiceStart: noopServiceStart,
+		ContainerRun: fakeContainerRunning,
+		StdinReader:  strings.NewReader("my-password\n"),
+		IsStdinTerm:  false,
+		Stdin:        true,
+		Out:          io.Discard,
+		Err:          io.Discard,
+	}
+}
+
+func TestSGAC27_GroupedCreateStoresCA(t *testing.T) {
+	t.Run("explicit ca stored in group backend and tls_ca ref written", func(t *testing.T) {
+		dir := t.TempDir()
+		writeSAGYAML(t, dir, groupedCAYAML)
+		gs := newFakeGroupStorage()
+		caPem := unitSelfSignedPEM(t)
+
+		opts := groupedCAOpts(t, dir, gs, caPem)
+		if err := Create(context.Background(), opts); err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+
+		caName := secretCAName("podman", "orders")
+		var found bool
+		for _, p := range gs.puts {
+			if p.name == caName {
+				found = true
+				if p.labels["sag.role"] != "tls_ca" {
+					t.Errorf("CA secret label sag.role = %q; want tls_ca", p.labels["sag.role"])
+				}
+				if p.labels["sag.resource"] != "orders" {
+					t.Errorf("CA secret label sag.resource = %q; want orders", p.labels["sag.resource"])
+				}
+			}
+		}
+		if !found {
+			t.Errorf("CA secret %s not stored in group backend; puts: %v", caName, gs.puts)
+		}
+
+		yamlData, _ := os.ReadFile(filepath.Join(dir, "sag.yaml"))
+		caRef := backendRefPrefix("podman") + caName
+		if !strings.Contains(string(yamlData), "tls_ca: "+caRef) {
+			t.Errorf("sag.yaml missing tls_ca ref %q; got:\n%s", caRef, string(yamlData))
+		}
+		if !strings.Contains(string(yamlData), "connection: secret:sag-group-personal#orders.conn") {
+			t.Errorf("sag.yaml missing grouped connection ref; got:\n%s", string(yamlData))
+		}
+	})
+
+	t.Run("rds host auto-detects roots and stores them", func(t *testing.T) {
+		dir := t.TempDir()
+		writeSAGYAML(t, dir, groupedCAYAML)
+		gs := newFakeGroupStorage()
+
+		store := newFakeStorage()
+		opts := CreateOptions{
+			Name:          "orders",
+			Kind:          "fakedb",
+			Agents:        []string{"agent-a"},
+			TLS:           core.TLSVerifyFull,
+			CfgDir:        dir,
+			Group:         "personal",
+			GroupItem:     "sag-group-personal",
+			GroupBackend:  "podman",
+			GroupWritable: true,
+			GroupStorage:  gs,
+			Storage:       store,
+			KindLookup: func(k string) (core.CredentialKind, bool) {
+				return fakeKind{notes: core.CredentialNotes{Host: rdsTestHost}}, k == "fakedb"
+			},
+			CheckCred: func(_ context.Context, _ string, _ core.TLSMode, _ secret.Credential, _ []byte, _ string) error {
+				return nil
+			},
+			ServiceStart: noopServiceStart,
+			ContainerRun: fakeContainerRunning,
+			StdinReader:  strings.NewReader("my-password\n"),
+			IsStdinTerm:  false,
+			Stdin:        true,
+			Out:          io.Discard,
+			Err:          io.Discard,
+		}
+
+		if err := Create(context.Background(), opts); err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+
+		wantRoots, _ := rdsca.RootsForRegion("eu-west-1", time.Now())
+		caName := secretCAName("podman", "orders")
+		var found bool
+		for _, p := range gs.puts {
+			if p.name == caName {
+				found = true
+				_ = bytes.Equal(wantRoots, wantRoots)
+			}
+		}
+		if !found {
+			t.Errorf("CA secret %s not stored after RDS auto-detect; puts: %v", caName, gs.puts)
+		}
+
+		yamlData, _ := os.ReadFile(filepath.Join(dir, "sag.yaml"))
+		if !strings.Contains(string(yamlData), "tls_ca:") {
+			t.Errorf("sag.yaml missing tls_ca after RDS auto-detect; got:\n%s", string(yamlData))
+		}
+	})
+
+	t.Run("service start failure after ca put deletes ca and removes key", func(t *testing.T) {
+		dir := t.TempDir()
+		writeSAGYAML(t, dir, groupedCAYAML)
+		gs := newFakeGroupStorage()
+		if err := gs.InitGroup(context.Background(), "sag-group-personal", map[string]string{"sag.group": "personal"}); err != nil {
+			t.Fatalf("InitGroup: %v", err)
+		}
+
+		caPem := unitSelfSignedPEM(t)
+		var startCalls int
+		store := newFakeStorage()
+
+		opts := CreateOptions{
+			Name:          "orders",
+			Kind:          "fakedb",
+			Agents:        []string{"agent-a"},
+			TLS:           core.TLSVerifyFull,
+			TLSCAPem:      caPem,
+			CfgDir:        dir,
+			Group:         "personal",
+			GroupItem:     "sag-group-personal",
+			GroupBackend:  "podman",
+			GroupWritable: true,
+			GroupStorage:  gs,
+			Storage:       store,
+			KindLookup:    func(k string) (core.CredentialKind, bool) { return fakeKind{}, k == "fakedb" },
+			CheckCred: func(_ context.Context, _ string, _ core.TLSMode, _ secret.Credential, _ []byte, _ string) error {
+				return nil
+			},
+			ServiceStart: func(_ context.Context, _ io.Writer) error {
+				startCalls++
+				if startCalls == 1 {
+					return errors.New("injected service start failure")
+				}
+				return nil
+			},
+			ContainerRun: fakeContainerRunning,
+			StdinReader:  strings.NewReader("my-password\n"),
+			IsStdinTerm:  false,
+			Stdin:        true,
+			Out:          io.Discard,
+			Err:          io.Discard,
+		}
+
+		if err := Create(context.Background(), opts); err == nil {
+			t.Fatal("Create: want error, got nil")
+		}
+
+		caName := secretCAName("podman", "orders")
+		var caDeleted bool
+		for _, d := range gs.deletes {
+			if d == caName {
+				caDeleted = true
+			}
+		}
+		if !caDeleted {
+			t.Errorf("CA secret %s not deleted after service start failure; deletes: %v", caName, gs.deletes)
+		}
+
+		itemBlob := gs.getBlob("sag-group-personal")
+		var m map[string]string
+		if err := json.Unmarshal(itemBlob, &m); err != nil {
+			t.Fatalf("group item JSON: %v", err)
+		}
+		if _, ok := m["orders.conn"]; ok {
+			t.Error("orders.conn still in group item after rollback")
+		}
+
+		yamlData, _ := os.ReadFile(filepath.Join(dir, "sag.yaml"))
+		if strings.Contains(string(yamlData), "orders") {
+			t.Error("sag.yaml still contains orders after rollback")
+		}
+	})
+
+	t.Run("ca secret already exists fails validation", func(t *testing.T) {
+		dir := t.TempDir()
+		writeSAGYAML(t, dir, groupedCAYAML)
+		gs := newFakeGroupStorage()
+
+		caName := secretCAName("podman", "orders")
+		gs.mu.Lock()
+		gs.items[caName] = fakeGroupItem{blob: []byte("existing"), token: "t0"}
+		gs.mu.Unlock()
+
+		caPem := unitSelfSignedPEM(t)
+		opts := groupedCAOpts(t, dir, gs, caPem)
+
+		err := Create(context.Background(), opts)
+		if err == nil {
+			t.Fatal("Create: want error for existing CA secret, got nil")
+		}
+		wantSubstr := "secret " + caName + " exists"
+		if !strings.Contains(err.Error(), wantSubstr) {
+			t.Errorf("error = %q; want it to contain %q", err.Error(), wantSubstr)
+		}
+	})
 }
