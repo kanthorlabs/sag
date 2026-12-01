@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"strings"
 
 	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/core"
+	"github.com/kanthorlabs/sag/internal/depsecret"
 	"github.com/kanthorlabs/sag/internal/depstore"
 	"github.com/kanthorlabs/sag/internal/scrub"
 	"github.com/kanthorlabs/sag/internal/secret"
@@ -20,7 +20,7 @@ var (
 )
 
 func DependencySecretName(name string) string {
-	return "sag-dep-" + name + ".sso"
+	return depsecret.SecretName(name)
 }
 
 func DependencyOpenConfig(name string, d config.Dependency, creds map[string]secret.Credential, store *depstore.Store, scrubber scrub.Scrubber, log *slog.Logger) (core.DependencyConfig, error) {
@@ -72,15 +72,10 @@ func selectDependencySecret(log *slog.Logger, store *depstore.Store, name string
 }
 
 func selectSharedIdentitySecret(log *slog.Logger, store *depstore.Store, name string, creds map[string]secret.Credential, candidate awssso.SSOSecret) awssso.SSOSecret {
-	const prefix = "sag-dep-"
-	const suffix = ".sso"
 	var peers []awssso.SSOSecret
 	for key, cred := range creds {
-		if !strings.HasPrefix(key, prefix) || !strings.HasSuffix(key, suffix) {
-			continue
-		}
-		peerName := key[len(prefix) : len(key)-len(suffix)]
-		if peerName == name {
+		peerName, ok := depsecret.ParseName(key)
+		if !ok || peerName == name {
 			continue
 		}
 		var sec awssso.SSOSecret
