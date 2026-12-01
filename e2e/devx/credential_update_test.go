@@ -3,6 +3,7 @@
 package devx_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -860,20 +861,26 @@ func DXAC66_UpdateRenameGroup(t *testing.T, ctx context.Context) {
 		}
 
 		_, _ = r.Output(ctx, "podman", "secret", "rm", roItem)
-		if out, err := r.Output(ctx, "podman", "secret", "create", roItem, "-"); err != nil {
+		roBlob, err := json.Marshal(map[string]string{roOld + ".conn": dsn})
+		if err != nil {
+			t.Fatal(err)
+		}
+		roCmd := exec.CommandContext(ctx, "podman", "secret", "create", "--label", "sag.group="+roGroup, roItem, "-")
+		roCmd.Stdin = bytes.NewReader(roBlob)
+		if out, err := roCmd.CombinedOutput(); err != nil {
 			t.Fatalf("DXAC66-ro: create ro item secret: %v; output: %s", err, out)
 		}
 		if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 			t.Fatalf("DXAC66-ro: wait idle: %v", err)
 		}
 
-		code, out := runSAG(t, ctx, []byte(dsn),
+		code, out := runSAG(t, ctx, nil,
 			"credential", "create", roOld,
 			"--kind", "postgres",
 			"--group", roGroup,
+			"--existing-key", roOld+".conn",
 			"--agent", "pi",
 			"--tls", "disable",
-			"--stdin",
 			"--accept-failed-check",
 		)
 		if code != 0 {
