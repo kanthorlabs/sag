@@ -80,7 +80,7 @@ Fields of `storage.groups.<group>`:
 | Field | Required | Value |
 |---|---|---|
 | `backend` | yes | `podman` or `aws-sm` |
-| `item` | yes | Podman: `^[A-Za-z0-9][A-Za-z0-9_.-]{0,252}$`. AWS: `^[A-Za-z0-9/_+=.@-]{1,512}$`. |
+| `item` | yes | Podman: `^[A-Za-z0-9][A-Za-z0-9_.-]{0,252}$`. AWS: either `^[A-Za-z0-9/_+=.@-]{1,512}$` or a full Secrets Manager ARN `arn:<partition>:secretsmanager:<region>:<12 digits>:secret:<name>`. An ARN item must have `writable: false` (G-D8). |
 | `writable` | no | Boolean. Default `true`. When `false`, SAG never writes into the item. |
 
 - A group name matches `^[a-z][a-z0-9-]{0,62}$`.
@@ -107,6 +107,8 @@ Fields of `storage.groups.<group>`:
 | `backend` is another value | `storage.groups.<group>.backend` | `must be podman or aws-sm` |
 | `item` is absent | `storage.groups.<group>.item` | `is required` |
 | `item` does not match the pattern of its backend | `storage.groups.<group>.item` | `must match <pattern>` |
+| An `aws-sm` ARN item without `writable: false` | `storage.groups.<group>.item` | `an ARN item requires writable: false` |
+| An `aws-sm` ARN item whose region differs from `storage.aws.region` | `storage.groups.<group>.item` | `ARN region <r> differs from storage.aws.region` |
 | Two groups have the same `item` and `backend` | `storage.groups.<group>.item` | `duplicates the item of group <other>` |
 | An `aws-sm` group without `storage.aws.region` and `storage.aws.credentials` | `storage.aws` | `region and credentials are required when an aws-sm group is declared (group <group>)` |
 | `default_group` names no declared group | `storage.default_group` | `names no group in storage.groups` |
@@ -217,6 +219,7 @@ PRD-devx 11.1 states that host commands never call `Load`. This exception applie
 - The interface of the AWS client in `internal/secret/awssm` adds `PutSecretValue` and `UpdateSecretVersionStage`.
 - Each call has a timeout of 10 s.
 - A write never moves `AWSCURRENT` before step 2.
+- When `item` is a full Secrets Manager ARN, the AWS SDK accepts it as `SecretId` in every call. `ReadGroup`, `Metadata`, and `Load` work without change. `InitGroup` and `WriteGroup` are never called for an ARN item because `config check` requires `writable: false` (G-D8).
 
 ---
 
@@ -404,6 +407,8 @@ The PRD text wins over the plan and over the tests. A test that conflicts with t
 | SG-AC23 | When the AWS group item is unreachable, both resources of that group are unavailable. A resource of a Podman group and a dedicated `aws-sm` resource in another item are served. When the item becomes reachable, the open retry brings both resources back. | unit | 2 |
 | SG-AC24 | e2e on LocalStack: a container from the product image serves `SELECT 1` for two resources in one `aws-sm` group. | e2e (Podman, LocalStack) | 2 |
 
+| SG-AC28 | `sag config check` accepts an `aws-sm` group whose `item` is a full Secrets Manager ARN and whose `writable` is `false`. It rejects the same group with `writable: true` with the exact text `an ARN item requires writable: false`. It rejects an ARN item whose region differs from `storage.aws.region` with the exact text `ARN region <r> differs from storage.aws.region`. A grouped reference `aws-sm:<arn>#<key>` where `<arn>` is the full ARN parses correctly and matches the declared group. | unit | 1 |
+
 - SG-AC7 to SG-AC10, SG-AC17, SG-AC21 and SG-AC24 also run on the Debian test machine with its pinned Podman.
 
 ---
@@ -428,3 +433,4 @@ The PRD text wins over the plan and over the tests. A test that conflicts with t
 | G-D5 | The daemon reads one AWS group item at most once per 30 s. | Opens of one start run inside seconds. The open retry interval is 60 s, so a retry always reads again. |
 | G-D6 | Layer 1 holds the interface, the Podman backend, the CLI, and the daemon Podman path. Layer 2 holds the AWS backend and the daemon AWS path. | Layer 1 is usable end to end without AWS. Layer 2 builds on a verified layer 1. |
 | G-D7 | The backend-neutral add and remove logic is the type `GroupEditor`. | AGENTS.md forbids the vague word Manager in a name. The type edits the keys of one group item. |
+| G-D8 | An ARN item in an `aws-sm` group requires `writable: false`. SAG never calls `InitGroup` or `WriteGroup` for it. The region in the ARN must match `storage.aws.region`. | Cross-account write requires a broader tenant resource policy. The read-only constraint is the simpler safe rule. Region enforcement catches a misconfigured ARN before runtime. |

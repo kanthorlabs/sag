@@ -166,3 +166,47 @@ func TestInitGroupExistsReturnsNil(t *testing.T) {
 		t.Fatalf("InitGroup with existing item: got %v, want nil", err)
 	}
 }
+
+func TestReadGroupWithARNItem(t *testing.T) {
+	const arnItem = "arn:aws:secretsmanager:eu-central-1:123456789012:secret:billing/shared/dsns-AbCdEf"
+	rc := &recordingClient{}
+	rc.getOut = &awssm.GetSecretValueOutput{
+		SecretString: aws.String(`{"billing-db.conn":"v"}`),
+		VersionId:    aws.String("ver-arn-1a2b"),
+	}
+	b := newBackend(rc)
+
+	blob, token, err := b.ReadGroup(context.Background(), arnItem)
+	if err != nil {
+		t.Fatalf("ReadGroup with ARN: %v", err)
+	}
+	if string(blob) != `{"billing-db.conn":"v"}` {
+		t.Errorf("blob = %q, want expected JSON", blob)
+	}
+	if token != "ver-arn-1a2b" {
+		t.Errorf("token = %q, want ver-arn-1a2b", token)
+	}
+}
+
+func TestMetadataWithARNItem(t *testing.T) {
+	const arnItem = "arn:aws:secretsmanager:eu-central-1:123456789012:secret:billing/shared/dsns-AbCdEf"
+	rc := &recordingClient{}
+	rc.describeOut = &awssm.DescribeSecretOutput{
+		Name: aws.String(arnItem),
+		Tags: []types.Tag{
+			{Key: aws.String("sag.group"), Value: aws.String("billing")},
+		},
+	}
+	b := newBackend(rc)
+
+	meta, err := b.Metadata(context.Background(), arnItem)
+	if err != nil {
+		t.Fatalf("Metadata with ARN: %v", err)
+	}
+	if meta.Name != arnItem {
+		t.Errorf("Name = %q, want ARN", meta.Name)
+	}
+	if meta.Labels["sag.group"] != "billing" {
+		t.Errorf("Labels[sag.group] = %q, want billing", meta.Labels["sag.group"])
+	}
+}
