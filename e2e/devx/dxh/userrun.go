@@ -401,8 +401,10 @@ func TeardownHarnessFiles(ctx context.Context, r Runner, home string) error {
 		errs = append(errs, fmt.Sprintf("claude backups: %s", err))
 	}
 
-	if _, err := r.Output(ctx, "pi", "mcp", "remove", "sag"); err != nil {
-		errs = append(errs, fmt.Sprintf("pi mcp remove sag: %s", err))
+	if piMCPHasServer(pi.MCPFile, instance.Default().MCPServerKey()) {
+		if _, err := r.Output(ctx, "pi", "mcp", "remove", "sag"); err != nil {
+			errs = append(errs, fmt.Sprintf("pi mcp remove sag: %s", err))
+		}
 	}
 	if err := os.RemoveAll(filepath.Dir(pi.SkillFile)); err != nil {
 		errs = append(errs, fmt.Sprintf("pi skills sag: %s", err))
@@ -637,4 +639,22 @@ func UserChildEnv(env []string, realBinDir string) []string {
 	}
 	out = append(out, "PATH="+realBinDir+":"+systemPATH)
 	return out
+}
+
+func piMCPHasServer(mcpFile, serverKey string) bool {
+	data, err := os.ReadFile(mcpFile)
+	if os.IsNotExist(err) {
+		return false
+	}
+	if err != nil {
+		return true
+	}
+	var top struct {
+		MCPServers map[string]json.RawMessage `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(data, &top); err != nil {
+		return true
+	}
+	_, ok := top.MCPServers[serverKey]
+	return ok
 }

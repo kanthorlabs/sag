@@ -116,6 +116,9 @@ func TestTeardownHarnessSteps(t *testing.T) {
 	if err := os.WriteFile(guardPath, []byte("// managed by sag agent setup\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	writeJSON(t, filepath.Join(piAgentDir, "mcp.json"), map[string]interface{}{
+		"mcpServers": map[string]interface{}{"sag": map[string]string{"url": "https://localhost:8443/mcp"}},
+	})
 
 	zshrc := filepath.Join(home, ".zshrc")
 	profile := "# user stuff\n# sag agent setup\nexport NODE_EXTRA_CA_CERTS=\"" + caPath + "\"\n# more user stuff\n"
@@ -868,5 +871,41 @@ func TestTeardownReportsBackupRemoveFailure(t *testing.T) {
 	}
 	if _, statErr := os.Stat(backup); statErr != nil {
 		t.Fatalf("backup must still exist for this test: %v", statErr)
+	}
+}
+
+func TestTeardownHarnessFilesSkipsAbsentPiServer(t *testing.T) {
+	for name, mcp := range map[string]interface{}{
+		"no mcp.json":   nil,
+		"no sag server": map[string]interface{}{"mcpServers": map[string]interface{}{"other": map[string]string{"url": "https://example.test/mcp"}}},
+		"no mcpServers": map[string]interface{}{},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("SHELL", "/bin/zsh")
+			t.Setenv("ZDOTDIR", "")
+			t.Setenv("XDG_CONFIG_HOME", "")
+			t.Setenv("SAG_CONFIG_DIR", "")
+			piAgentDir := filepath.Join(home, ".pi", "agent")
+			if err := os.MkdirAll(piAgentDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if mcp != nil {
+				writeJSON(t, filepath.Join(piAgentDir, "mcp.json"), mcp)
+			}
+			f := newFake()
+			f.set("claude mcp remove sag -s user", []byte("ok\n"), nil)
+			f.set("pi mcp remove sag", nil, errors.New("exit status 1"))
+
+			if err := dxh.TeardownHarnessFiles(context.Background(), f, home); err != nil {
+				t.Fatalf("TeardownHarnessFiles: %v", err)
+			}
+			for _, call := range f.calls {
+				if strings.Join(call, " ") == "pi mcp remove sag" {
+					t.Fatal("TeardownHarnessFiles: called 'pi mcp remove sag' without a sag server in mcp.json")
+				}
+			}
+		})
 	}
 }
