@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/config"
+	"github.com/kanthorlabs/sag/internal/depsecret"
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/stepline"
@@ -26,8 +27,6 @@ const (
 	roleConn           = "connection"
 	roleTLSCA          = "tls_ca"
 	renewThresholdDays = 30 * 24 * time.Hour
-	depSecretPrefix    = "sag-dep-"
-	depSecretSuffix    = ".sso"
 )
 
 type SecretEntry struct {
@@ -73,7 +72,7 @@ type ListDepsOptions struct {
 }
 
 func DepSecretName(name string) string {
-	return depSecretPrefix + name + depSecretSuffix
+	return depsecret.SecretName(name)
 }
 
 func ListDeps(ctx context.Context, opts ListDepsOptions) ([]DepEntry, error) {
