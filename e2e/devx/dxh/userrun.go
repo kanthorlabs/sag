@@ -633,7 +633,7 @@ func UserChildEnv(env []string, realBinDir string) []string {
 	var out []string
 	for _, e := range env {
 		key, _, _ := strings.Cut(e, "=")
-		if allowedEnvKeys[key] || strings.HasPrefix(key, "SAG_TEST_") {
+		if allowedEnvKeys[key] || (runtime.GOOS == "linux" && key == "XDG_RUNTIME_DIR") || strings.HasPrefix(key, "SAG_TEST_") {
 			out = append(out, e)
 		}
 	}
