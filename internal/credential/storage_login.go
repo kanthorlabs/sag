@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -25,6 +26,7 @@ type StorageLoginOptions struct {
 	RunSSOLogin  func(ctx context.Context, profile string, tty *os.File) error
 	ServiceStart func(ctx context.Context, out io.Writer) error
 	ContainerRun func(ctx context.Context) (bool, error)
+	StorageCheck func(ctx context.Context, out io.Writer) error
 	Out          io.Writer
 	Err          io.Writer
 }
@@ -80,11 +82,11 @@ func StorageLoginProfile(ctx context.Context, tty *os.File, opts StorageLoginOpt
 
 type StorageStaticLoginOptions struct {
 	CfgDir       string
-	SecretName   string
 	Backend      secret.SecureStorage
 	ReadKey      func(label string) (string, error)
 	ServiceStart func(ctx context.Context, out io.Writer) error
 	ContainerRun func(ctx context.Context) (bool, error)
+	StorageCheck func(ctx context.Context, out io.Writer) error
 	Out          io.Writer
 	Err          io.Writer
 }
@@ -120,7 +122,7 @@ func StorageLoginStatic(ctx context.Context, opts StorageStaticLoginOptions) err
 	}
 
 	fmt.Fprintf(opts.Out, "ok storage secret %s\n", name)
-	return startStorageServiceWith(ctx, opts.ServiceStart, opts.ContainerRun, opts.Out)
+	return startStorageServiceWith(ctx, opts.ServiceStart, opts.ContainerRun, opts.StorageCheck, opts.Out)
 }
 
 func writeStorageSecret(ctx context.Context, backend secret.SecureStorage, name string, cred secret.Credential) error {
@@ -141,10 +143,10 @@ func writeStorageSecret(ctx context.Context, backend secret.SecureStorage, name 
 }
 
 func startStorageService(ctx context.Context, opts StorageLoginOptions) error {
-	return startStorageServiceWith(ctx, opts.ServiceStart, opts.ContainerRun, opts.Out)
+	return startStorageServiceWith(ctx, opts.ServiceStart, opts.ContainerRun, opts.StorageCheck, opts.Out)
 }
 
-func startStorageServiceWith(ctx context.Context, serviceStart func(ctx context.Context, out io.Writer) error, containerRun func(ctx context.Context) (bool, error), out io.Writer) error {
+func startStorageServiceWith(ctx context.Context, serviceStart func(ctx context.Context, out io.Writer) error, containerRun func(ctx context.Context) (bool, error), storageCheck func(ctx context.Context, out io.Writer) error, out io.Writer) error {
 	if serviceStart == nil || containerRun == nil {
 		return nil
 	}
@@ -152,8 +154,27 @@ func startStorageServiceWith(ctx context.Context, serviceStart func(ctx context.
 	if err != nil {
 		return err
 	}
-	if running {
-		return serviceStart(ctx, out)
+	if !running {
+		return nil
+	}
+	if err := serviceStart(ctx, out); err != nil {
+		return err
+	}
+	if storageCheck != nil {
+		_ = storageCheck(ctx, out)
 	}
 	return nil
+}
+
+func RunSSOLogin(ctx context.Context, profile string, tty *os.File) error {
+	devNull, err := os.OpenFile(os.DevNull, os.O_RDONLY, 0)
+	if err != nil {
+		return err
+	}
+	defer devNull.Close()
+	cmd := exec.CommandContext(ctx, "aws", "sso", "login", "--profile", profile)
+	cmd.Stdin = devNull
+	cmd.Stdout = tty
+	cmd.Stderr = tty
+	return cmd.Run()
 }

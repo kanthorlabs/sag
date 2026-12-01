@@ -15,8 +15,6 @@ import (
 	"runtime"
 	"time"
 
-	"os/exec"
-
 	"github.com/kanthorlabs/sag/internal/agentsetup"
 	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/credential"
@@ -391,7 +389,7 @@ func (d Deps) stepStorageLogin(ctx context.Context, s *State) error {
 		HomeDir: s.Home,
 		Backend: backend,
 		RunSSOLogin: func(ctx context.Context, profile string, t *os.File) error {
-			return runSSOLoginForBootstrap(ctx, profile, t)
+			return credential.RunSSOLogin(ctx, profile, t)
 		},
 		Out: io.Discard,
 		Err: io.Discard,
@@ -402,19 +400,6 @@ func (d Deps) stepStorageLogin(ctx context.Context, s *State) error {
 	s.Changed = true
 	s.Out.Line(stepline.StatusInstall, "storage-login", "")
 	return nil
-}
-
-func runSSOLoginForBootstrap(ctx context.Context, profile string, tty *os.File) error {
-	devNull, err := os.OpenFile(os.DevNull, os.O_RDONLY, 0)
-	if err != nil {
-		return err
-	}
-	defer devNull.Close()
-	cmd := exec.CommandContext(ctx, "aws", "sso", "login", "--profile", profile)
-	cmd.Stdin = devNull
-	cmd.Stdout = tty
-	cmd.Stderr = tty
-	return cmd.Run()
 }
 
 func (d Deps) stepAutostart(ctx context.Context, s *State) error {

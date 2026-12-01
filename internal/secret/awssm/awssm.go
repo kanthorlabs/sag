@@ -257,4 +257,12 @@ func isTimeoutErr(err error) bool {
 	return errors.As(err, &te) && te.Timeout()
 }
 
+func (b *Backend) Check(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	maxResults := int32(1)
+	_, err := b.client.ListSecrets(ctx, &awssm.ListSecretsInput{MaxResults: &maxResults})
+	return err
+}
+
 var _ secret.SecureStorage = (*Backend)(nil)

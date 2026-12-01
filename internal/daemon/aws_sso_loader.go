@@ -21,6 +21,10 @@ var errStorageSSOMalformed = errors.New("storage sso secret parse failed")
 var ErrStorageSSOExpired = errors.New("aws sso session expired; run sag storage login")
 
 func newAWSDaemonSSO(region string, provider *awssso.Provider) (AWSLoader, error) {
+	return NewSSOBackend(region, provider), nil
+}
+
+func NewSSOBackend(region string, provider *awssso.Provider) *awssm.Backend {
 	creds := aws.CredentialsProviderFunc(func(ctx context.Context) (aws.Credentials, error) {
 		key, sec, tok, err := provider.GetRoleCredentials(ctx)
 		if err != nil {
@@ -35,7 +39,7 @@ func newAWSDaemonSSO(region string, provider *awssso.Provider) (AWSLoader, error
 			SessionToken:    tok,
 		}, nil
 	})
-	return awssm.NewDaemonSSO(region, creds), nil
+	return awssm.NewDaemonSSO(region, creds)
 }
 
 func buildStorageProvider(creds map[string]secret.Credential, store *depstore.Store, scrubber scrub.Scrubber) (*awssso.Provider, error) {

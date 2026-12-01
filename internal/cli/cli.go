@@ -93,6 +93,7 @@ var commands = []command{
 	{path: []string{"jwt", "generate"}, run: jwtGenerate, kind: kindHostOnly},
 	{path: []string{"extension", "approve"}, run: extensionApprove, kind: kindHostOnly},
 	{path: []string{"extension", "revoke"}, run: extensionRevoke, kind: kindHostOnly},
+	{path: []string{"storage", "check"}, run: storageCheck, kind: kindInternal},
 	{path: []string{"credential", "check"}, run: credentialCheck, kind: kindInternal},
 	{path: []string{"audit", "read"}, run: auditRead, kind: kindInternal},
 	{path: []string{"agent", "issue"}, run: agentIssue, kind: kindInternal},

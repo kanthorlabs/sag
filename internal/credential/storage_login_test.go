@@ -95,9 +95,9 @@ func TestStorageLoginStatic_WritesSecret(t *testing.T) {
 		ReadKey: func(label string) (string, error) {
 			calls++
 			if calls == 1 {
-				return "AKIAIOSFODNN7EXAMPLE", nil
+				return "test-key-id", nil
 			}
-			return "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", nil
+			return "test-secret-key", nil
 		},
 		Out: io.Discard,
 		Err: io.Discard,
@@ -114,6 +114,9 @@ func TestStorageLoginStatic_WritesSecret(t *testing.T) {
 	body := string(cred.Reveal())
 	if body == "" {
 		t.Fatal("stored secret is empty")
+	}
+	if store.labels["sag-aws-credentials"]["sag.kind"] != "storage" {
+		t.Fatalf("want label sag.kind=storage, got %q", store.labels["sag-aws-credentials"]["sag.kind"])
 	}
 }
 
@@ -190,4 +193,49 @@ func (s *errExistsStorage) Load(ctx context.Context, name string) (secret.Creden
 
 func (s *errExistsStorage) List(ctx context.Context, lbls map[string]string) ([]secret.Metadata, error) {
 	return s.inner.List(ctx, lbls)
+}
+
+func TestStorageLoginProfile_WritesStorageLabel(t *testing.T) {
+	dir := t.TempDir()
+	writeSAGYAML(t, dir, storageProfileYAML)
+
+	homeDir := t.TempDir()
+	awsDir := filepath.Join(homeDir, ".aws")
+	if err := os.MkdirAll(awsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	awsConfig := "[profile myprofile]\nsso_start_url = https://example.awsapps.com/start\nsso_region = us-east-1\nsso_account_id = 123456789012\nsso_role_name = ReadOnly\nregion = us-east-1\n"
+	if err := os.WriteFile(filepath.Join(awsDir, "config"), []byte(awsConfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cacheDir := filepath.Join(homeDir, ".aws", "sso", "cache")
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tokenJSON := `{"accessToken":"test-access-token","expiresAt":"2099-01-01T00:00:00Z","region":"us-east-1","startUrl":"https://example.awsapps.com/start"}`
+	cacheFile := filepath.Join(cacheDir, "e8be5486177c5b5392bd9aa76563515b29358e6e.json")
+	if err := os.WriteFile(cacheFile, []byte(tokenJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	store := newFakeStorage()
+	opts := StorageLoginOptions{
+		CfgDir:  dir,
+		HomeDir: homeDir,
+		Backend: store,
+		Out:     io.Discard,
+		Err:     io.Discard,
+	}
+
+	if err := StorageLoginProfile(context.Background(), nil, opts); err != nil {
+		t.Fatalf("StorageLoginProfile: %v", err)
+	}
+
+	if _, err := store.Load(context.Background(), storagesecret.SecretName); err != nil {
+		t.Fatalf("secret not stored: %v", err)
+	}
+	if store.labels[storagesecret.SecretName]["sag.kind"] != "storage" {
+		t.Fatalf("want label sag.kind=storage, got %q", store.labels[storagesecret.SecretName]["sag.kind"])
+	}
 }

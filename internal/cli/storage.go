@@ -71,6 +71,15 @@ func storageLogin(args []string, std IO) int {
 			ServiceStart: func(ctx context.Context, out io.Writer) error {
 				return startFn(ctx, cfg, stepline.New(out))
 			},
+			StorageCheck: func(ctx context.Context, out io.Writer) error {
+				_, err := runner.Run(ctx, nil, "exec", "sag", "sag", "storage", "check")
+				if err != nil {
+					fmt.Fprintln(out, "fail storage aws")
+					return err
+				}
+				fmt.Fprintln(out, "ok storage aws")
+				return nil
+			},
 			Out: std.Out,
 			Err: std.Err,
 		}
@@ -108,6 +117,15 @@ func storageLogin(args []string, std IO) int {
 		},
 		ServiceStart: func(ctx context.Context, out io.Writer) error {
 			return startFn(ctx, cfg, stepline.New(out))
+		},
+		StorageCheck: func(ctx context.Context, out io.Writer) error {
+			_, err := runner.Run(ctx, nil, "exec", "sag", "sag", "storage", "check")
+			if err != nil {
+				fmt.Fprintln(out, "fail storage aws")
+				return err
+			}
+			fmt.Fprintln(out, "ok storage aws")
+			return nil
 		},
 		Out: std.Out,
 		Err: std.Err,
