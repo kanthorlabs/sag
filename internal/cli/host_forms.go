@@ -126,3 +126,15 @@ func hostResourceTest(args []string, std IO) int {
 	}
 	return execHostForward(context.Background(), podmanPath, std, append([]string{"exec", loadHostInstance().Container(), "sag", "resource", "test"}, args...))
 }
+
+func printInstanceHeader(std IO) {
+	inst := loadHostInstance()
+	if inst.IsDefault() {
+		return
+	}
+	p, err := hoststate.ResolvePaths()
+	if err != nil {
+		return
+	}
+	fmt.Fprintf(std.Out, "instance %s (%s)\n", inst.Name, p.Cfg)
+}

@@ -115,6 +115,9 @@ func RunWith(args []string, std IO, wrap func(sql.Dialect) sql.Dialect) int {
 			if code, refused := commandGuard(std.Mode, command{path: tc.path, kind: tc.kind}, std); refused {
 				return code
 			}
+			if std.Mode == ModeHost && tc.kind == kindHostOnly {
+				printInstanceHeader(std)
+			}
 			return dispatchTree(tc, args[len(tc.path):], std)
 		}
 	}
@@ -122,6 +125,9 @@ func RunWith(args []string, std IO, wrap func(sql.Dialect) sql.Dialect) int {
 		if len(args) >= len(c.path) && slices.Equal(args[:len(c.path)], c.path) {
 			if code, refused := commandGuard(std.Mode, c, std); refused {
 				return code
+			}
+			if std.Mode == ModeHost && c.kind == kindHostOnly {
+				printInstanceHeader(std)
 			}
 			return c.run(args[len(c.path):], std)
 		}
