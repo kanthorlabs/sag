@@ -58,6 +58,7 @@ devx v1 targets developer machines only:
 | `sag extension approve <resource>` | `podman exec -it sag sag extension approve <resource>` |
 | `sag extension revoke <resource>` | `podman exec sag sag extension revoke <resource>` |
 | `sag resource test <name>` | `podman exec sag sag resource test <name>` |
+| `sag resource test --all` | `podman exec sag sag resource test --all` |
 
 - The host forms of `jwt generate` and `extension approve` exit 3 unless standard input and standard output are both terminals. A redirect of standard output to a file thus gives exit 3.
 - These two host forms have no `--json`. They give their terminal to `podman exec -it`.
@@ -1105,6 +1106,7 @@ Each criterion has one e2e test, except DX-AC44, which is a Node test, and DX-AC
 | DX-AC53 | A process outside Podman listens on `127.0.0.1:8443`. `bootstrap --autostart no` and `sag service start` each exit 1 with the line `fail port 8443 held by <process>`. Another container publishes 8443. Both commands exit 1 with the line `fail port 8443 held by container <name>`. In each case, no file, secret, or container changes. | None | A, B |
 | DX-AC54 | `create` with an RDS endpoint host, `verify-full` and no `--tls-ca` passes the 3 `eu-west-1` roots to the check, stores them as the CA secret, and writes `ok tls-ca amazon-rds eu-west-1`. An explicit `--tls-ca` is kept. `insecure-skip-verify`, `disable` and a host that is not RDS get no CA. | None | A, B |
 | DX-AC55 | The daemon `check` operation: a failure answers the stage and the detail and writes one `credential check failed` line with `resource`, `stage`, `sqlstate` and `error`. A check `via` a ready dependency dials through it. An absent dependency and a dependency that is not ready give stage `dependency`. A pass writes `credential check passed`. The password appears in no answer and no log line. | None | A, B |
+| DX-AC73 | `sag resource test --all` runs preflight for every resource in sorted name order. A passing resource prints `ok resource <name>`. A refused resource prints each failed check line then `fail resource <name>: refused by preflight`. An open or preflight failure prints `fail resource <name>: <cause>`. After all resources, the command prints `result: <p> passed, <f> failed of <n> resources`. It exits 0 when all pass and 1 when any fail. With zero resources it prints `result: 0 resources` and exits 0. One resource failure does not stop the others. `sag resource test --all name` and `sag resource test` exit 2. The host form `sag resource test --all` runs `podman exec sag sag resource test --all`. | Go unit tests | A, B |
 
 ### 17.1 Test environment
 

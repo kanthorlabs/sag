@@ -603,7 +603,8 @@ All commands run inside the container with `podman exec`, except `sag version` a
 |---|---|
 | `sag serve` | Start the server. Container entrypoint. |
 | `sag config check [--config <path>]` | Validate the `sag.yaml` schema and limits. If `/run/secrets` exists, also validate secret references and secret file owner and mode. |
-| `sag resource test <name>` | Run preflight and print the report. Never print the password or the DSN. |
+| `sag resource test <name>` | Run preflight for one resource and print the report. Never print the password or the DSN. |
+| `sag resource test --all` | Run preflight for every resource in sorted name order. One failure does not stop the others. Print `ok resource <name>` for each passing resource. For a refused resource, print each failed check name and detail, then `fail resource <name>: refused by preflight`. For an open or preflight failure, print `fail resource <name>: <cause>`. Print the summary `result: <p> passed, <f> failed of <n> resources` after all resources. Exit 0 when all pass. Exit 1 when any fail. Exit 0 with `result: 0 resources` when no resources exist. Each resource has a 60 s context bound for the Open and Preflight calls; the dependency start has its own 30 s bound inside `loadResource`. Never print the password or the DSN. |
 | `sag jwt generate <sub> [--name <display>]` | Issue a JWT (section 11.2). |
 | `sag extension approve <resource>` | Approve risky objects (section 9.2). |
 | `sag extension revoke <resource>` | Delete an approval. |
