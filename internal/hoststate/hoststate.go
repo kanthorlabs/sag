@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+
+	"github.com/kanthorlabs/sag/internal/testhook"
 )
 
 type Lock struct {
@@ -117,6 +119,9 @@ var podmanFixedPaths = []string{
 }
 
 func FindPodman(stored string) (string, error) {
+	if p := testhook.PodmanPath(); p != "" {
+		return p, nil
+	}
 	if stored != "" {
 		if _, err := os.Stat(stored); err == nil {
 			return stored, nil

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/credential"
+	"github.com/kanthorlabs/sag/internal/image"
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/prompt"
 	"github.com/kanthorlabs/sag/internal/secret"
@@ -128,6 +129,8 @@ func credentialUpdate(args []string, std IO) int {
 		return nil
 	}
 
+	imageRef, _ := image.Reference()
+
 	opts := credential.UpdateOptions{
 		Name:         name,
 		Via:          via,
@@ -141,6 +144,7 @@ func credentialUpdate(args []string, std IO) int {
 		Backend:      podmanBackend,
 		AWSBackend:   awsBackend,
 		GroupStorage: groupStorageFn,
+		Image:        imageRef,
 		ServiceStart: func(ctx context.Context, out io.Writer) error {
 			return startFn(ctx, cfg, stepline.New(out))
 		},

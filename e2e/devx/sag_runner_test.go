@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -179,6 +180,8 @@ func runSAGSeparateRecorded(t *testing.T, ctx context.Context, args ...string) (
 	if shimErr := dxh.BuildPodmanShim(root, binDir); shimErr != nil {
 		t.Fatalf("BuildPodmanShim: %v", shimErr)
 	}
+
+	t.Setenv("SAG_TEST_PODMAN_PATH", filepath.Join(binDir, "podman"))
 
 	env, envErr := dxh.ChildEnv(os.Environ(), groupDir)
 	if envErr != nil {

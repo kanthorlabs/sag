@@ -37,6 +37,7 @@ type UpdateOptions struct {
 	PodmanExec   func(ctx context.Context, args ...string) error
 	PipeCopy     func(ctx context.Context, catArgs []string, createArgs []string) error
 	OpenTTY      func() (*os.File, error)
+	Image        string
 	Out          io.Writer
 	Err          io.Writer
 
@@ -235,7 +236,12 @@ func updateRename(ctx context.Context, opts UpdateOptions) error {
 			"sag.kind":     kind,
 			"sag.role":     s.Role,
 		}
-		catArgs := []string{"exec", "sag", "sag", "secret", "cat", s.Name}
+		var catArgs []string
+		if s.Adopted && opts.Image != "" {
+			catArgs = []string{"run", "--rm", "--secret", s.Name + ",target=" + s.Name, opts.Image, "sag", "secret", "cat", s.Name}
+		} else {
+			catArgs = []string{"exec", "sag", "sag", "secret", "cat", s.Name}
+		}
 		createArgs := buildPodmanSecretCreateArgs(newSName, labels)
 		if err := opts.PipeCopy(ctx, catArgs, createArgs); err != nil {
 			return renameRollback(ctx, opts, snapshot, createdPodman, createdAWS, addedGroupKeys, err)
@@ -306,23 +312,43 @@ func updateRename(ctx context.Context, opts UpdateOptions) error {
 
 	if testhook.FailCredUpdateDeleteOld() {
 		for _, s := range podmanOwned {
-			fmt.Fprintf(opts.Out, "warn old secret %s not removed; remove it manually\n", s.Name)
+			if !s.Adopted {
+				fmt.Fprintf(opts.Out, "warn old secret %s not removed; remove it manually\n", s.Name)
+			}
 		}
 		for _, s := range awsOwned {
-			fmt.Fprintf(opts.Out, "warn old secret %s not removed; remove it manually\n", s.Name)
+			if !s.Adopted {
+				fmt.Fprintf(opts.Out, "warn old secret %s not removed; remove it manually\n", s.Name)
+			}
 		}
 	} else {
 		for _, s := range podmanOwned {
+			if s.Adopted {
+				continue
+			}
 			if err := opts.Backend.Delete(ctx, s.Name); err != nil {
 				fmt.Fprintf(opts.Out, "warn old secret %s not removed; remove it manually\n", s.Name)
 			}
 		}
 		for _, s := range awsOwned {
+			if s.Adopted {
+				continue
+			}
 			if opts.AWSBackend != nil {
 				if err := opts.AWSBackend.Delete(ctx, s.Name); err != nil {
 					fmt.Fprintf(opts.Out, "warn old secret %s not removed; remove it manually\n", s.Name)
 				}
 			}
+		}
+	}
+	for _, s := range podmanOwned {
+		if s.Adopted {
+			fmt.Fprintf(opts.Out, "warn secret %s is not owned; remove it with: podman secret rm %s\n", s.Name, s.Name)
+		}
+	}
+	for _, s := range awsOwned {
+		if s.Adopted {
+			fmt.Fprintf(opts.Out, "warn secret %s is not owned; remove it with: aws secretsmanager delete-secret --secret-id %s --force-delete-without-recovery\n", s.Name, s.Name)
 		}
 	}
 
@@ -351,6 +377,7 @@ type dedicatedSecret struct {
 	Name    string
 	Backend string
 	Role    string
+	Adopted bool
 }
 
 type groupKeyRef struct {
@@ -398,6 +425,11 @@ func collectDedicatedSecrets(ctx context.Context, name string, cfg *config.Confi
 		}{backend: opts.AWSBackend, backendKey: secret.BackendAWSSM})
 	}
 
+	referencedPlain := make(map[string]bool, len(referenced))
+	for _, ref := range referenced {
+		referencedPlain[secretPlainName(ref)] = true
+	}
+
 	ownedSet := make(map[string]bool)
 	for _, bp := range backends {
 		metas, listErr := bp.backend.List(ctx, map[string]string{"sag.resource": name})
@@ -414,6 +446,7 @@ func collectDedicatedSecrets(ctx context.Context, name string, cfg *config.Confi
 			if otherRefs[m.Name] {
 				unowned = append(unowned, ds)
 			} else {
+				ds.Adopted = !referencedPlain[m.Name]
 				owned = append(owned, ds)
 			}
 		}

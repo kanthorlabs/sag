@@ -859,6 +859,7 @@ func DXAC66_UpdateRenameGroup(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC66-ro: wait idle after ro group add: %v", err)
 		}
 
+		_, _ = r.Output(ctx, "podman", "secret", "rm", roItem)
 		if out, err := r.Output(ctx, "podman", "secret", "create", roItem, "-"); err != nil {
 			t.Fatalf("DXAC66-ro: create ro item secret: %v; output: %s", err, out)
 		}
@@ -924,12 +925,10 @@ func DXAC67_UpdateRenameRollbackAfterServiceStart(t *testing.T, ctx context.Cont
 	before := yamlSHA(t, home)
 	oldConn := "sag-res-" + name + ".conn"
 
-	code, combined := runSAGWithEnv(t, ctx, nil,
-		[]string{"SAG_TEST_FAIL_CRED_UPDATE_SERVICE_START=1"},
-		"credential", "update", name, "--rename", name+"-r67",
-	)
+	t.Setenv("SAG_TEST_FAIL_CRED_UPDATE_SERVICE_START", "1")
+	code, tty67 := renameViaStartTTY(t, ctx, name, name+"-r67")
 	if code != 1 {
-		t.Fatalf("DXAC67: hook rollback: exit %d; want 1; output: %s", code, combined)
+		t.Fatalf("DXAC67: hook rollback: exit %d; want 1; output: %s", code, tty67.RawOutput())
 	}
 
 	after := yamlSHA(t, home)

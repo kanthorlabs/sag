@@ -74,4 +74,8 @@ func FailCredUpdateDeleteOld() bool {
 	return false
 }
 
+func PodmanPath() string {
+	return ""
+}
+
 func RecordCredUpdateConfigCheck() {}

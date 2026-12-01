@@ -88,6 +88,10 @@ func FailCredUpdateDeleteOld() bool {
 	return os.Getenv("SAG_TEST_FAIL_CRED_UPDATE_DELETE_OLD") == "1"
 }
 
+func PodmanPath() string {
+	return os.Getenv("SAG_TEST_PODMAN_PATH")
+}
+
 func RecordCredUpdateConfigCheck() {
 	f := os.Getenv("SAG_TEST_CRED_UPDATE_CONFIG_CHECK_FILE")
 	if f == "" {
