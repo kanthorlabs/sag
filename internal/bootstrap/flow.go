@@ -29,7 +29,6 @@ import (
 	secretpodman "github.com/kanthorlabs/sag/internal/secret/podman"
 	"github.com/kanthorlabs/sag/internal/service"
 	"github.com/kanthorlabs/sag/internal/stepline"
-	"github.com/kanthorlabs/sag/internal/storagesecret"
 	"github.com/kanthorlabs/sag/internal/tailscale"
 )
 
@@ -374,7 +373,7 @@ func (d Deps) stepStorageLogin(ctx context.Context, s *State) error {
 		return nil
 	}
 	backend := secretpodman.New(runner)
-	_, err = backend.Metadata(ctx, storagesecret.SecretName)
+	_, err = backend.Metadata(ctx, cfg.Instance.StorageSSOSecret())
 	if err == nil {
 		s.Out.Line(stepline.StatusOK, "storage-login", "")
 		return nil

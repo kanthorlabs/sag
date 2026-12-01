@@ -17,6 +17,7 @@ import (
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
 	"github.com/kanthorlabs/sag/internal/agentsetup"
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 func init() {
@@ -35,7 +36,7 @@ func DXAC39_DefaultPath(t *testing.T, ctx context.Context) {
 	}
 	home := os.Getenv("HOME")
 	cfgDir := dxh.CfgDir(home)
-	cc := agentsetup.ClaudeCodePaths("", home)
+	cc := agentsetup.ClaudeCodePaths("", home, instance.Default())
 
 	setupCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()

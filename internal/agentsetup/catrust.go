@@ -32,7 +32,7 @@ func applyCATrust(ctx context.Context, opts Options) error {
 }
 
 func applyCATrustClaudeCode(opts Options, caPath string, out stepline.Writer) error {
-	paths := ClaudeCodePaths(opts.Env["CLAUDE_CONFIG_DIR"], opts.Home)
+	paths := ClaudeCodePaths(opts.Env["CLAUDE_CONFIG_DIR"], opts.Home, opts.inst())
 	env := opts.Env["NODE_EXTRA_CA_CERTS"]
 	if env != "" && !acceptsCATrust(env, caPath) {
 		return newCATrustConflictError(env, caPath, "the environment")

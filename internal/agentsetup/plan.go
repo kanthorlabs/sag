@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 
 	"github.com/kanthorlabs/sag/internal/hoststate"
@@ -17,8 +16,8 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-var checkContainerRunning = func(ctx context.Context, podmanPath string) bool {
-	out, err := exec.CommandContext(ctx, podmanPath, "container", "inspect", "sag",
+var checkContainerRunning = func(ctx context.Context, podmanPath, container string) bool {
+	out, err := exec.CommandContext(ctx, podmanPath, "container", "inspect", container,
 		"--format", "{{.State.Running}}").Output()
 	return err == nil && strings.TrimSpace(string(out)) == "true"
 }
@@ -33,9 +32,9 @@ func run(ctx context.Context, opts Options) error {
 	}
 
 	mode := ModeLocal
-	if opts.URL != "" && opts.URL != "https://localhost:8443/mcp" {
+	if opts.URL != "" && opts.URL != opts.inst().MCPURL() {
 		var err error
-		mode, err = ParseURL(opts.URL)
+		mode, err = ParseURL(opts.URL, opts.inst())
 		if err != nil {
 			return err
 		}
@@ -54,7 +53,7 @@ func run(ctx context.Context, opts Options) error {
 
 	containerRuns := false
 	if mode == ModeLocal {
-		containerRuns = checkContainerRunning(ctx, opts.PodmanPath)
+		containerRuns = checkContainerRunning(ctx, opts.PodmanPath, opts.inst().Container())
 	}
 
 	conflicts, conflictErr := planConflictsWithErr(opts, mode, containerRuns)
@@ -88,7 +87,7 @@ func run(ctx context.Context, opts Options) error {
 		defer lock.Release()
 
 		if mode == ModeLocal {
-			containerRuns = checkContainerRunning(ctx, opts.PodmanPath)
+			containerRuns = checkContainerRunning(ctx, opts.PodmanPath, opts.inst().Container())
 		}
 		conflicts, conflictErr = planConflictsWithErr(opts, mode, containerRuns)
 		for _, c := range conflicts {
@@ -198,9 +197,9 @@ func planOnly(ctx context.Context, opts Options) (Plan, error) {
 		opts.GOOS = "darwin"
 	}
 	mode := ModeLocal
-	if opts.URL != "" && opts.URL != "https://localhost:8443/mcp" {
+	if opts.URL != "" && opts.URL != opts.inst().MCPURL() {
 		var err error
-		mode, err = ParseURL(opts.URL)
+		mode, err = ParseURL(opts.URL, opts.inst())
 		if err != nil {
 			return Plan{}, err
 		}
@@ -219,7 +218,7 @@ func planOnly(ctx context.Context, opts Options) (Plan, error) {
 
 	containerRuns := false
 	if mode == ModeLocal {
-		containerRuns = checkContainerRunning(ctx, opts.PodmanPath)
+		containerRuns = checkContainerRunning(ctx, opts.PodmanPath, opts.inst().Container())
 	}
 
 	conflicts, conflictErr := planConflictsWithErr(opts, mode, containerRuns)
@@ -275,7 +274,7 @@ func resolveAnswers(opts Options, asker prompt.Asker) (ResolvedAnswers, error) {
 		}
 
 		currentAllow, _ := readAllowTools(paths.SettingsFile)
-		if len(appendMissingRules(currentAllow, sagAllowTools())) > len(currentAllow) {
+		if len(appendMissingRules(currentAllow, instanceAllowTools(opts.inst()))) > len(currentAllow) {
 			storedAllowVal := ""
 			if stored.AllowTools != nil {
 				storedAllowVal = stored.AllowTools[paths.SettingsFile]
@@ -348,7 +347,7 @@ func resolveAnswers(opts Options, asker prompt.Asker) (ResolvedAnswers, error) {
 			}
 		}
 
-		loginFile := filepath.Join(paths.Dir, "extensions", "sag-login.ts")
+		loginFile := piLoginFile(paths.Dir, opts.inst())
 		if _, err := os.Stat(loginFile); os.IsNotExist(err) {
 			if hasAWSSSMDep(opts.SAGYamlPath) || opts.LoginHook == "yes" {
 				storedVal := ""
@@ -374,8 +373,8 @@ func resolveAnswers(opts Options, asker prompt.Asker) (ResolvedAnswers, error) {
 
 	if opts.Harness == HarnessClaudeCode {
 		settingsPath := paths.SettingsFile
-		ssPresent, _ := loginHookClaudeCodePresent(settingsPath)
-		present := ssPresent && loginHookPreToolUsePresent(settingsPath)
+		ssPresent, _ := loginHookClaudeCodePresent(settingsPath, instanceLoginHookCommand(opts))
+		present := ssPresent && loginHookPreToolUsePresent(settingsPath, opts.inst().AllowPattern(), instanceLoginHookCommand(opts))
 		if !present {
 			if hasAWSSSMDep(opts.SAGYamlPath) || opts.LoginHook == "yes" {
 				storedVal := ""
@@ -491,7 +490,7 @@ func saveAnswerLoginHook(answersPath, hookPath, val string) {
 
 func checkKeptRemoteEntry(opts Options) string {
 	paths := harnessPathsFromOpts(opts)
-	jwtStr, entryURL := readKeptEntry(paths.MCPFile, opts.Harness)
+	jwtStr, entryURL := readKeptEntry(paths.MCPFile, opts.inst().MCPServerKey(), opts.Harness)
 	if jwtStr == "" || entryURL != opts.URL {
 		return ""
 	}
@@ -519,7 +518,7 @@ func planConflicts(opts Options, mode Mode, containerRuns bool) []string {
 	}
 
 	if mode == ModeLocal && !containerRuns && !opts.UnderLock {
-		conflicts = append(conflicts, "container sag does not run")
+		conflicts = append(conflicts, "container "+opts.inst().Container()+" does not run")
 	}
 
 	if mode == ModeRemote {
@@ -528,7 +527,7 @@ func planConflicts(opts Options, mode Mode, containerRuns bool) []string {
 		}
 	}
 
-	if c := checkMCPFile(paths.MCPFile, opts.URL); c != "" {
+	if c := checkMCPFile(paths.MCPFile, opts.URL, opts.inst().MCPServerKey()); c != "" {
 		conflicts = append(conflicts, c)
 	}
 
@@ -574,7 +573,7 @@ func harnessInPATH(opts Options) bool {
 	return err == nil
 }
 
-func checkMCPFile(path, wantURL string) string {
+func checkMCPFile(path, wantURL, serverKey string) string {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return ""
@@ -591,16 +590,16 @@ func checkMCPFile(path, wantURL string) string {
 	if err := json.Unmarshal(mcpRaw, &servers); err != nil {
 		return "mcpServers in " + path + " is not valid JSON"
 	}
-	sagRaw, ok := servers["sag"]
+	sagRaw, ok := servers[serverKey]
 	if !ok {
 		return ""
 	}
 	var entry map[string]json.RawMessage
 	if err := json.Unmarshal(sagRaw, &entry); err != nil {
-		return "mcpServers.sag in " + path + " is not valid JSON"
+		return "mcpServers." + serverKey + " in " + path + " is not valid JSON"
 	}
 	if _, hasCmd := entry["command"]; hasCmd {
-		return "mcp-server sag in " + path + " has another form; remove it"
+		return "mcp-server " + serverKey + " in " + path + " has another form; remove it"
 	}
 	urlRaw, ok := entry["url"]
 	if !ok {
@@ -608,10 +607,10 @@ func checkMCPFile(path, wantURL string) string {
 	}
 	var entryURL string
 	if err := json.Unmarshal(urlRaw, &entryURL); err != nil {
-		return "mcp-server sag in " + path + " has another form; remove it"
+		return "mcp-server " + serverKey + " in " + path + " has another form; remove it"
 	}
 	if wantURL != "" && entryURL != wantURL {
-		return "mcp-server sag in " + path + " has another form; remove it"
+		return "mcp-server " + serverKey + " in " + path + " has another form; remove it"
 	}
 	headersRaw, ok := entry["headers"]
 	if !ok {
@@ -619,18 +618,18 @@ func checkMCPFile(path, wantURL string) string {
 	}
 	var headers map[string]string
 	if err := json.Unmarshal(headersRaw, &headers); err != nil {
-		return "mcp-server sag in " + path + " has another form; remove it"
+		return "mcp-server " + serverKey + " in " + path + " has another form; remove it"
 	}
 	auth := headers["Authorization"]
 	if auth == "" {
 		return ""
 	}
 	if !strings.HasPrefix(auth, "Bearer ") {
-		return "mcp-server sag in " + path + " has another form; remove it"
+		return "mcp-server " + serverKey + " in " + path + " has another form; remove it"
 	}
 	token := strings.TrimPrefix(auth, "Bearer ")
 	if !isJWT(token) {
-		return "mcp-server sag in " + path + " has another form; remove it"
+		return "mcp-server " + serverKey + " in " + path + " has another form; remove it"
 	}
 	return ""
 }

@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/kanthorlabs/sag/internal/config"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/secret"
-	"github.com/kanthorlabs/sag/internal/storagesecret"
 )
 
 func TestSecretMountsMasterKey(t *testing.T) {
@@ -90,8 +90,8 @@ func TestDepSecretNamesProfileIncludesSSO(t *testing.T) {
 		},
 	}
 	names := DepSecretNames(cfg)
-	if !slices.Contains(names, storagesecret.SecretName) {
-		t.Errorf("DepSecretNames missing %q when profile is set: %v", storagesecret.SecretName, names)
+	if !slices.Contains(names, "sag-storage-aws.sso") {
+		t.Errorf("DepSecretNames missing %q when profile is set: %v", "sag-storage-aws.sso", names)
 	}
 }
 
@@ -104,8 +104,8 @@ func TestDepSecretNamesCredentialsExcludesSSO(t *testing.T) {
 		},
 	}
 	names := DepSecretNames(cfg)
-	if slices.Contains(names, storagesecret.SecretName) {
-		t.Errorf("DepSecretNames must not include %q when credentials is set: %v", storagesecret.SecretName, names)
+	if slices.Contains(names, "sag-storage-aws.sso") {
+		t.Errorf("DepSecretNames must not include %q when credentials is set: %v", "sag-storage-aws.sso", names)
 	}
 }
 
@@ -123,5 +123,18 @@ func TestSecretMountsNoDuplicates(t *testing.T) {
 			t.Fatalf("duplicate mount %q: %v", m, mounts)
 		}
 		seen[m] = true
+	}
+}
+
+func TestDepSecretNamesProfileUsesInstanceSSO(t *testing.T) {
+	inst := instance.Default()
+	inst.Name = "sag-e2e"
+	cfg := &config.Config{
+		Instance: inst,
+		Storage:  config.Storage{AWS: config.StorageAWS{Profile: "default"}},
+	}
+	names := DepSecretNames(cfg)
+	if !slices.Contains(names, "sag-e2e-storage-aws.sso") || slices.Contains(names, "sag-storage-aws.sso") {
+		t.Errorf("DepSecretNames = %v; want sag-e2e-storage-aws.sso and not sag-storage-aws.sso", names)
 	}
 }

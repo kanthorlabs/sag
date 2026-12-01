@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
-	"github.com/kanthorlabs/sag/internal/storagesecret"
 )
 
 var ErrStorageNoTerminal = errors.New("refuse storage login needs a terminal; run sag storage login on a terminal")
@@ -71,12 +71,13 @@ func StorageLoginProfile(ctx context.Context, tty *os.File, opts StorageLoginOpt
 		return fmt.Errorf("marshal sso secret: %w", err)
 	}
 
-	cred := secret.NewCredential(storagesecret.SecretName, data)
-	if err := writeStorageSecret(ctx, opts.Backend, storagesecret.SecretName, cred); err != nil {
+	secretName := cfg.Instance.StorageSSOSecret()
+	cred := secret.NewCredential(secretName, data)
+	if err := writeStorageSecret(ctx, opts.Backend, secretName, cred, cfg.Instance); err != nil {
 		return err
 	}
 
-	fmt.Fprintf(opts.Out, "ok storage secret %s\n", storagesecret.SecretName)
+	fmt.Fprintf(opts.Out, "ok storage secret %s\n", secretName)
 	return startStorageService(ctx, opts)
 }
 
@@ -117,7 +118,7 @@ func StorageLoginStatic(ctx context.Context, opts StorageStaticLoginOptions) err
 
 	content := "[default]\naws_access_key_id = " + accessKeyID + "\naws_secret_access_key = " + secretAccessKey + "\n"
 	cred := secret.NewCredential(name, []byte(content))
-	if err := writeStorageSecret(ctx, opts.Backend, name, cred); err != nil {
+	if err := writeStorageSecret(ctx, opts.Backend, name, cred, cfg.Instance); err != nil {
 		return err
 	}
 
@@ -125,8 +126,9 @@ func StorageLoginStatic(ctx context.Context, opts StorageStaticLoginOptions) err
 	return startStorageServiceWith(ctx, opts.ServiceStart, opts.ContainerRun, opts.StorageCheck, opts.Out)
 }
 
-func writeStorageSecret(ctx context.Context, backend secret.SecureStorage, name string, cred secret.Credential) error {
-	err := backend.Put(ctx, name, cred, map[string]string{"sag.kind": "storage"})
+func writeStorageSecret(ctx context.Context, backend secret.SecureStorage, name string, cred secret.Credential, inst instance.Names) error {
+	labels := map[string]string{"sag.kind": "storage", "sag.instance": inst.Name}
+	err := backend.Put(ctx, name, cred, labels)
 	if err == nil {
 		return nil
 	}
@@ -136,7 +138,7 @@ func writeStorageSecret(ctx context.Context, backend secret.SecureStorage, name 
 	if err := backend.Delete(ctx, name); err != nil {
 		return fmt.Errorf("replace secret %s: delete: %w", name, err)
 	}
-	if err := backend.Put(ctx, name, cred, map[string]string{"sag.kind": "storage"}); err != nil {
+	if err := backend.Put(ctx, name, cred, labels); err != nil {
 		return fmt.Errorf("replace secret %s: put: %w", name, err)
 	}
 	return nil

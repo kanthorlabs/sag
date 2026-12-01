@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/stepline"
 )
 
@@ -17,9 +18,6 @@ const (
 	SkipDown           = "down"
 	SkipAddressInvalid = "address invalid"
 	SkipOperatorNotSet = "operator not set"
-
-	sagTCPForward = "127.0.0.1:8443"
-	sagPort       = "8443"
 )
 
 var ErrOperatorSkip = errors.New("tailscale: operator not set; skip")
@@ -84,7 +82,7 @@ type serveStatus struct {
 	AllowFunnel map[string]bool            `json:"AllowFunnel"`
 }
 
-func Detect(ctx context.Context, cmd Command) (State, error) {
+func Detect(ctx context.Context, cmd Command, inst instance.Names) (State, error) {
 	out, err := cmd.Output(ctx, "ip", "-4")
 	if err != nil {
 		return State{SkipReason: SkipDown}, nil
@@ -105,10 +103,13 @@ func Detect(ctx context.Context, cmd Command) (State, error) {
 		return State{SkipReason: SkipDown}, nil
 	}
 
+	port := inst.PortStr()
+	tcpForward := inst.TCPForward()
+
 	hasRule := false
 	otherTarget := false
 
-	if rawEntry, ok := status.TCP[sagPort]; ok {
+	if rawEntry, ok := status.TCP[port]; ok {
 		var fields map[string]json.RawMessage
 		if err := json.Unmarshal(rawEntry, &fields); err != nil || len(fields) != 1 {
 			otherTarget = true
@@ -116,7 +117,7 @@ func Detect(ctx context.Context, cmd Command) (State, error) {
 			otherTarget = true
 		} else {
 			var target string
-			if err := json.Unmarshal(fields["TCPForward"], &target); err != nil || target != sagTCPForward {
+			if err := json.Unmarshal(fields["TCPForward"], &target); err != nil || target != tcpForward {
 				otherTarget = true
 			} else {
 				hasRule = true
@@ -126,7 +127,7 @@ func Detect(ctx context.Context, cmd Command) (State, error) {
 
 	funnelActive := false
 	for key, val := range status.AllowFunnel {
-		if strings.HasSuffix(key, ":"+sagPort) && val {
+		if strings.HasSuffix(key, ":"+port) && val {
 			funnelActive = true
 			break
 		}
@@ -144,12 +145,14 @@ func Detect(ctx context.Context, cmd Command) (State, error) {
 	}, nil
 }
 
-func Apply(ctx context.Context, state State, cmd Command, out stepline.Writer) error {
+func Apply(ctx context.Context, state State, cmd Command, out stepline.Writer, inst instance.Names) error {
 	if state.HasSAGRule {
 		out.Line(stepline.StatusOK, "tailscale-serve", "")
 		return nil
 	}
-	if _, err := cmd.Output(ctx, "serve", "--bg", "--tcp", sagPort, "tcp://"+sagTCPForward); err != nil {
+	port := inst.PortStr()
+	tcpForward := inst.TCPForward()
+	if _, err := cmd.Output(ctx, "serve", "--bg", "--tcp", port, "tcp://"+tcpForward); err != nil {
 		return err
 	}
 	out.Line(stepline.StatusInstall, "tailscale-serve", "")

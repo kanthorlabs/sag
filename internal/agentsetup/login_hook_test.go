@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 func TestInstallLoginHookClaudeCode(t *testing.T) {
@@ -14,7 +16,7 @@ func TestInstallLoginHookClaudeCode(t *testing.T) {
 	restore := testWriteJSON(t)
 	defer restore()
 
-	paths := ClaudeCodePaths(dir, dir)
+	paths := ClaudeCodePaths(dir, dir, instance.Default())
 	opts := Options{Harness: HarnessClaudeCode, LoginHook: "yes", CfgDir: dir}
 
 	if err := installLoginHookClaudeCode(opts, paths); err != nil {
@@ -76,7 +78,7 @@ func TestInstallLoginHookClaudeCodeNo(t *testing.T) {
 	restore := testWriteJSON(t)
 	defer restore()
 
-	paths := ClaudeCodePaths(dir, dir)
+	paths := ClaudeCodePaths(dir, dir, instance.Default())
 	opts := Options{Harness: HarnessClaudeCode, LoginHook: "no", CfgDir: dir}
 
 	if err := installLoginHookClaudeCode(opts, paths); err != nil {
@@ -93,7 +95,7 @@ func TestInstallLoginHookClaudeCodeNo(t *testing.T) {
 
 func TestInstallLoginHookPi(t *testing.T) {
 	dir := t.TempDir()
-	paths := PiPaths(dir, dir)
+	paths := PiPaths(dir, dir, instance.Default())
 	opts := Options{Harness: HarnessPi, LoginHook: "yes", CfgDir: dir}
 
 	if err := installLoginHookPi(opts, paths); err != nil {
@@ -133,7 +135,7 @@ func TestInstallLoginHookPi(t *testing.T) {
 
 func TestInstallLoginHookPiNo(t *testing.T) {
 	dir := t.TempDir()
-	paths := PiPaths(dir, dir)
+	paths := PiPaths(dir, dir, instance.Default())
 	opts := Options{Harness: HarnessPi, LoginHook: "no", CfgDir: dir}
 
 	if err := installLoginHookPi(opts, paths); err != nil {
@@ -154,10 +156,10 @@ func TestInstallLoginHookWithoutAnswerPrintsNothing(t *testing.T) {
 	SetOut(&buf)
 	defer SetOut(os.Stdout)
 
-	if err := installLoginHookClaudeCode(Options{Harness: HarnessClaudeCode, CfgDir: dir}, ClaudeCodePaths(dir, dir)); err != nil {
+	if err := installLoginHookClaudeCode(Options{Harness: HarnessClaudeCode, CfgDir: dir}, ClaudeCodePaths(dir, dir, instance.Default())); err != nil {
 		t.Fatalf("claude-code install without answer: %v", err)
 	}
-	if err := installLoginHookPi(Options{Harness: HarnessPi, CfgDir: dir}, PiPaths(dir, dir)); err != nil {
+	if err := installLoginHookPi(Options{Harness: HarnessPi, CfgDir: dir}, PiPaths(dir, dir, instance.Default())); err != nil {
 		t.Fatalf("pi install without answer: %v", err)
 	}
 	if buf.Len() != 0 {
@@ -165,7 +167,7 @@ func TestInstallLoginHookWithoutAnswerPrintsNothing(t *testing.T) {
 	}
 
 	buf.Reset()
-	if err := installLoginHookPi(Options{Harness: HarnessPi, LoginHook: "no", CfgDir: dir}, PiPaths(dir, dir)); err != nil {
+	if err := installLoginHookPi(Options{Harness: HarnessPi, LoginHook: "no", CfgDir: dir}, PiPaths(dir, dir, instance.Default())); err != nil {
 		t.Fatalf("pi install with no: %v", err)
 	}
 	if !strings.Contains(buf.String(), "skip login-hook pi") {

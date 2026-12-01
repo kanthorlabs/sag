@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 func caTrustConflictFixture(t *testing.T) (Options, string) {
@@ -88,7 +90,7 @@ func TestFishForeignEnvIsConflict(t *testing.T) {
 		Home:    dir,
 		Env:     map[string]string{"SHELL": "/bin/fish", "NODE_EXTRA_CA_CERTS": otherPath},
 	}
-	e := caTrustConflict(opts, PiPaths("", dir))
+	e := caTrustConflict(opts, PiPaths("", dir, instance.Default()))
 	if e == nil || e.Source != "the environment" {
 		t.Fatalf("caTrustConflict = %v; want a conflict with source the environment", e)
 	}

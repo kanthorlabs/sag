@@ -476,7 +476,7 @@ func TestPlanTailscaleSkipDownKeepsAddress(t *testing.T) {
 	}
 	plan := defaultPlanTailscale(
 		func() (tailscale.Command, bool) { return fakeCmd{}, true },
-		func(_ context.Context, _ tailscale.Command) (tailscale.State, error) {
+		func(_ context.Context, _ tailscale.Command, _ instance.Names) (tailscale.State, error) {
 			return tailscale.State{SkipReason: tailscale.SkipDown}, nil
 		},
 	)
@@ -498,7 +498,7 @@ func TestPlanTailscaleOtherSkipClearsAddress(t *testing.T) {
 	}
 	plan := defaultPlanTailscale(
 		func() (tailscale.Command, bool) { return fakeCmd{}, true },
-		func(_ context.Context, _ tailscale.Command) (tailscale.State, error) {
+		func(_ context.Context, _ tailscale.Command, _ instance.Names) (tailscale.State, error) {
 			return tailscale.State{SkipReason: tailscale.SkipAddressInvalid}, nil
 		},
 	)
@@ -567,10 +567,10 @@ func TestPlanPortProcessConflict(t *testing.T) {
 
 func TestPlanTailscaleOtherTargetConflict(t *testing.T) {
 	var buf bytes.Buffer
-	s := &State{Out: stepline.New(&buf)}
+	s := &State{Out: stepline.New(&buf), Instance: instance.Default()}
 	plan := defaultPlanTailscale(
 		func() (tailscale.Command, bool) { return fakeCmd{}, true },
-		func(_ context.Context, _ tailscale.Command) (tailscale.State, error) {
+		func(_ context.Context, _ tailscale.Command, _ instance.Names) (tailscale.State, error) {
 			return tailscale.State{OtherTarget: true}, nil
 		},
 	)
@@ -587,10 +587,10 @@ func TestPlanTailscaleOtherTargetConflict(t *testing.T) {
 
 func TestPlanTailscaleFunnelActiveConflict(t *testing.T) {
 	var buf bytes.Buffer
-	s := &State{Out: stepline.New(&buf)}
+	s := &State{Out: stepline.New(&buf), Instance: instance.Default()}
 	plan := defaultPlanTailscale(
 		func() (tailscale.Command, bool) { return fakeCmd{}, true },
-		func(_ context.Context, _ tailscale.Command) (tailscale.State, error) {
+		func(_ context.Context, _ tailscale.Command, _ instance.Names) (tailscale.State, error) {
 			return tailscale.State{FunnelActive: true}, nil
 		},
 	)

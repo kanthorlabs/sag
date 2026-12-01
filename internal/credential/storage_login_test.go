@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/secret"
-	"github.com/kanthorlabs/sag/internal/storagesecret"
 )
 
 const storageProfileYAML = `version: 1
@@ -143,21 +143,21 @@ func TestWriteStorageSecret_Replace(t *testing.T) {
 	store := newFakeStorage()
 	ctx := context.Background()
 
-	first := secret.NewCredential(storagesecret.SecretName, []byte("first"))
-	if err := writeStorageSecret(ctx, store, storagesecret.SecretName, first); err != nil {
+	first := secret.NewCredential("sag-storage-aws.sso", []byte("first"))
+	if err := writeStorageSecret(ctx, store, "sag-storage-aws.sso", first, instance.Default()); err != nil {
 		t.Fatalf("first write: %v", err)
 	}
 
-	second := secret.NewCredential(storagesecret.SecretName, []byte("second"))
-	store.entries[storagesecret.SecretName] = first
-	store.labels[storagesecret.SecretName] = map[string]string{"sag.kind": "storage"}
+	second := secret.NewCredential("sag-storage-aws.sso", []byte("second"))
+	store.entries["sag-storage-aws.sso"] = first
+	store.labels["sag-storage-aws.sso"] = map[string]string{"sag.kind": "storage"}
 
 	store2 := &errExistsStorage{inner: store}
-	if err := writeStorageSecret(ctx, store2, storagesecret.SecretName, second); err != nil {
+	if err := writeStorageSecret(ctx, store2, "sag-storage-aws.sso", second, instance.Default()); err != nil {
 		t.Fatalf("replace write: %v", err)
 	}
 
-	cred, err := store.Load(ctx, storagesecret.SecretName)
+	cred, err := store.Load(ctx, "sag-storage-aws.sso")
 	if err != nil {
 		t.Fatalf("load after replace: %v", err)
 	}
@@ -232,11 +232,11 @@ func TestStorageLoginProfile_WritesStorageLabel(t *testing.T) {
 		t.Fatalf("StorageLoginProfile: %v", err)
 	}
 
-	if _, err := store.Load(context.Background(), storagesecret.SecretName); err != nil {
+	if _, err := store.Load(context.Background(), "sag-storage-aws.sso"); err != nil {
 		t.Fatalf("secret not stored: %v", err)
 	}
-	if store.labels[storagesecret.SecretName]["sag.kind"] != "storage" {
-		t.Fatalf("want label sag.kind=storage, got %q", store.labels[storagesecret.SecretName]["sag.kind"])
+	if store.labels["sag-storage-aws.sso"]["sag.kind"] != "storage" {
+		t.Fatalf("want label sag.kind=storage, got %q", store.labels["sag-storage-aws.sso"]["sag.kind"])
 	}
 }
 
@@ -266,5 +266,52 @@ func TestStorageLoginStatic_StorageCheckFailureFailsLogin(t *testing.T) {
 	}
 	if !errors.Is(err, checkErr) {
 		t.Fatalf("StorageLoginStatic = %v; want the storage check error", err)
+	}
+}
+
+func TestStorageLoginProfile_UsesInstanceSecretName(t *testing.T) {
+	dir := t.TempDir()
+	writeSAGYAML(t, dir, storageProfileYAML+"instance:\n  name: sag-e2e\n")
+
+	homeDir := t.TempDir()
+	awsDir := filepath.Join(homeDir, ".aws")
+	if err := os.MkdirAll(awsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	awsConfig := "[profile myprofile]\nsso_start_url = https://example.awsapps.com/start\nsso_region = us-east-1\nsso_account_id = 123456789012\nsso_role_name = ReadOnly\nregion = us-east-1\n"
+	if err := os.WriteFile(filepath.Join(awsDir, "config"), []byte(awsConfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cacheDir := filepath.Join(homeDir, ".aws", "sso", "cache")
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tokenJSON := `{"accessToken":"test-access-token","expiresAt":"2099-01-01T00:00:00Z","region":"us-east-1","startUrl":"https://example.awsapps.com/start"}`
+	cacheFile := filepath.Join(cacheDir, "e8be5486177c5b5392bd9aa76563515b29358e6e.json")
+	if err := os.WriteFile(cacheFile, []byte(tokenJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	store := newFakeStorage()
+	opts := StorageLoginOptions{
+		CfgDir:  dir,
+		HomeDir: homeDir,
+		Backend: store,
+		Out:     io.Discard,
+		Err:     io.Discard,
+	}
+
+	if err := StorageLoginProfile(context.Background(), nil, opts); err != nil {
+		t.Fatalf("StorageLoginProfile: %v", err)
+	}
+	if _, err := store.Load(context.Background(), "sag-e2e-storage-aws.sso"); err != nil {
+		t.Fatalf("load sag-e2e-storage-aws.sso: %v", err)
+	}
+	if _, err := store.Load(context.Background(), "sag-storage-aws.sso"); err == nil {
+		t.Fatal("sag-storage-aws.sso written; the live instance secret must stay unchanged")
+	}
+	if got := store.labels["sag-e2e-storage-aws.sso"]["sag.instance"]; got != "sag-e2e" {
+		t.Fatalf("label sag.instance = %q; want sag-e2e", got)
 	}
 }

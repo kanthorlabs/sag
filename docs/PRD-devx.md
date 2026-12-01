@@ -925,6 +925,7 @@ sag agent setup pi [--sub <sub>] [--url <url>] [--shell-profile yes|no] [--guard
 
 - The default `sub` is `claude-code` for Claude Code and `pi` for pi.
 - The default URL is `https://localhost:8443/mcp`. This is the local mode.
+- For an instance with another `instance.port`, the default URL and the `--url` port use that port.
 - `--url <url>` selects the remote mode for an agent on a second tailnet machine (section 5.8). The URL has the scheme `https`, a host, the port 8443, and the path `/mcp`. Another form gives exit 2.
 - In the remote mode, agent setup does not use Podman or the container. The JWT comes from a hidden prompt (section 12.4).
 - `--sub <sub>` replaces the default. A value that does not match `^[a-z][a-z0-9-]{0,62}$` gives exit 2.
@@ -1429,12 +1430,14 @@ Absent fields take their default values. An absent `instance` section gives all 
 | Resource conn secret | `<name>-res-<resource>.conn` |
 | Resource CA secret | `<name>-res-<resource>.ca` |
 | Dep SSO secret | `<name>-dep-<dep>.sso` |
+| Storage SSO secret | `<name>-storage-aws.sso`, label `sag.instance=<name>` |
 | LaunchAgent label | `net.kanthorlabs.<name>` |
 | Quadlet file | `<name>.container` |
 | systemd unit | `<name>` |
 | Log subdir | `<name>` |
 | MCP server key | `<name>` |
 | Allow pattern | `mcp__<name>__.*` |
+| pi login hook file | `<name>-login.ts`; it runs `sag` with `SAG_CONFIG_DIR` set to the instance config dir when the name is not `sag` |
 
 With name `sag`, every output is byte-identical to the values used before this section.
 

@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/kanthorlabs/sag/internal/config"
-	"github.com/kanthorlabs/sag/internal/storagesecret"
 )
 
 func SecretMounts(cfg *config.Config) []string {
@@ -43,7 +42,7 @@ func DepSecretNames(cfg *config.Config) []string {
 		}
 	}
 	if cfg.Storage.AWS.Profile != "" {
-		names = append(names, storagesecret.SecretName)
+		names = append(names, inst.StorageSSOSecret())
 	}
 	slices.Sort(names)
 	return names

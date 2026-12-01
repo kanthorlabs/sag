@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/stepline"
 	"github.com/kanthorlabs/sag/internal/tailscale"
 )
@@ -35,12 +36,12 @@ func (d Deps) stepTailscale(ctx context.Context, s *State) error {
 		}
 		return err
 	}
-	return tailscale.Apply(ctx, s.TailscaleState, cmd, s.Out)
+	return tailscale.Apply(ctx, s.TailscaleState, cmd, s.Out, s.Instance)
 }
 
 func defaultPlanTailscale(
 	lookupCmd func() (tailscale.Command, bool),
-	detect func(context.Context, tailscale.Command) (tailscale.State, error),
+	detect func(context.Context, tailscale.Command, instance.Names) (tailscale.State, error),
 ) func(context.Context, *State) error {
 	return func(ctx context.Context, s *State) error {
 		cmd, found := lookupCmd()
@@ -48,7 +49,7 @@ func defaultPlanTailscale(
 			s.TailscaleState = tailscale.State{Planned: true, SkipReason: tailscale.SkipCommandAbsent}
 			return nil
 		}
-		state, err := detect(ctx, cmd)
+		state, err := detect(ctx, cmd, s.Instance)
 		if err != nil {
 			return err
 		}
@@ -61,13 +62,14 @@ func defaultPlanTailscale(
 			s.TailscaleState = tailscale.State{Planned: true, SkipReason: state.SkipReason}
 			return nil
 		}
+		port := s.Instance.PortStr()
 		if state.OtherTarget {
-			s.Out.Line(stepline.StatusFail, "tailscale", "TCP 8443 serves another target")
-			return errors.New("tailscale: TCP 8443 serves another target")
+			s.Out.Line(stepline.StatusFail, "tailscale", "TCP "+port+" serves another target")
+			return errors.New("tailscale: TCP " + port + " serves another target")
 		}
 		if state.FunnelActive {
-			s.Out.Line(stepline.StatusFail, "tailscale", "funnel is on for port 8443")
-			return errors.New("tailscale: funnel is on for port 8443")
+			s.Out.Line(stepline.StatusFail, "tailscale", "funnel is on for port "+port)
+			return errors.New("tailscale: funnel is on for port " + port)
 		}
 		s.TailscaleState = state
 		s.TailscaleState.Planned = true
