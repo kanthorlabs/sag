@@ -2,18 +2,11 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/config"
-	"github.com/kanthorlabs/sag/internal/daemon"
 	"github.com/kanthorlabs/sag/internal/scrub"
-	"github.com/kanthorlabs/sag/internal/secret"
-	"github.com/kanthorlabs/sag/internal/secret/awssm"
-	"github.com/kanthorlabs/sag/internal/secret/awssso"
 )
 
 const storageCheckTimeout = 30 * time.Second
@@ -32,42 +25,17 @@ func storageCheck(args []string, std IO) int {
 	ctx, cancel := context.WithTimeout(context.Background(), storageCheckTimeout)
 	defer cancel()
 
-	var backend *awssm.Backend
-	scrubber := scrub.New(nil)
-
-	switch {
-	case cfg.Storage.AWS.Profile != "":
-		secretName := cfg.Instance.StorageSSOSecret()
-		raw, err := os.ReadFile(filepath.Join(paths.Secrets, secretName))
-		if err != nil {
-			fmt.Fprintf(std.Out, "fail storage aws\n")
-			fmt.Fprintf(std.Err, "sag: storage check: %s\n", scrubber.String(err.Error()))
-			return ExitFailure
-		}
-		var ssoSec awssso.SSOSecret
-		if err := json.Unmarshal(raw, &ssoSec); err != nil {
-			fmt.Fprintf(std.Out, "fail storage aws\n")
-			fmt.Fprintf(std.Err, "sag: storage check: %s\n", scrubber.String(err.Error()))
-			return ExitFailure
-		}
-		if ssoSec.AccessToken != "" {
-			scrubber.Add(secret.NewCredential(secretName+"-access", []byte(ssoSec.AccessToken)))
-		}
-		provider := awssso.NewProvider(ssoSec, func(v string) {
-			scrubber.Add(secret.NewCredential(secretName+"-tok", []byte(v)))
-		}, awssso.SSOEndpointOptions{})
-		backend = daemon.NewSSOBackend(cfg.Storage.AWS.Region, provider)
-	case cfg.Storage.AWS.Credentials != "":
-		b, err := awssm.NewDaemon(ctx, cfg.Storage.AWS.Region, string(cfg.Storage.AWS.Credentials))
-		if err != nil {
-			fmt.Fprintf(std.Out, "fail storage aws\n")
-			fmt.Fprintf(std.Err, "sag: storage check: %s\n", scrubber.String(err.Error()))
-			return ExitFailure
-		}
-		backend = b
-	default:
+	if cfg.Storage.AWS.Profile == "" && cfg.Storage.AWS.Credentials == "" {
 		fmt.Fprintln(std.Out, "ok storage aws")
 		return ExitOK
+	}
+
+	scrubber := scrub.New(nil)
+	backend, err := containerAWSBackend(ctx, cfg, scrubber)
+	if err != nil {
+		fmt.Fprintf(std.Out, "fail storage aws\n")
+		fmt.Fprintf(std.Err, "sag: storage check: %s\n", scrubber.String(err.Error()))
+		return ExitFailure
 	}
 
 	if err := backend.Check(ctx); err != nil {

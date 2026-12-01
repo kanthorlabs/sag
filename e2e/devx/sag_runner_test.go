@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -159,6 +160,42 @@ func runSAGSeparate(t *testing.T, ctx context.Context, args ...string) (stdout, 
 	cmd.Stderr = &stderrBuf
 	err = cmd.Run()
 	return stdoutBuf.String(), stderrBuf.String(), err
+}
+
+func runSAGSeparateRecorded(t *testing.T, ctx context.Context, args ...string) (stdout, stderr, shimDir string, err error) {
+	t.Helper()
+	bin, binErr := dxh.TestBinary()
+	if binErr != nil {
+		t.Fatalf("TestBinary: %v", binErr)
+	}
+
+	root, rootErr := dxh.RepoRoot()
+	if rootErr != nil {
+		t.Fatalf("RepoRoot: %v", rootErr)
+	}
+
+	groupDir := t.TempDir()
+	binDir := t.TempDir()
+
+	if shimErr := dxh.BuildPodmanShim(root, binDir); shimErr != nil {
+		t.Fatalf("BuildPodmanShim: %v", shimErr)
+	}
+
+	t.Setenv("SAG_TEST_PODMAN_PATH", filepath.Join(binDir, "podman"))
+
+	env, envErr := dxh.ChildEnv(os.Environ(), groupDir)
+	if envErr != nil {
+		t.Fatalf("ChildEnv: %v", envErr)
+	}
+	env = append(env, "PATH="+dxh.TestPATH(binDir))
+
+	var stdoutBuf, stderrBuf bytes.Buffer
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Env = env
+	cmd.Stdout = &stdoutBuf
+	cmd.Stderr = &stderrBuf
+	err = cmd.Run()
+	return stdoutBuf.String(), stderrBuf.String(), binDir, err
 }
 
 func healthzOK(ctx context.Context, caPath string) error {

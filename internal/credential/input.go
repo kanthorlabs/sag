@@ -26,7 +26,11 @@ func validateName(name string) error {
 	return nil
 }
 
-func validateAgents(agents []string) error {
+func ValidateUpdateName(name string) error {
+	return validateName(name)
+}
+
+func ValidateAgents(agents []string) error {
 	if len(agents) == 0 {
 		return errors.New("at least one --agent is required")
 	}

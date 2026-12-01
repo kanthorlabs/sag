@@ -68,6 +68,7 @@ func EnsureLocalStack(t *testing.T) {
 	if err := ensureStorageAWS(cfgDir); err != nil {
 		t.Fatalf("EnsureLocalStack: sag.yaml: %v", err)
 	}
+	t.Cleanup(func() { _ = removeStorageAWS(cfgDir) })
 
 	t.Setenv("SAG_TEST_AWS_ENDPOINT", localStackInner)
 	t.Setenv("AWS_ENDPOINT_URL_SECRETS_MANAGER", localStackOuter)
@@ -326,6 +327,46 @@ func StartAWSTestPostgres(ctx context.Context, r Runner, name string) (string, e
 	port := line[i+1:]
 	dsn := "postgres://" + user + ":" + pwd + "@host.containers.internal:" + port + "/" + database
 	return dsn, nil
+}
+
+func removeStorageAWS(cfgDir string) error {
+	sagYAML := filepath.Join(cfgDir, "sag.yaml")
+	data, err := os.ReadFile(sagYAML)
+	if err != nil {
+		return err
+	}
+
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return err
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return nil
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return nil
+	}
+
+	newContent := root.Content[:0]
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == "storage" {
+			continue
+		}
+		newContent = append(newContent, root.Content[i], root.Content[i+1])
+	}
+	root.Content = newContent
+
+	out, err := yaml.Marshal(&doc)
+	if err != nil {
+		return err
+	}
+
+	tmp := sagYAML + ".new"
+	if err := os.WriteFile(tmp, out, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, sagYAML)
 }
 
 func buildStorageAWSNode() *yaml.Node {

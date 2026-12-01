@@ -61,3 +61,21 @@ func SSOOIDCEndpoint() string {
 func SSMEndpoint() string {
 	return ""
 }
+
+func FailCredUpdateResourceTest() bool {
+	return false
+}
+
+func FailCredUpdateServiceStart() bool {
+	return false
+}
+
+func FailCredUpdateDeleteOld() bool {
+	return false
+}
+
+func PodmanPath() string {
+	return ""
+}
+
+func RecordCredUpdateConfigCheck() {}
