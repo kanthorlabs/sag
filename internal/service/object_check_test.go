@@ -29,6 +29,7 @@ func notFoundErr() error {
 
 func TestCheckContainerAbsent(t *testing.T) {
 	r := newFake()
+	r.defaults = []byte("other\n")
 	r.errors["container inspect sag --format {{index .Config.Labels \"sag.instance\"}}"] = notFoundErr()
 	if err := checkContainer(context.Background(), r, noopWriter(), defaultNames()); err != nil {
 		t.Errorf("absent container: want nil, got %v", err)
@@ -37,6 +38,7 @@ func TestCheckContainerAbsent(t *testing.T) {
 
 func TestCheckContainerUnlabeledDefault(t *testing.T) {
 	r := newFake()
+	r.defaults = []byte("other\n")
 	r.outputs["container inspect sag --format {{index .Config.Labels \"sag.instance\"}}"] = []byte("\n")
 	if err := checkContainer(context.Background(), r, noopWriter(), defaultNames()); err != nil {
 		t.Errorf("unlabeled container + default instance: want nil, got %v", err)
@@ -69,7 +71,8 @@ func TestCheckContainerLabelDiffersFromInstance(t *testing.T) {
 
 func TestCheckVolumeAbsent(t *testing.T) {
 	r := newFake()
-	r.errors["volume inspect sag --format {{index .Labels \"sag.instance\"}}"] = &podman.RunError{Stderr: "no such volume"}
+	r.defaults = []byte("other\n")
+	r.errors["volume inspect sag-state --format {{index .Labels \"sag.instance\"}}"] = &podman.RunError{Stderr: "no such volume"}
 	if err := checkVolume(context.Background(), r, noopWriter(), defaultNames()); err != nil {
 		t.Errorf("absent volume: want nil, got %v", err)
 	}
@@ -77,7 +80,8 @@ func TestCheckVolumeAbsent(t *testing.T) {
 
 func TestCheckVolumeUnlabeledDefault(t *testing.T) {
 	r := newFake()
-	r.outputs["volume inspect sag --format {{index .Labels \"sag.instance\"}}"] = []byte("\n")
+	r.defaults = []byte("other\n")
+	r.outputs["volume inspect sag-state --format {{index .Labels \"sag.instance\"}}"] = []byte("\n")
 	if err := checkVolume(context.Background(), r, noopWriter(), defaultNames()); err != nil {
 		t.Errorf("unlabeled volume + default instance: want nil, got %v", err)
 	}
