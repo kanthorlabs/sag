@@ -90,7 +90,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 		snapBefore := fileChecksumDirs(t, xdgDir, claudeDir)
 
 		env := testEnvWithDirs(xdgDir, claudeDir, binDir)
-		cmd := exec.CommandContext(ctx, sagBin, "agent", "setup", "claude-code",
+		cmd := exec.CommandContext(ctx, sagBin, "agent", "setup", "claude-code", "--allow-tools", "no",
 			"--url", testURL, "--sub", testSub, "--deny-rules", "no")
 		cmd.Env = env
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -160,7 +160,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 		xdgDir, binDir := setupTestDirs(t, fakeBin)
 		claudeDir := t.TempDir()
 		env := testEnvWithDirs(xdgDir, claudeDir, binDir)
-		cmd := exec.CommandContext(ctx, sagBin, "agent", "setup", "claude-code",
+		cmd := exec.CommandContext(ctx, sagBin, "agent", "setup", "claude-code", "--allow-tools", "no",
 			"--url", "http://127.0.0.1:8443/mcp", "--sub", testSub, "--deny-rules", "no")
 		cmd.Env = env
 		var out bytes.Buffer
@@ -203,7 +203,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 		}
 
 		env := testEnvWithDirs(xdgDir, claudeDir, binDir)
-		cmd := exec.CommandContext(ctx, sagBin, "agent", "setup", "claude-code",
+		cmd := exec.CommandContext(ctx, sagBin, "agent", "setup", "claude-code", "--allow-tools", "no",
 			"--url", testURL, "--sub", testSub, "--deny-rules", "no")
 		cmd.Env = env
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

@@ -71,7 +71,7 @@ func DXAC45_AgentIssue(t *testing.T, ctx context.Context) {
 
 	runAgentSetup := func(t *testing.T, ctx context.Context, extraArgs ...string) (int, string) {
 		t.Helper()
-		args := append([]string{"agent", "setup", "claude-code"}, extraArgs...)
+		args := append([]string{"agent", "setup", "claude-code", "--allow-tools", "no"}, extraArgs...)
 		cmd := exec.CommandContext(ctx, sagBin, args...)
 		cmd.Env = env
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

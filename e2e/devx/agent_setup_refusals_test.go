@@ -128,7 +128,7 @@ func assertExistingMCPCommandKeyConflict(t *testing.T, ctx context.Context, bin,
 	env := agentConflictBaseEnv(claudeDir, piDir, binDir)
 	snapBefore := snapshotDirs(claudeDir, piDir)
 
-	code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "yes")
+	code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--allow-tools", "no", "--deny-rules", "yes")
 	if code != 1 {
 		t.Fatalf("DXAC43 mcp-command-key: expected exit 1; got %d\n%s", code, out)
 	}
@@ -217,7 +217,7 @@ func assertSkillWithoutMarkerConflict(t *testing.T, ctx context.Context, bin, po
 	env := agentConflictBaseEnv(claudeDir, piDir, binDir)
 	snapBefore := snapshotDirs(claudeDir, piDir)
 
-	code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "yes")
+	code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--allow-tools", "no", "--deny-rules", "yes")
 	if code != 1 {
 		t.Fatalf("DXAC43 skill-no-marker: expected exit 1; got %d\n%s", code, out)
 	}
@@ -256,7 +256,7 @@ func assertInvalidSettingsJSONRefuses(t *testing.T, ctx context.Context, bin, po
 	env := agentConflictBaseEnv(claudeDir, piDir, binDir)
 	snapBefore := snapshotDirs(claudeDir, piDir)
 
-	code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "yes")
+	code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--allow-tools", "no", "--deny-rules", "yes")
 	if code != 1 {
 		t.Fatalf("DXAC43 invalid-json: expected exit 1; got %d\n%s", code, out)
 	}
@@ -367,7 +367,7 @@ func assertClaudeSagLine(t *testing.T, ctx context.Context, bin, podmanPath stri
 	}
 
 	env := agentConflictBaseEnv(claudeDir, piDir, binDir)
-	code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "yes")
+	code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--allow-tools", "no", "--deny-rules", "yes")
 	if code != 1 {
 		t.Fatalf("DXAC43 claude-sag-line: expected exit 1; got %d\n%s (waits for D6.6c B83)", code, out)
 	}

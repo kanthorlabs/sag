@@ -138,7 +138,7 @@ func assertClaudeSettingsConflict(t *testing.T, ctx context.Context, bin, podman
 
 	snapBefore := contentSnapshot(claudeDir)
 
-	code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code",
+	code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--allow-tools", "no",
 		"--deny-rules", "yes")
 	if code != 1 {
 		t.Fatalf("DXAC42 claude-settings: expected exit 1; got %d\n%s", code, out)
@@ -164,7 +164,7 @@ func assertClaudeSettingsConflict(t *testing.T, ctx context.Context, bin, podman
 	if err := os.WriteFile(settings, []byte(settings2Content), 0o640); err != nil {
 		t.Fatalf("DXAC42 claude-settings: rewrite settings: %v", err)
 	}
-	code2, out2 := runSetsid(ctx, bin, env2, "agent", "setup", "claude-code",
+	code2, out2 := runSetsid(ctx, bin, env2, "agent", "setup", "claude-code", "--allow-tools", "no",
 		"--deny-rules", "yes")
 	if code2 != 0 {
 		t.Fatalf("DXAC42 claude-settings: after bundle, expected exit 0; got %d\n%s", code2, out2)

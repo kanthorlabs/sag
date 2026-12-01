@@ -56,7 +56,7 @@ func DXAC26_DenyRules(t *testing.T, ctx context.Context) {
 		}
 
 		env := agentTestEnv(t, claudeDir, binDir)
-		code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "yes")
+		code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--allow-tools", "no", "--deny-rules", "yes")
 		if code != 0 {
 			t.Fatalf("DXAC26: agent setup claude-code --deny-rules yes: exit %d\n%s", code, out)
 		}
@@ -108,7 +108,7 @@ func DXAC26_DenyRules(t *testing.T, ctx context.Context) {
 
 		env := agentTestEnv(t, claudeDir, binDir)
 		for i := 0; i < 2; i++ {
-			code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "yes")
+			code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--allow-tools", "no", "--deny-rules", "yes")
 			if code != 0 {
 				t.Fatalf("DXAC26: run %d: exit %d\n%s", i+1, code, out)
 			}
@@ -139,7 +139,7 @@ func DXAC26_DenyRules(t *testing.T, ctx context.Context) {
 		}
 
 		env := agentTestEnv(t, claudeDir, binDir)
-		code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "no")
+		code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--allow-tools", "no", "--deny-rules", "no")
 		if code != 0 {
 			t.Fatalf("DXAC26: agent setup --deny-rules no: exit %d\n%s", code, out)
 		}
@@ -174,7 +174,7 @@ func DXAC26_DenyRules(t *testing.T, ctx context.Context) {
 		}
 
 		env := agentTestEnv(t, claudeDir, binDir)
-		code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--deny-rules", "no")
+		code, out := runSetsid(ctx, bin, env, "agent", "setup", "claude-code", "--allow-tools", "no", "--deny-rules", "no")
 		if code != 0 {
 			t.Fatalf("DXAC26: agent setup --deny-rules no: exit %d\n%s", code, out)
 		}

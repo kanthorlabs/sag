@@ -58,7 +58,7 @@ func LCAC16_PreToolUseHookFires(t *testing.T, ctx context.Context) {
 	sagCfgDir := dxh.CfgDir(home)
 	env = append(env, "NODE_EXTRA_CA_CERTS="+filepath.Join(sagCfgDir, "ca.pem"))
 
-	cmd := exec.CommandContext(ctx, sagBin, "agent", "setup", "claude-code",
+	cmd := exec.CommandContext(ctx, sagBin, "agent", "setup", "claude-code", "--allow-tools", "no",
 		"--login-hook", "yes",
 		"--deny-rules", "no",
 	)
