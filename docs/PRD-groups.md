@@ -110,7 +110,7 @@ Fields of `storage.groups.<group>`:
 | An `aws-sm` ARN item without `writable: false` | `storage.groups.<group>.item` | `an ARN item requires writable: false` |
 | An `aws-sm` ARN item whose region differs from `storage.aws.region` | `storage.groups.<group>.item` | `ARN region <r> differs from storage.aws.region` |
 | Two groups have the same `item` and `backend` | `storage.groups.<group>.item` | `duplicates the item of group <other>` |
-| An `aws-sm` group without `storage.aws.region` and `storage.aws.credentials` | `storage.aws` | `region and credentials are required when an aws-sm group is declared (group <group>)` |
+| An `aws-sm` group without `storage.aws.region` and `storage.aws.credentials` or `storage.aws.profile` | `storage.aws` | `region and credentials or profile are required when an aws-sm group is declared (group <group>)` |
 | `default_group` names no declared group | `storage.default_group` | `names no group in storage.groups` |
 | A grouped reference whose item is not the item of a declared group with the same backend | `resources.<name>.connection` | `item <item> is not the item of a declared <backend> group` |
 | A grouped reference in a writable group with a key other than `<name>.conn` | `resources.<name>.connection` | `key must be <name>.conn in writable group <group>` |
@@ -408,6 +408,13 @@ The PRD text wins over the plan and over the tests. A test that conflicts with t
 | SG-AC24 | e2e on LocalStack: a container from the product image serves `SELECT 1` for two resources in one `aws-sm` group. | e2e (Podman, LocalStack) | 2 |
 
 | SG-AC28 | `sag config check` accepts an `aws-sm` group whose `item` is a full Secrets Manager ARN and whose `writable` is `false`. It rejects the same group with `writable: true` with the exact text `an ARN item requires writable: false`. It rejects an ARN item whose region differs from `storage.aws.region` with the exact text `ARN region <r> differs from storage.aws.region`. A grouped reference `aws-sm:<arn>#<key>` where `<arn>` is the full ARN parses correctly and matches the declared group. | unit | 1 |
+| SG-AC29 | `sag config check` with `sag.yaml` that sets both `storage.aws.profile` and `storage.aws.credentials` gives exit 1 and the exact text `storage.aws.profile: cannot be set together with storage.aws.credentials`. | unit: `TestStorageAWSProfileAndCredentialsMutuallyExclusive` | 1 |
+| SG-AC30 | `sag config check` with `sag.yaml` that sets `storage.aws.profile` and `storage.aws.region` and no `storage.aws.credentials` gives exit 0. | unit: `TestStorageAWSProfileOnly` | 1 |
+| SG-AC31 | `sag config check` with `sag.yaml` that sets `storage.aws.credentials` and `storage.aws.region` and no `storage.aws.profile` gives exit 0. | unit: `TestStorageAWSCredentialsOnly` | 1 |
+| SG-AC32 | `sag storage login` with `storage.aws.profile` set and no terminal attached exits 3 with an error message. | unit: `TestStorageLoginProfile_NoTerminal` | 1 |
+| SG-AC33 | `sag storage login --static` with `storage.aws.credentials` set and a valid key and secret creates the Podman secret with the label `sag.kind=storage`. | unit: `TestStorageLoginStatic_WritesSecret` | 1 |
+| SG-AC34 | When `storage.aws.profile` matches a dependency's AWS profile by `AccountId` and `RoleName` in the cached SSO token, the daemon uses the most recent token from either source. | unit: `TestSelectStorageIdentitySecret_PeerNewerExpiresAt` | 1 |
+| SG-AC35 | `sag bootstrap` with `storage.aws.profile` set and no terminal attached and `sag-storage-aws.sso` absent exits 3 with `ErrStorageNoTerminal` message. | unit: `TestBootstrapStorageLoginNoTerminal` | 1 |
 
 - SG-AC7 to SG-AC10, SG-AC17, SG-AC21 and SG-AC24 also run on the Debian test machine with its pinned Podman.
 

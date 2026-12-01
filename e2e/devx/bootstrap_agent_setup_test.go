@@ -62,7 +62,8 @@ func DXAC46_BootstrapAgentSetup(t *testing.T, ctx context.Context) {
 			"--autostart", "no",
 			"--agent-setup", "claude-code=yes",
 			"--agent-setup", "pi=no",
-			"--deny-rules", "no")
+			"--deny-rules", "no",
+			"--allow-tools", "no")
 		cmd.Env = env
 		var stdoutBuf, stderrBuf strings.Builder
 		cmd.Stdout = &stdoutBuf
@@ -157,7 +158,8 @@ func DXAC46_BootstrapAgentSetup(t *testing.T, ctx context.Context) {
 			"--autostart", "no",
 			"--agent-setup", "claude-code=yes",
 			"--agent-setup", "pi=no",
-			"--deny-rules", "no")
+			"--deny-rules", "no",
+			"--allow-tools", "no")
 		cmd.Env = env
 		var stdoutBuf, stderrBuf strings.Builder
 		cmd.Stdout = &stdoutBuf

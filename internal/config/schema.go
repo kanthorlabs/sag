@@ -39,6 +39,7 @@ type rawStorage struct {
 type rawStorageAWS struct {
 	Region      string `yaml:"region"`
 	Credentials string `yaml:"credentials"`
+	Profile     string `yaml:"profile"`
 }
 
 type rawStorageGroup struct {

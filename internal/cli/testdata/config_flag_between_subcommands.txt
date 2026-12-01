@@ -11,6 +11,7 @@ usage:
   sag credential list [--json]
   sag credential inspect <name> [--json]
   sag credential delete <name>
+  sag storage login [--static]
   sag logs daemon [--follow] [--since <duration>] [--tail <n>]
   sag logs audit [--date <YYYY-MM-DD>]
   sag agent setup <claude-code|pi>

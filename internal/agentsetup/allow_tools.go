@@ -14,7 +14,17 @@ import (
 	"github.com/kanthorlabs/sag/internal/stepline"
 )
 
-var sagAllowTools = mcpserver.ToolNames()
+func sagAllowTools() []string {
+	return mcpToolRules("sag", mcpserver.ToolNames())
+}
+
+func mcpToolRules(serverKey string, tools []string) []string {
+	rules := make([]string, 0, len(tools))
+	for _, tool := range tools {
+		rules = append(rules, "mcp__"+serverKey+"__"+tool)
+	}
+	return rules
+}
 
 func applyAllowTools(_ context.Context, opts Options, dir string) error {
 	out := stepline.New(agentOut)
@@ -26,7 +36,7 @@ func applyAllowTools(_ context.Context, opts Options, dir string) error {
 	if err != nil {
 		return err
 	}
-	next := appendMissingRules(current, sagAllowTools)
+	next := appendMissingRules(current, sagAllowTools())
 	if len(next) == len(current) {
 		out.Line(stepline.StatusOK, "allow-tools", "")
 		return nil

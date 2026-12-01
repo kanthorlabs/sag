@@ -40,6 +40,17 @@ func NewFromRegion(ctx context.Context, region string) (*Backend, error) {
 	return New(cfg), nil
 }
 
+func NewFromProfile(ctx context.Context, region, profile string) (*Backend, error) {
+	cfg, err := awsconfig.LoadDefaultConfig(ctx,
+		awsconfig.WithRegion(region),
+		awsconfig.WithSharedConfigProfile(profile),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return New(cfg), nil
+}
+
 func NewDaemon(ctx context.Context, region, credentialsName string) (*Backend, error) {
 	credPath := "/run/secrets/" + credentialsName
 	cfg, err := awsconfig.LoadDefaultConfig(ctx,
@@ -50,6 +61,14 @@ func NewDaemon(ctx context.Context, region, credentialsName string) (*Backend, e
 		return nil, err
 	}
 	return New(cfg), nil
+}
+
+func NewDaemonSSO(region string, creds aws.CredentialsProvider) *Backend {
+	cfg := aws.Config{
+		Region:      region,
+		Credentials: creds,
+	}
+	return New(cfg)
 }
 
 func (b *Backend) Put(ctx context.Context, name string, value secret.Credential, labels map[string]string) error {
@@ -236,6 +255,14 @@ func isTimeoutErr(err error) bool {
 	}
 	var te timeoutError
 	return errors.As(err, &te) && te.Timeout()
+}
+
+func (b *Backend) Check(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	maxResults := int32(1)
+	_, err := b.client.ListSecrets(ctx, &awssm.ListSecretsInput{MaxResults: &maxResults})
+	return err
 }
 
 var _ secret.SecureStorage = (*Backend)(nil)

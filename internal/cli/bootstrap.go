@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/kanthorlabs/sag/internal/bootstrap"
+	"github.com/kanthorlabs/sag/internal/credential"
 	"github.com/kanthorlabs/sag/internal/deps"
 	"github.com/kanthorlabs/sag/internal/prompt"
 	"github.com/kanthorlabs/sag/internal/stepline"
@@ -44,6 +45,10 @@ func bootstrapCmd(args []string, std IO) int {
 	}
 	var sudoRefusal *deps.SudoRefusal
 	if errors.As(err, &sudoRefusal) {
+		fmt.Fprintf(std.Err, "sag: %v\n", err)
+		return ExitRefusal
+	}
+	if errors.Is(err, credential.ErrStorageNoTerminal) {
 		fmt.Fprintf(std.Err, "sag: %v\n", err)
 		return ExitRefusal
 	}
