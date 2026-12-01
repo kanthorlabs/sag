@@ -4,6 +4,8 @@ exit:2
 Usage of bootstrap:
   -agent-setup value
     	<harness>=yes|no
+  -allow-tools string
+    	yes|no
   -auto-approve value
     	approve install of <name>@<version>
   -autostart string

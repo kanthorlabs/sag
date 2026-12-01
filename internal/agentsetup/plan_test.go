@@ -91,6 +91,7 @@ func TestResolveAnswersNoAWSSSMNoTerminalNoFlag(t *testing.T) {
 		Harness:     HarnessClaudeCode,
 		SAGYamlPath: sagPath,
 		DenyRules:   "no",
+		AllowTools:  "no",
 		Asker:       noTerminalAsker(),
 	}
 	answers, err := resolveAnswers(opts, opts.Asker)
@@ -110,6 +111,7 @@ func TestResolveAnswersNoAWSSSMNoTerminalFlagYes(t *testing.T) {
 		Harness:     HarnessClaudeCode,
 		SAGYamlPath: sagPath,
 		DenyRules:   "no",
+		AllowTools:  "no",
 		LoginHook:   "yes",
 		Asker:       noTerminalAsker(),
 	}
@@ -130,6 +132,7 @@ func TestResolveAnswersAWSSSMNoTerminalNoFlag(t *testing.T) {
 		Harness:     HarnessClaudeCode,
 		SAGYamlPath: sagPath,
 		DenyRules:   "no",
+		AllowTools:  "no",
 		Asker:       noTerminalAsker(),
 	}
 	_, err := resolveAnswers(opts, opts.Asker)

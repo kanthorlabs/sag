@@ -69,6 +69,9 @@ func parseBootstrapFlags(args []string, std IO) (bootstrap.Flags, bool) {
 	var denyRules string
 	fs.StringVar(&denyRules, "deny-rules", "", "yes|no")
 
+	var allowTools string
+	fs.StringVar(&allowTools, "allow-tools", "", "yes|no")
+
 	var shellProfile string
 	fs.StringVar(&shellProfile, "shell-profile", "", "yes|no")
 
@@ -91,6 +94,9 @@ func parseBootstrapFlags(args []string, std IO) (bootstrap.Flags, bool) {
 		return bootstrap.Flags{}, false
 	}
 	if !validYesNoFlag("--deny-rules", denyRules, std.Err) {
+		return bootstrap.Flags{}, false
+	}
+	if !validYesNoFlag("--allow-tools", allowTools, std.Err) {
 		return bootstrap.Flags{}, false
 	}
 	if !validYesNoFlag("--shell-profile", shellProfile, std.Err) {
@@ -119,6 +125,7 @@ func parseBootstrapFlags(args []string, std IO) (bootstrap.Flags, bool) {
 	flags.AutoApprove = autoApprove
 	flags.Autostart = autostart
 	flags.DenyRules = denyRules
+	flags.AllowTools = allowTools
 	flags.ShellProfile = shellProfile
 	flags.Guard = guard
 	flags.LoginHook = loginHook

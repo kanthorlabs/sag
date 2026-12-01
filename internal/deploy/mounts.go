@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/kanthorlabs/sag/internal/config"
+	"github.com/kanthorlabs/sag/internal/depsecret"
 	"github.com/kanthorlabs/sag/internal/secret"
 )
 
@@ -36,7 +37,7 @@ func DepSecretNames(cfg *config.Config) []string {
 	var names []string
 	for depName, d := range cfg.Dependencies {
 		if d.Kind == "aws-ssm" {
-			names = append(names, "sag-dep-"+depName+".sso")
+			names = append(names, depsecret.SecretName(depName))
 		}
 	}
 	slices.Sort(names)

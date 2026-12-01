@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/kanthorlabs/sag/internal/depsecret"
 	"github.com/kanthorlabs/sag/internal/depstatus"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
@@ -89,7 +90,7 @@ func storeDependencySecret(ctx context.Context, name string, profile map[string]
 		return fmt.Errorf("marshal sso secret: %w", err)
 	}
 
-	secName := "sag-dep-" + name + ".sso"
+	secName := depsecret.SecretName(name)
 	cred := secret.NewCredential(secName, data)
 
 	if err := opts.Backend.Put(ctx, secName, cred, map[string]string{"sag.dep": name}); err != nil {

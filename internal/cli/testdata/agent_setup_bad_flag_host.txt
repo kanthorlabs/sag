@@ -3,6 +3,8 @@ exit:2
 --- stderr ---
 flag provided but not defined: -bogus
 Usage of agent setup:
+  -allow-tools string
+    	yes|no
   -deny-rules string
     	yes|no
   -guard string
