@@ -298,6 +298,43 @@ Replace `123456789012` with your SAG account and `sag-prod-role` with the IAM ro
 
 ---
 
+## 5. Run more than one instance
+
+Each instance uses a separate config dir, container name, volume, secrets, and port. This separates two tenants or two environments into two independent SAG processes on one machine.
+
+### Create a config dir and a `sag.yaml`
+
+```sh
+mkdir -p ~/.config/sag-prod
+```
+
+Write `~/.config/sag-prod/sag.yaml`:
+
+```yaml
+instance:
+  name: sag-prod
+  port: 9443
+```
+
+The name must match `^[a-z][a-z0-9-]{0,30}$`. Every host-visible identifier uses the name: container, volume, secret prefix, MCP server key, and skill file path.
+
+### Bootstrap and register credentials
+
+```sh
+SAG_CONFIG_DIR=~/.config/sag-prod sag bootstrap
+SAG_CONFIG_DIR=~/.config/sag-prod sag credential create <name> --kind postgres --agent claude-code
+```
+
+### Set up agents
+
+```sh
+SAG_CONFIG_DIR=~/.config/sag-prod sag agent setup claude-code
+```
+
+Agent setup writes the MCP server key `sag-prod`, allow rules `mcp__sag-prod__*`, and the skill file at `~/.claude/skills/sag-prod/SKILL.md`. Both instances run in parallel. Each tailnet port and each MCP server key remain distinct.
+
+---
+
 ## 4. What SAG does not do
 
 - **One SAG instance for all tenants.** One container and one audit file serve every resource. There is no per-tenant process or per-tenant log file.

@@ -342,6 +342,45 @@ Only `y` or `yes` approves. With approval, bootstrap runs `sudo tailscale set --
 
 ---
 
+## Run more than one instance
+
+Each SAG instance uses a separate config dir, container name, volume, secrets, and port. The instance name drives every host-visible identifier.
+
+### 1. Create a config dir for the second instance
+
+```sh
+mkdir -p ~/.config/sag-e2e
+```
+
+### 2. Write a `sag.yaml` with an `instance` section
+
+```yaml
+instance:
+  name: sag-e2e
+  port: 9443
+```
+
+Absent fields take their default values. The name must match `^[a-z][a-z0-9-]{0,30}$`.
+
+### 3. Bootstrap the second instance
+
+```sh
+SAG_CONFIG_DIR=~/.config/sag-e2e sag bootstrap
+```
+
+### 4. Register databases and set up agents
+
+```sh
+SAG_CONFIG_DIR=~/.config/sag-e2e sag credential create <name> --kind postgres --agent claude-code
+SAG_CONFIG_DIR=~/.config/sag-e2e sag agent setup claude-code
+```
+
+Agent setup writes the MCP server key `sag-e2e` and allow rules `mcp__sag-e2e__*` for the second instance. The skill file lands at `~/.claude/skills/sag-e2e/SKILL.md`.
+
+Both instances run at the same time. Each tailnet machine exposes a separate port and each agent config uses a separate MCP server key.
+
+---
+
 ## Security model
 
 ### What SAG protects

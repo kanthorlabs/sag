@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/prompt"
 )
 
@@ -23,6 +24,7 @@ const (
 
 type Options struct {
 	Harness      Harness
+	Names        instance.Names
 	Sub          string
 	URL          string
 	CfgDir       string
@@ -40,6 +42,13 @@ type Options struct {
 	DeferCATrust bool
 	AnswersPath  string
 	Asker        prompt.Asker
+}
+
+func (o Options) inst() instance.Names {
+	if o.Names.Name == "" {
+		return instance.Default()
+	}
+	return o.Names
 }
 
 type ResolvedAnswers struct {

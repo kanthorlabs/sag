@@ -281,7 +281,7 @@ func TestJWTNotInArgsOrEnv(t *testing.T) {
 	}
 
 	origCheck := checkContainerRunning
-	checkContainerRunning = func(_ context.Context, _ string) bool { return true }
+	checkContainerRunning = func(_ context.Context, _ string, _ string) bool { return true }
 	defer func() { checkContainerRunning = origCheck }()
 
 	_ = run(context.Background(), opts)

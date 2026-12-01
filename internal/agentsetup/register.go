@@ -64,7 +64,8 @@ func registerMCP(ctx context.Context, opts Options, jwtFunc func() (secret.Crede
 
 	caPath := filepath.Join(opts.CfgDir, "ca.pem")
 
-	keptJWT, keptURL := readKeptEntry(mcpFile, opts.Harness)
+	serverKey := opts.inst().MCPServerKey()
+	keptJWT, keptURL := readKeptEntry(mcpFile, serverKey, opts.Harness)
 	if keptJWT != "" && keptURL == opts.URL {
 		keptSub := subFromRawJWT(keptJWT)
 		if keptSub == opts.Sub {
@@ -85,7 +86,7 @@ func registerMCP(ctx context.Context, opts Options, jwtFunc func() (secret.Crede
 		return err
 	}
 	entry := buildEntry(opts.Harness, opts.URL, jwtCred)
-	keyPath := []string{"mcpServers", "sag"}
+	keyPath := []string{"mcpServers", serverKey}
 	if err := writeJSONMode(mcpFile, keyPath, entry, 0o600); err != nil {
 		return err
 	}
@@ -114,7 +115,7 @@ func buildEntry(h Harness, url string, cred secret.Credential) any {
 	}
 }
 
-func readKeptEntry(mcpFile string, h Harness) (jwtStr, url string) {
+func readKeptEntry(mcpFile, serverKey string, h Harness) (jwtStr, url string) {
 	data, err := os.ReadFile(mcpFile)
 	if err != nil {
 		return "", ""
@@ -131,7 +132,7 @@ func readKeptEntry(mcpFile string, h Harness) (jwtStr, url string) {
 	if err := json.Unmarshal(mcpRaw, &servers); err != nil {
 		return "", ""
 	}
-	sagRaw, ok := servers["sag"]
+	sagRaw, ok := servers[serverKey]
 	if !ok {
 		return "", ""
 	}
@@ -191,8 +192,8 @@ func ensureMode0600(path string) error {
 func harnessPathsFromOpts(opts Options) HarnessPaths {
 	switch opts.Harness {
 	case HarnessPi:
-		return PiPaths(opts.Env["PI_CODING_AGENT_DIR"], opts.Home)
+		return PiPaths(opts.Env["PI_CODING_AGENT_DIR"], opts.Home, opts.inst())
 	default:
-		return ClaudeCodePaths(opts.Env["CLAUDE_CONFIG_DIR"], opts.Home)
+		return ClaudeCodePaths(opts.Env["CLAUDE_CONFIG_DIR"], opts.Home, opts.inst())
 	}
 }

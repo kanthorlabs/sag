@@ -12,9 +12,9 @@ import (
 
 const loginHookCommand = "sag credential refresh --expired --quiet"
 const loginHookMarker = "// managed by sag agent setup"
-const preToolUseMatcher = "mcp__sag__.*"
 
 func installLoginHookClaudeCode(opts Options, paths HarnessPaths) error {
+	preToolUseMatcher := opts.inst().AllowPattern()
 	out := stepline.New(agentOut)
 	settingsPath := paths.SettingsFile
 	if settingsPath == "" {
@@ -25,7 +25,7 @@ func installLoginHookClaudeCode(opts Options, paths HarnessPaths) error {
 	if err != nil {
 		return err
 	}
-	ptuPresent := loginHookPreToolUsePresent(settingsPath)
+	ptuPresent := loginHookPreToolUsePresent(settingsPath, preToolUseMatcher)
 
 	if ssPresent && ptuPresent {
 		out.Line(stepline.StatusOK, "login-hook claude-code", "")
@@ -159,7 +159,7 @@ func loginHookClaudeCodePresent(settingsPath string) (bool, error) {
 	return false, nil
 }
 
-func loginHookPreToolUsePresent(settingsPath string) bool {
+func loginHookPreToolUsePresent(settingsPath, matcher string) bool {
 	data, err := os.ReadFile(settingsPath)
 	if err != nil {
 		return false
@@ -178,7 +178,7 @@ func loginHookPreToolUsePresent(settingsPath string) bool {
 		return false
 	}
 	for _, m := range top.Hooks.PreToolUse {
-		if m.Matcher != preToolUseMatcher {
+		if m.Matcher != matcher {
 			continue
 		}
 		for _, h := range m.Hooks {

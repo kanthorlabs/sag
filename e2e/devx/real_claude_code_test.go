@@ -17,6 +17,7 @@ import (
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
 	"github.com/kanthorlabs/sag/internal/agentsetup"
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 func init() {
@@ -165,7 +166,7 @@ func DXAC47_RealClaudeCode(t *testing.T, ctx context.Context) {
 
 func userJWT(t *testing.T, home string) string {
 	t.Helper()
-	data, err := os.ReadFile(agentsetup.ClaudeCodePaths("", home).MCPFile)
+	data, err := os.ReadFile(agentsetup.ClaudeCodePaths("", home, instance.Default()).MCPFile)
 	if err != nil {
 		t.Fatalf("DXAC47: read .claude.json: %v", err)
 	}

@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 func TestSkillInstallWritesFile(t *testing.T) {
@@ -26,7 +28,7 @@ func TestSkillInstallWritesFile(t *testing.T) {
 	if err := installSkill(context.Background(), opts); err != nil {
 		t.Fatalf("installSkill: %v", err)
 	}
-	paths := ClaudeCodePaths(dir, dir)
+	paths := ClaudeCodePaths(dir, dir, instance.Default())
 	data, err := os.ReadFile(paths.SkillFile)
 	if err != nil {
 		t.Fatalf("read skill file: %v", err)
@@ -38,7 +40,7 @@ func TestSkillInstallWritesFile(t *testing.T) {
 
 func TestSkillInstallSkipsWithoutMarker(t *testing.T) {
 	dir := t.TempDir()
-	paths := ClaudeCodePaths(dir, dir)
+	paths := ClaudeCodePaths(dir, dir, instance.Default())
 	if err := os.MkdirAll(filepath.Dir(paths.SkillFile), 0o700); err != nil {
 		t.Fatal(err)
 	}

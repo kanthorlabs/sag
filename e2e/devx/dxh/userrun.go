@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/kanthorlabs/sag/internal/agentsetup"
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 type UserSnapshot struct {
@@ -99,8 +100,8 @@ func Snapshot(dir string) (UserSnapshot, error) {
 		cfgDir: cfgDir,
 	}
 
-	cc := agentsetup.ClaudeCodePaths("", home)
-	pi := agentsetup.PiPaths("", home)
+	cc := agentsetup.ClaudeCodePaths("", home, instance.Default())
+	pi := agentsetup.PiPaths("", home, instance.Default())
 	sources := map[string]string{
 		"claude.json":          cc.MCPFile,
 		"claude-settings.json": cc.SettingsFile,
@@ -135,8 +136,8 @@ func CheckNoSAGEntries(home string) error {
 	cfgDir := CfgDir(home)
 	shell := os.Getenv("SHELL")
 	zdot := os.Getenv("ZDOTDIR")
-	cc := agentsetup.ClaudeCodePaths("", home)
-	pi := agentsetup.PiPaths("", home)
+	cc := agentsetup.ClaudeCodePaths("", home, instance.Default())
+	pi := agentsetup.PiPaths("", home, instance.Default())
 	var found []string
 
 	if data, err := os.ReadFile(cc.MCPFile); err == nil {
@@ -196,8 +197,8 @@ func CompareSAGEntries(s UserSnapshot) error {
 		cfgDir = CfgDir(home)
 	}
 
-	cc := agentsetup.ClaudeCodePaths("", home)
-	pi := agentsetup.PiPaths("", home)
+	cc := agentsetup.ClaudeCodePaths("", home, instance.Default())
+	pi := agentsetup.PiPaths("", home, instance.Default())
 
 	type check struct {
 		key     string
@@ -383,8 +384,8 @@ func TeardownHarnessFiles(ctx context.Context, r Runner, home string) error {
 	cfgDir := CfgDir(home)
 	shell := os.Getenv("SHELL")
 	zdot := os.Getenv("ZDOTDIR")
-	cc := agentsetup.ClaudeCodePaths("", home)
-	pi := agentsetup.PiPaths("", home)
+	cc := agentsetup.ClaudeCodePaths("", home, instance.Default())
+	pi := agentsetup.PiPaths("", home, instance.Default())
 	var errs []string
 
 	if _, err := r.Output(ctx, "claude", "mcp", "remove", "sag", "-s", "user"); err != nil {

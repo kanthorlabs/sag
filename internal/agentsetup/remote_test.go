@@ -203,7 +203,7 @@ func TestVariableHeaderIsOtherForm(t *testing.T) {
 	}
 	writeJSONToFile(t, mcpFile, variableEntry)
 
-	conflict := checkMCPFile(mcpFile, "https://127.0.0.1:8443/mcp")
+	conflict := checkMCPFile(mcpFile, "https://127.0.0.1:8443/mcp", "sag")
 	if conflict == "" {
 		t.Fatal("TestVariableHeaderIsOtherForm: want conflict for variable header, got empty")
 	}
@@ -224,7 +224,7 @@ func TestVariableHeaderIsOtherForm(t *testing.T) {
 	}
 	writeJSONToFile(t, mcpFile, bearerEntry)
 
-	conflict2 := checkMCPFile(mcpFile, "https://127.0.0.1:8443/mcp")
+	conflict2 := checkMCPFile(mcpFile, "https://127.0.0.1:8443/mcp", "sag")
 	if conflict2 != "" {
 		t.Fatalf("TestVariableHeaderIsOtherForm: bearer entry should not be another form, got %q", conflict2)
 	}

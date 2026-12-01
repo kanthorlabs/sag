@@ -89,9 +89,10 @@ func verifyClaudeCode(ctx context.Context, opts Options, env []string, dir strin
 		return false, "", err
 	}
 	output, _ := runVerifyChild(ctx, harnessCmd, []string{"mcp", "list"}, env, dir)
+	prefix := opts.inst().MCPServerKey() + ": "
 	for _, line := range strings.Split(string(output), "\n") {
 		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "sag: ") {
+		if strings.HasPrefix(trimmed, prefix) {
 			if strings.Contains(trimmed, "✔ Connected") {
 				return true, trimmed, nil
 			}
@@ -107,7 +108,7 @@ func verifyPi(ctx context.Context, opts Options, env []string, dir string) (bool
 		return false, "", err
 	}
 	output, _ := runVerifyChild(ctx, harnessCmd, []string{"mcp", "list", "--json"}, env, dir)
-	state := parsePiMCPState(output)
+	state := parsePiMCPState(output, opts.inst().MCPServerKey())
 	if state == "connected" {
 		return true, "", nil
 	}
@@ -121,7 +122,7 @@ type piMCPListOutput struct {
 	} `json:"servers"`
 }
 
-func parsePiMCPState(data []byte) string {
+func parsePiMCPState(data []byte, serverKey string) string {
 	data = bytes.TrimSpace(data)
 	if len(data) == 0 {
 		return ""
@@ -131,7 +132,7 @@ func parsePiMCPState(data []byte) string {
 		return ""
 	}
 	for _, s := range result.Servers {
-		if s.Name == "sag" {
+		if s.Name == serverKey {
 			return s.State
 		}
 	}

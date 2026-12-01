@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/kanthorlabs/sag/internal/core"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/mcpserver"
 	"github.com/kanthorlabs/sag/internal/sql"
 )
@@ -48,6 +49,52 @@ func TestDXAC49_SkillNamesToolsAndCodes(t *testing.T) {
 		if !bytes.Contains(skillMD, needle) {
 			t.Errorf("SKILL.md missing error code backtick form %s", needle)
 		}
+	}
+}
+
+func TestSkillDefaultByteIdentical(t *testing.T) {
+	content := buildSkillContent("claude-code", instance.Default())
+	if !bytes.Equal(content, buildSkillContent("claude-code", instance.Names{})) {
+		t.Error("default name via zero Names differs from explicit Default()")
+	}
+	wantToolNames := []string{
+		"mcp__sag__" + mcpserver.ListResourcesName,
+		"mcp__sag__" + sql.CapabilityName + "_" + sql.OperationListTables,
+		"mcp__sag__" + sql.CapabilityName + "_" + sql.OperationDescribeTable,
+		"mcp__sag__" + sql.CapabilityName + "_" + sql.OperationQuery,
+	}
+	for _, name := range wantToolNames {
+		if !bytes.Contains(content, []byte(name)) {
+			t.Errorf("default skill content missing tool name %q", name)
+		}
+	}
+	if !bytes.Contains(content, []byte("name: sag")) {
+		t.Error("default skill content missing 'name: sag'")
+	}
+}
+
+func TestSkillNonDefaultInstanceReplacesNames(t *testing.T) {
+	inst := instance.Names{Name: "sag-e2e", Port: 9443, Image: instance.DefaultImage}
+	content := buildSkillContent("claude-code", inst)
+	wantToolNames := []string{
+		"mcp__sag-e2e__" + mcpserver.ListResourcesName,
+		"mcp__sag-e2e__" + sql.CapabilityName + "_" + sql.OperationListTables,
+		"mcp__sag-e2e__" + sql.CapabilityName + "_" + sql.OperationDescribeTable,
+		"mcp__sag-e2e__" + sql.CapabilityName + "_" + sql.OperationQuery,
+	}
+	for _, name := range wantToolNames {
+		if !bytes.Contains(content, []byte(name)) {
+			t.Errorf("non-default skill content missing tool name %q", name)
+		}
+	}
+	if bytes.Contains(content, []byte("mcp__sag__")) {
+		t.Error("non-default skill content still contains mcp__sag__")
+	}
+	if !bytes.Contains(content, []byte("name: sag-e2e")) {
+		t.Error("non-default skill content missing 'name: sag-e2e'")
+	}
+	if bytes.Contains(content, []byte("name: sag\n")) {
+		t.Error("non-default skill content still contains 'name: sag'")
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/prompt"
 )
 
@@ -41,14 +42,15 @@ func TestAllowToolsAdds4RulesAndKeepsOtherKeys(t *testing.T) {
 		t.Error("key 'other' was removed")
 	}
 
+	wantRules := instanceAllowTools(instance.Default())
 	rules := mustReadAllowTools(t, settings)
-	for _, rule := range sagAllowTools {
+	for _, rule := range wantRules {
 		if !slices.Contains(rules, rule) {
 			t.Errorf("rule %q missing after apply", rule)
 		}
 	}
-	if len(rules) != len(sagAllowTools) {
-		t.Errorf("allow rules count = %d; want %d", len(rules), len(sagAllowTools))
+	if len(rules) != len(wantRules) {
+		t.Errorf("allow rules count = %d; want %d", len(rules), len(wantRules))
 	}
 }
 
@@ -67,9 +69,10 @@ func TestAllowToolsNoDuplicate(t *testing.T) {
 		t.Fatalf("second applyAllowTools: %v", err)
 	}
 
+	wantRules := instanceAllowTools(instance.Default())
 	rules := mustReadAllowTools(t, filepath.Join(dir, "settings.json"))
-	if len(rules) != len(sagAllowTools) {
-		t.Errorf("allow rules count after second apply = %d; want %d (duplicate added)", len(rules), len(sagAllowTools))
+	if len(rules) != len(wantRules) {
+		t.Errorf("allow rules count after second apply = %d; want %d (duplicate added)", len(rules), len(wantRules))
 	}
 }
 
@@ -114,11 +117,12 @@ func TestAllowToolsPreservesUserRules(t *testing.T) {
 		t.Fatalf("applyAllowTools: %v", err)
 	}
 
+	wantRules := instanceAllowTools(instance.Default())
 	rules := mustReadAllowTools(t, settings)
 	if !slices.Contains(rules, "MyCustomTool") {
 		t.Error("user rule 'MyCustomTool' was removed")
 	}
-	for _, rule := range sagAllowTools {
+	for _, rule := range wantRules {
 		if !slices.Contains(rules, rule) {
 			t.Errorf("sag rule %q missing after apply", rule)
 		}
@@ -214,10 +218,42 @@ func TestAllowToolsSymlinkKept(t *testing.T) {
 		t.Error("settings.json is no longer a symlink after applyAllowTools")
 	}
 
+	wantRules := instanceAllowTools(instance.Default())
 	rules := mustReadAllowTools(t, link)
-	for _, rule := range sagAllowTools {
+	for _, rule := range wantRules {
 		if !slices.Contains(rules, rule) {
 			t.Errorf("rule %q missing via symlink", rule)
+		}
+	}
+}
+
+func TestAllowToolsNonDefaultInstance(t *testing.T) {
+	dir := t.TempDir()
+	restore := testWriteJSON(t)
+	defer restore()
+
+	inst := instance.Names{Name: "sag-e2e", Port: 9443, Image: instance.DefaultImage}
+	opts := Options{
+		Harness:    HarnessClaudeCode,
+		Names:      inst,
+		AllowTools: "yes",
+	}
+	if err := applyAllowTools(context.Background(), opts, dir); err != nil {
+		t.Fatalf("applyAllowTools: %v", err)
+	}
+
+	wantRules := instanceAllowTools(inst)
+	rules := mustReadAllowTools(t, filepath.Join(dir, "settings.json"))
+	for _, rule := range wantRules {
+		if !slices.Contains(rules, rule) {
+			t.Errorf("rule %q missing for non-default instance", rule)
+		}
+	}
+
+	defaultRules := instanceAllowTools(instance.Default())
+	for _, rule := range defaultRules {
+		if slices.Contains(rules, rule) {
+			t.Errorf("default rule %q present for non-default instance", rule)
 		}
 	}
 }

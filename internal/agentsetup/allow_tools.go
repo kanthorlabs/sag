@@ -10,23 +10,33 @@ import (
 	"path/filepath"
 
 	"github.com/kanthorlabs/sag/internal/hoststate"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/mcpserver"
 	"github.com/kanthorlabs/sag/internal/stepline"
 )
 
-var sagAllowTools = mcpserver.ToolNames()
+func instanceAllowTools(inst instance.Names) []string {
+	prefix := "mcp__" + inst.MCPServerKey() + "__"
+	names := mcpserver.ToolNames()
+	rules := make([]string, len(names))
+	for i, n := range names {
+		rules[i] = prefix + n
+	}
+	return rules
+}
 
 func applyAllowTools(_ context.Context, opts Options, dir string) error {
 	out := stepline.New(agentOut)
 	if opts.Harness != HarnessClaudeCode {
 		return nil
 	}
+	allowTools := instanceAllowTools(opts.inst())
 	settingsPath := filepath.Join(dir, "settings.json")
 	current, err := readAllowTools(settingsPath)
 	if err != nil {
 		return err
 	}
-	next := appendMissingRules(current, sagAllowTools)
+	next := appendMissingRules(current, allowTools)
 	if len(next) == len(current) {
 		out.Line(stepline.StatusOK, "allow-tools", "")
 		return nil

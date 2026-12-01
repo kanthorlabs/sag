@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 func TestPreToolUseHookAddedWithYes(t *testing.T) {
@@ -13,7 +15,7 @@ func TestPreToolUseHookAddedWithYes(t *testing.T) {
 	restore := testWriteJSON(t)
 	defer restore()
 
-	paths := ClaudeCodePaths(dir, dir)
+	paths := ClaudeCodePaths(dir, dir, instance.Default())
 	opts := Options{Harness: HarnessClaudeCode, LoginHook: "yes", CfgDir: dir}
 
 	if err := installLoginHookClaudeCode(opts, paths); err != nil {
@@ -62,7 +64,7 @@ func TestPreToolUseHookAddedWithYes(t *testing.T) {
 
 	ptuFound := false
 	for _, m := range top.Hooks.PreToolUse {
-		if m.Matcher != preToolUseMatcher {
+		if m.Matcher != instance.Default().AllowPattern() {
 			continue
 		}
 		for _, h := range m.Hooks {
@@ -75,7 +77,7 @@ func TestPreToolUseHookAddedWithYes(t *testing.T) {
 		}
 	}
 	if !ptuFound {
-		t.Errorf("PreToolUse entry with matcher %q and command %q not found", preToolUseMatcher, loginHookCommand)
+		t.Errorf("PreToolUse entry with matcher %q and command %q not found", instance.Default().AllowPattern(), loginHookCommand)
 	}
 }
 
@@ -84,7 +86,7 @@ func TestPreToolUseHookSecondRunIdempotent(t *testing.T) {
 	restore := testWriteJSON(t)
 	defer restore()
 
-	paths := ClaudeCodePaths(dir, dir)
+	paths := ClaudeCodePaths(dir, dir, instance.Default())
 	opts := Options{Harness: HarnessClaudeCode, LoginHook: "yes", CfgDir: dir}
 
 	if err := installLoginHookClaudeCode(opts, paths); err != nil {
@@ -111,7 +113,7 @@ func TestPreToolUseHookNoAddsNeither(t *testing.T) {
 	restore := testWriteJSON(t)
 	defer restore()
 
-	paths := ClaudeCodePaths(dir, dir)
+	paths := ClaudeCodePaths(dir, dir, instance.Default())
 	opts := Options{Harness: HarnessClaudeCode, LoginHook: "no", CfgDir: dir}
 
 	if err := installLoginHookClaudeCode(opts, paths); err != nil {
@@ -131,7 +133,7 @@ func TestPreToolUseHookAddedWhenOnlySessionStartPresent(t *testing.T) {
 	restore := testWriteJSON(t)
 	defer restore()
 
-	paths := ClaudeCodePaths(dir, dir)
+	paths := ClaudeCodePaths(dir, dir, instance.Default())
 
 	existing := `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"sag credential refresh --expired --quiet","timeout":300}]}]}}`
 	if err := os.WriteFile(paths.SettingsFile, []byte(existing), 0o600); err != nil {
@@ -165,7 +167,7 @@ func TestPreToolUseHookAddedWhenOnlySessionStartPresent(t *testing.T) {
 
 	ptuFound := false
 	for _, m := range top.Hooks.PreToolUse {
-		if m.Matcher != preToolUseMatcher {
+		if m.Matcher != instance.Default().AllowPattern() {
 			continue
 		}
 		for _, h := range m.Hooks {
@@ -188,7 +190,7 @@ func TestPreToolUseHookBothPresentPrintsOK(t *testing.T) {
 	SetOut(&buf)
 	defer SetOut(os.Stdout)
 
-	paths := ClaudeCodePaths(dir, dir)
+	paths := ClaudeCodePaths(dir, dir, instance.Default())
 	opts := Options{Harness: HarnessClaudeCode, LoginHook: "yes", CfgDir: dir}
 
 	if err := installLoginHookClaudeCode(opts, paths); err != nil {

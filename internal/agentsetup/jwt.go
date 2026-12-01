@@ -17,7 +17,7 @@ var execPodmanExec = func(ctx context.Context, podmanPath string, args []string)
 
 func issueJWT(ctx context.Context, opts Options) (secret.Credential, error) {
 	out, err := execPodmanExec(ctx, opts.PodmanPath,
-		[]string{"exec", "sag", "sag", "agent", "issue", opts.Sub})
+		[]string{"exec", opts.inst().Container(), "sag", "agent", "issue", opts.Sub})
 	if err != nil {
 		return secret.Credential{}, fmt.Errorf("agent issue %s: %w", opts.Sub, err)
 	}

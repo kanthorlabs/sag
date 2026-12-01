@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/stepline"
 )
 
@@ -21,7 +22,7 @@ func installSkill(ctx context.Context, opts Options) error {
 		return err
 	}
 
-	content := buildSkillContent(opts.Sub)
+	content := buildSkillContent(opts.Sub, opts.inst())
 
 	existing, err := os.ReadFile(skillFile)
 	if err == nil {
@@ -38,9 +39,13 @@ func installSkill(ctx context.Context, opts Options) error {
 	return nil
 }
 
-func buildSkillContent(sub string) []byte {
+func buildSkillContent(sub string, inst instance.Names) []byte {
 	content := string(skillMD)
 	content = strings.ReplaceAll(content, "--agent <sub>", "--agent "+sub)
+	if inst.Name != "" && inst.Name != instance.DefaultName {
+		content = strings.ReplaceAll(content, "name: "+instance.DefaultName, "name: "+inst.Name)
+		content = strings.ReplaceAll(content, "mcp__"+instance.DefaultName+"__", "mcp__"+inst.Name+"__")
+	}
 	if !strings.HasSuffix(content, "\n") {
 		content += "\n"
 	}

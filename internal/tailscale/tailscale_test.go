@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/stepline"
 )
 
@@ -64,7 +65,7 @@ func TestSkipReasons(t *testing.T) {
 		cmd := &testCmd{responses: map[string]func() ([]byte, error){
 			"ip -4": func() ([]byte, error) { return nil, errors.New("not connected") },
 		}}
-		state, err := Detect(context.Background(), cmd)
+		state, err := Detect(context.Background(), cmd, instance.Default())
 		if err != nil {
 			t.Fatalf("Detect: %v", err)
 		}
@@ -77,7 +78,7 @@ func TestSkipReasons(t *testing.T) {
 		cmd := &testCmd{responses: map[string]func() ([]byte, error){
 			"ip -4": func() ([]byte, error) { return []byte("192.168.1.10\n"), nil },
 		}}
-		state, err := Detect(context.Background(), cmd)
+		state, err := Detect(context.Background(), cmd, instance.Default())
 		if err != nil {
 			t.Fatalf("Detect: %v", err)
 		}
@@ -90,7 +91,7 @@ func TestSkipReasons(t *testing.T) {
 		cmd := &testCmd{responses: map[string]func() ([]byte, error){
 			"ip -4": func() ([]byte, error) { return []byte("0.0.0.0\n"), nil },
 		}}
-		state, err := Detect(context.Background(), cmd)
+		state, err := Detect(context.Background(), cmd, instance.Default())
 		if err != nil {
 			t.Fatalf("Detect: %v", err)
 		}
@@ -107,7 +108,7 @@ func TestServeRuleMatch(t *testing.T) {
 			return []byte(`{"TCP":{"8443":{"TCPForward":"127.0.0.1:8443"}}}`), nil
 		},
 	}}
-	state, err := Detect(context.Background(), cmd)
+	state, err := Detect(context.Background(), cmd, instance.Default())
 	if err != nil {
 		t.Fatalf("Detect: %v", err)
 	}
@@ -119,6 +120,49 @@ func TestServeRuleMatch(t *testing.T) {
 	}
 	if state.OtherTarget {
 		t.Fatal("OtherTarget = true; want false")
+	}
+}
+
+func TestServeRuleMatchNonDefaultPort(t *testing.T) {
+	inst := instance.Names{Name: "sag-e2e", Port: 9443, Image: instance.DefaultImage}
+	cmd := &testCmd{responses: map[string]func() ([]byte, error){
+		"ip -4": func() ([]byte, error) { return []byte("100.64.1.1\n"), nil },
+		"serve status --json": func() ([]byte, error) {
+			return []byte(`{"TCP":{"9443":{"TCPForward":"127.0.0.1:9443"}}}`), nil
+		},
+	}}
+	state, err := Detect(context.Background(), cmd, inst)
+	if err != nil {
+		t.Fatalf("Detect: %v", err)
+	}
+	if state.SkipReason != "" {
+		t.Fatalf("unexpected SkipReason %q", state.SkipReason)
+	}
+	if !state.HasSAGRule {
+		t.Fatal("HasSAGRule = false; want true")
+	}
+	if state.OtherTarget {
+		t.Fatal("OtherTarget = true; want false")
+	}
+}
+
+func TestDetectIgnoresOtherPort(t *testing.T) {
+	inst := instance.Names{Name: "sag-e2e", Port: 9443, Image: instance.DefaultImage}
+	cmd := &testCmd{responses: map[string]func() ([]byte, error){
+		"ip -4": func() ([]byte, error) { return []byte("100.64.1.1\n"), nil },
+		"serve status --json": func() ([]byte, error) {
+			return []byte(`{"TCP":{"8443":{"TCPForward":"127.0.0.1:8443"}}}`), nil
+		},
+	}}
+	state, err := Detect(context.Background(), cmd, inst)
+	if err != nil {
+		t.Fatalf("Detect: %v", err)
+	}
+	if state.HasSAGRule {
+		t.Fatal("HasSAGRule = true for wrong port; want false")
+	}
+	if state.OtherTarget {
+		t.Fatal("OtherTarget = true; want false (rule is on another port, not our port)")
 	}
 }
 
@@ -140,7 +184,7 @@ func TestOtherTargetConflict(t *testing.T) {
 					return []byte(statusJSON), nil
 				},
 			}}
-			state, err := Detect(context.Background(), cmd)
+			state, err := Detect(context.Background(), cmd, instance.Default())
 			if err != nil {
 				t.Fatalf("Detect: %v", err)
 			}
@@ -161,7 +205,7 @@ func TestFunnelConflict(t *testing.T) {
 			return []byte(`{"AllowFunnel":{"ts-node:8443":true}}`), nil
 		},
 	}}
-	state, err := Detect(context.Background(), cmd)
+	state, err := Detect(context.Background(), cmd, instance.Default())
 	if err != nil {
 		t.Fatalf("Detect: %v", err)
 	}
@@ -179,7 +223,7 @@ func TestNoServeWhenRulePresent(t *testing.T) {
 	cmd := &testCmd{responses: map[string]func() ([]byte, error){}}
 
 	state := State{HasSAGRule: true}
-	if err := Apply(context.Background(), state, cmd, out); err != nil {
+	if err := Apply(context.Background(), state, cmd, out, instance.Default()); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 
@@ -202,7 +246,7 @@ func TestNeverFunnel(t *testing.T) {
 	}}
 
 	state := State{HasSAGRule: false}
-	if err := Apply(context.Background(), state, cmd, out); err != nil {
+	if err := Apply(context.Background(), state, cmd, out, instance.Default()); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 
@@ -214,5 +258,29 @@ func TestNeverFunnel(t *testing.T) {
 
 	if !strings.Contains(buf.String(), "install tailscale-serve") {
 		t.Fatalf("Apply did not write install line when rule absent; got %q", buf.String())
+	}
+}
+
+func TestApplyUsesInstancePort(t *testing.T) {
+	inst := instance.Names{Name: "sag-e2e", Port: 9443, Image: instance.DefaultImage}
+	var buf bytes.Buffer
+	out := stepline.New(&buf)
+	cmd := &testCmd{responses: map[string]func() ([]byte, error){
+		"serve --bg --tcp 9443 tcp://127.0.0.1:9443": func() ([]byte, error) { return nil, nil },
+	}}
+
+	state := State{HasSAGRule: false}
+	if err := Apply(context.Background(), state, cmd, out, inst); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+
+	found := false
+	for _, call := range cmd.recorded {
+		if call == "serve --bg --tcp 9443 tcp://127.0.0.1:9443" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("Apply did not call serve with port 9443; calls: %v", cmd.recorded)
 	}
 }
