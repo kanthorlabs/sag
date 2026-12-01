@@ -98,9 +98,18 @@ func TestUpdateDescription(t *testing.T) {
 	opts.Description = "new text"
 	opts.HasDesc = true
 	opts.Out = &out
+	var configCheckCount int
+	opts.configCheckFn = func(_ []byte) error {
+		configCheckCount++
+		return nil
+	}
 
 	if err := Update(context.Background(), opts); err != nil {
 		t.Fatalf("Update: %v", err)
+	}
+
+	if configCheckCount != 1 {
+		t.Errorf("configCheckFn called %d times; want exactly 1", configCheckCount)
 	}
 
 	data, err := os.ReadFile(filepath.Join(dir, "sag.yaml"))
