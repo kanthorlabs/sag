@@ -21,7 +21,15 @@ import (
 const defaultPort = 5432
 
 var (
-	errDSNFormat      = errors.New("connection secret is not a postgres URL with user, password, host, port, and database only")
+	errDSNWhitespace  = errors.New("connection secret has leading or trailing whitespace")
+	errDSNParse       = errors.New("connection secret is not a valid URL; percent-encode special characters in the user and password (for example @ as %40, % as %25, / as %2F)")
+	errDSNScheme      = errors.New("connection secret scheme must be postgres or postgresql")
+	errDSNOpaque      = errors.New("connection secret must start with postgres://")
+	errDSNUser        = errors.New("connection secret has no user")
+	errDSNHost        = errors.New("connection secret has no host")
+	errDSNPort        = errors.New("connection secret port must be a number from 1 to 65535")
+	errDSNDatabase    = errors.New("connection secret has no database name in the path")
+	errDSNDBSlash     = errors.New("connection secret database name contains /")
 	errDSNQuery       = errors.New("connection secret has query parameters or a fragment")
 	errDSNMultiHost   = errors.New("connection secret has more than one host")
 	errTLSCAEmpty     = errors.New("tls_ca has no PEM certificate")
@@ -67,37 +75,46 @@ func connConfig(cfg core.ResourceConfig, cred secret.Credential) (*pgx.ConnConfi
 }
 
 func parseDSN(dsn string) (dsnFields, error) {
+	if dsn != strings.TrimSpace(dsn) {
+		return dsnFields{}, errDSNWhitespace
+	}
 	u, err := url.Parse(dsn)
 	if err != nil {
-		return dsnFields{}, errDSNFormat
+		return dsnFields{}, errDSNParse
 	}
 	if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawFragment != "" {
 		return dsnFields{}, errDSNQuery
 	}
 	if u.Scheme != "postgres" && u.Scheme != "postgresql" {
-		return dsnFields{}, errDSNFormat
+		return dsnFields{}, errDSNScheme
+	}
+	if u.Opaque != "" {
+		return dsnFields{}, errDSNOpaque
 	}
 	if strings.Contains(u.Host, ",") {
 		return dsnFields{}, errDSNMultiHost
 	}
-	if u.Opaque != "" || u.User == nil || u.User.Username() == "" {
-		return dsnFields{}, errDSNFormat
+	if u.User == nil || u.User.Username() == "" {
+		return dsnFields{}, errDSNUser
 	}
 	host := u.Hostname()
 	if host == "" {
-		return dsnFields{}, errDSNFormat
+		return dsnFields{}, errDSNHost
 	}
 	port := uint16(defaultPort)
 	if p := u.Port(); p != "" {
 		n, err := strconv.ParseUint(p, 10, 16)
 		if err != nil || n == 0 {
-			return dsnFields{}, errDSNFormat
+			return dsnFields{}, errDSNPort
 		}
 		port = uint16(n)
 	}
 	database := strings.TrimPrefix(u.Path, "/")
-	if database == "" || strings.Contains(database, "/") {
-		return dsnFields{}, errDSNFormat
+	if database == "" {
+		return dsnFields{}, errDSNDatabase
+	}
+	if strings.Contains(database, "/") {
+		return dsnFields{}, errDSNDBSlash
 	}
 	password, _ := u.User.Password()
 	return dsnFields{host: host, port: port, database: database, user: u.User.Username(), password: password}, nil

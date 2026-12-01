@@ -242,7 +242,7 @@ func TestOpenWrapsSQLOpener(t *testing.T) {
 
 func TestOpenFailureLogsCause(t *testing.T) {
 	r := openWith(t, "postgres", testDSN+"\n", fakeApprovals{}, nil)
-	if !strings.Contains(r.log.String(), `"msg":"resource open failed"`) || !strings.Contains(r.log.String(), "connection secret is not a postgres URL") {
+	if !strings.Contains(r.log.String(), `"msg":"resource open failed"`) || !strings.Contains(r.log.String(), "connection secret has leading or trailing whitespace") {
 		t.Fatalf("log lacks the open cause:\n%s", r.log.String())
 	}
 	if strings.Contains(r.log.String(), testDSNPassword) || strings.Contains(r.log.String(), "db.example.net") {
