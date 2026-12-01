@@ -33,6 +33,7 @@ devx v1 targets developer machines only:
 | `sag service start` | Host | Start SAG. On macOS, the start at login runs this command. |
 | `sag service stop` | Host | Stop SAG. |
 | `sag credential create` | Host | Validate and store one credential, and add its resource. |
+| `sag import` | Host | Import many resources and dependencies from one file. |
 | `sag credential list` | Host | Show all resources and their credential metadata. |
 | `sag credential inspect` | Host | Show one resource and its credential metadata. |
 | `sag credential delete` | Host | Remove one resource and its credentials after a typed confirmation. |
