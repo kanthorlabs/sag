@@ -33,9 +33,9 @@ func run(ctx context.Context, opts Options) error {
 	}
 
 	mode := ModeLocal
-	if opts.URL != "" && opts.URL != "https://localhost:8443/mcp" {
+	if opts.URL != "" && opts.URL != opts.inst().MCPURL() {
 		var err error
-		mode, err = ParseURL(opts.URL)
+		mode, err = ParseURL(opts.URL, opts.inst())
 		if err != nil {
 			return err
 		}
@@ -198,9 +198,9 @@ func planOnly(ctx context.Context, opts Options) (Plan, error) {
 		opts.GOOS = "darwin"
 	}
 	mode := ModeLocal
-	if opts.URL != "" && opts.URL != "https://localhost:8443/mcp" {
+	if opts.URL != "" && opts.URL != opts.inst().MCPURL() {
 		var err error
-		mode, err = ParseURL(opts.URL)
+		mode, err = ParseURL(opts.URL, opts.inst())
 		if err != nil {
 			return Plan{}, err
 		}
@@ -374,8 +374,8 @@ func resolveAnswers(opts Options, asker prompt.Asker) (ResolvedAnswers, error) {
 
 	if opts.Harness == HarnessClaudeCode {
 		settingsPath := paths.SettingsFile
-		ssPresent, _ := loginHookClaudeCodePresent(settingsPath)
-		present := ssPresent && loginHookPreToolUsePresent(settingsPath, opts.inst().AllowPattern())
+		ssPresent, _ := loginHookClaudeCodePresent(settingsPath, instanceLoginHookCommand(opts))
+		present := ssPresent && loginHookPreToolUsePresent(settingsPath, opts.inst().AllowPattern(), instanceLoginHookCommand(opts))
 		if !present {
 			if hasAWSSSMDep(opts.SAGYamlPath) || opts.LoginHook == "yes" {
 				storedVal := ""

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/kanthorlabs/sag/internal/stepline"
 )
@@ -13,19 +14,27 @@ import (
 const loginHookCommand = "sag credential refresh --expired --quiet"
 const loginHookMarker = "// managed by sag agent setup"
 
+func instanceLoginHookCommand(opts Options) string {
+	if opts.inst().IsDefault() {
+		return loginHookCommand
+	}
+	return "SAG_CONFIG_DIR='" + strings.ReplaceAll(opts.CfgDir, "'", `'\''`) + "' " + loginHookCommand
+}
+
 func installLoginHookClaudeCode(opts Options, paths HarnessPaths) error {
 	preToolUseMatcher := opts.inst().AllowPattern()
+	hookCommand := instanceLoginHookCommand(opts)
 	out := stepline.New(agentOut)
 	settingsPath := paths.SettingsFile
 	if settingsPath == "" {
 		return nil
 	}
 
-	ssPresent, err := loginHookClaudeCodePresent(settingsPath)
+	ssPresent, err := loginHookClaudeCodePresent(settingsPath, hookCommand)
 	if err != nil {
 		return err
 	}
-	ptuPresent := loginHookPreToolUsePresent(settingsPath, preToolUseMatcher)
+	ptuPresent := loginHookPreToolUsePresent(settingsPath, preToolUseMatcher, hookCommand)
 
 	if ssPresent && ptuPresent {
 		out.Line(stepline.StatusOK, "login-hook claude-code", "")
@@ -44,7 +53,7 @@ func installLoginHookClaudeCode(opts Options, paths HarnessPaths) error {
 			"hooks": []any{
 				map[string]any{
 					"type":    "command",
-					"command": loginHookCommand,
+					"command": hookCommand,
 					"timeout": 300,
 				},
 			},
@@ -89,7 +98,7 @@ func installLoginHookClaudeCode(opts Options, paths HarnessPaths) error {
 			"hooks": []any{
 				map[string]any{
 					"type":    "command",
-					"command": loginHookCommand,
+					"command": hookCommand,
 					"timeout": 300,
 				},
 			},
@@ -132,7 +141,7 @@ func installLoginHookClaudeCode(opts Options, paths HarnessPaths) error {
 	return nil
 }
 
-func loginHookClaudeCodePresent(settingsPath string) (bool, error) {
+func loginHookClaudeCodePresent(settingsPath, command string) (bool, error) {
 	data, err := os.ReadFile(settingsPath)
 	if err != nil {
 		return false, nil
@@ -151,7 +160,7 @@ func loginHookClaudeCodePresent(settingsPath string) (bool, error) {
 	}
 	for _, matcher := range top.Hooks.SessionStart {
 		for _, h := range matcher.Hooks {
-			if h.Command == loginHookCommand {
+			if h.Command == command {
 				return true, nil
 			}
 		}
@@ -159,7 +168,7 @@ func loginHookClaudeCodePresent(settingsPath string) (bool, error) {
 	return false, nil
 }
 
-func loginHookPreToolUsePresent(settingsPath, matcher string) bool {
+func loginHookPreToolUsePresent(settingsPath, matcher, command string) bool {
 	data, err := os.ReadFile(settingsPath)
 	if err != nil {
 		return false
@@ -182,7 +191,7 @@ func loginHookPreToolUsePresent(settingsPath, matcher string) bool {
 			continue
 		}
 		for _, h := range m.Hooks {
-			if h.Command == loginHookCommand {
+			if h.Command == command {
 				return true
 			}
 		}
