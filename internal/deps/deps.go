@@ -97,6 +97,7 @@ type Deps struct {
 	AskAptInstall       func(name, candidate, pin string) (bool, error)
 	IsAbsent            func() bool
 	StopBeforeInstall   func() bool
+	AcceptPodmanVersion bool
 	Out                 stepline.Writer
 	Print               io.Writer
 }
@@ -144,8 +145,16 @@ func (d Deps) makeReleaseItem(ctx context.Context, item pins.Item, podmanPath st
 		}
 		switch {
 		case cmp < 0:
-			d.Out.Line(stepline.StatusFail, item.Name, "installed "+version+", pin "+item.Version)
-			return PlanItem{}, &OlderError{Name: item.Name, Installed: version, Pin: item.Version}
+			if d.AcceptPodmanVersion {
+				pi.Newer = true
+				d.Out.Line(stepline.StatusWarn, item.Name, "installed "+version+", pin "+item.Version)
+			} else {
+				d.Out.Line(stepline.StatusFail, item.Name, "installed "+version+", pin "+item.Version)
+				if d.Print != nil {
+					fmt.Fprintln(d.Print, "run sag bootstrap --accept-podman-version to keep the installed Podman at your own risk")
+				}
+				return PlanItem{}, &OlderError{Name: item.Name, Installed: version, Pin: item.Version}
+			}
 		case cmp == 0:
 			d.Out.Line(stepline.StatusOK, item.Name, version)
 		case cmp > 0:
@@ -197,9 +206,17 @@ func (d Deps) makeAptItem(ctx context.Context, item pins.Item, podmanPath string
 	if err != nil {
 		return PlanItem{}, fmt.Errorf("deps: apt version parse: %w", err)
 	}
+	olderAccepted := false
 	if cmp < 0 {
-		d.Out.Line(stepline.StatusFail, item.Name, "candidate "+candidate+", pin "+item.Version)
-		return PlanItem{}, &AptOlderCandidateError{Name: item.Name, Candidate: candidate, Pin: item.Version}
+		if !d.AcceptPodmanVersion {
+			d.Out.Line(stepline.StatusFail, item.Name, "candidate "+candidate+", pin "+item.Version)
+			if d.Print != nil {
+				fmt.Fprintln(d.Print, "run sag bootstrap --accept-podman-version to keep the installed Podman at your own risk")
+			}
+			return PlanItem{}, &AptOlderCandidateError{Name: item.Name, Candidate: candidate, Pin: item.Version}
+		}
+		d.Out.Line(stepline.StatusWarn, item.Name, "candidate "+candidate+", pin "+item.Version)
+		olderAccepted = true
 	}
 
 	absent := d.IsAbsent != nil && d.IsAbsent()
@@ -235,7 +252,7 @@ func (d Deps) makeAptItem(ctx context.Context, item pins.Item, podmanPath string
 			}
 		}
 		pi.Approve = approved
-	} else {
+	} else if !olderAccepted {
 		if cmp == 0 {
 			d.Out.Line(stepline.StatusOK, item.Name, candidate)
 		} else {
