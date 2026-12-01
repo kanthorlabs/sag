@@ -827,6 +827,7 @@ JSON write rule. Sections 12.4, 12.5, and 12.7 use it for each harness file:
 - Change only the named key. Decode only the top level and each object on the path of that key. Keep each other value as raw JSON.
 - Each number literal and each string of another value keeps its exact text. Key order and white space can change.
 - The encoder does not escape `<`, `>`, and `&` (`SetEscapeHTML(false)`).
+- The JSON files use a 2-space indent with a trailing newline.
 - Write a temporary file in the directory of the file, then rename it.
 - The new file keeps the mode of the old file. A new file gets mode 0600. The MCP configuration file always ends with mode 0600.
 - When the path is a symbolic link, write the temporary file in the directory of the link target, then rename it to the target. The link stays.

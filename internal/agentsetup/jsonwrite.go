@@ -45,10 +45,17 @@ func writeJSONFull(path string, keyPath []string, value any, forcedMode fs.FileM
 		return err
 	}
 
-	out, err := marshalNoEscape(top)
+	compact, err := marshalNoEscape(top)
 	if err != nil {
 		return err
 	}
+
+	var indented bytes.Buffer
+	if err := json.Indent(&indented, compact, "", "  "); err != nil {
+		return err
+	}
+	indented.WriteByte('\n')
+	out := indented.Bytes()
 
 	dir := filepath.Dir(target)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
