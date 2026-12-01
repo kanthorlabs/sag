@@ -12,7 +12,6 @@ import (
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/secret/awssm"
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
-	"github.com/kanthorlabs/sag/internal/storagesecret"
 )
 
 var errStorageSSOMissing = errors.New("storage sso secret not loaded")
@@ -43,7 +42,8 @@ func NewSSOBackend(region string, provider *awssso.Provider) *awssm.Backend {
 }
 
 func buildStorageProvider(creds map[string]secret.Credential, store *depstore.Store, scrubber scrub.Scrubber, names instance.Names) (*awssso.Provider, error) {
-	cred, ok := creds[storagesecret.SecretName]
+	secretName := names.StorageSSOSecret()
+	cred, ok := creds[secretName]
 	if !ok {
 		return nil, errStorageSSOMissing
 	}
@@ -53,16 +53,16 @@ func buildStorageProvider(creds map[string]secret.Credential, store *depstore.St
 	}
 	ssoSec = selectStorageIdentitySecret(store, creds, ssoSec, names)
 	provider := awssso.NewProvider(ssoSec, func(v string) {
-		scrubber.Add(secret.NewCredential(storagesecret.SecretName+"-tok", []byte(v)))
+		scrubber.Add(secret.NewCredential(secretName+"-tok", []byte(v)))
 	}, awssso.SSOEndpointOptions{})
 	if ssoSec.AccessToken != "" {
-		scrubber.Add(secret.NewCredential(storagesecret.SecretName+"-access", []byte(ssoSec.AccessToken)))
+		scrubber.Add(secret.NewCredential(secretName+"-access", []byte(ssoSec.AccessToken)))
 	}
 	if ssoSec.RefreshToken != "" {
-		scrubber.Add(secret.NewCredential(storagesecret.SecretName+"-refresh", []byte(ssoSec.RefreshToken)))
+		scrubber.Add(secret.NewCredential(secretName+"-refresh", []byte(ssoSec.RefreshToken)))
 	}
 	if ssoSec.ClientSecret != "" {
-		scrubber.Add(secret.NewCredential(storagesecret.SecretName+"-client-secret", []byte(ssoSec.ClientSecret)))
+		scrubber.Add(secret.NewCredential(secretName+"-client-secret", []byte(ssoSec.ClientSecret)))
 	}
 	return provider, nil
 }

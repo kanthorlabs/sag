@@ -14,7 +14,6 @@ import (
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/secret/awssm"
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
-	"github.com/kanthorlabs/sag/internal/storagesecret"
 )
 
 const storageCheckTimeout = 30 * time.Second
@@ -38,7 +37,8 @@ func storageCheck(args []string, std IO) int {
 
 	switch {
 	case cfg.Storage.AWS.Profile != "":
-		raw, err := os.ReadFile(filepath.Join(paths.Secrets, storagesecret.SecretName))
+		secretName := cfg.Instance.StorageSSOSecret()
+		raw, err := os.ReadFile(filepath.Join(paths.Secrets, secretName))
 		if err != nil {
 			fmt.Fprintf(std.Out, "fail storage aws\n")
 			fmt.Fprintf(std.Err, "sag: storage check: %s\n", scrubber.String(err.Error()))
@@ -51,10 +51,10 @@ func storageCheck(args []string, std IO) int {
 			return ExitFailure
 		}
 		if ssoSec.AccessToken != "" {
-			scrubber.Add(secret.NewCredential(storagesecret.SecretName+"-access", []byte(ssoSec.AccessToken)))
+			scrubber.Add(secret.NewCredential(secretName+"-access", []byte(ssoSec.AccessToken)))
 		}
 		provider := awssso.NewProvider(ssoSec, func(v string) {
-			scrubber.Add(secret.NewCredential(storagesecret.SecretName+"-tok", []byte(v)))
+			scrubber.Add(secret.NewCredential(secretName+"-tok", []byte(v)))
 		}, awssso.SSOEndpointOptions{})
 		backend = daemon.NewSSOBackend(cfg.Storage.AWS.Region, provider)
 	case cfg.Storage.AWS.Credentials != "":
