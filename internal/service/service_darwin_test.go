@@ -173,7 +173,7 @@ func TestHealthzTimeoutTailsLog(t *testing.T) {
 func TestLaunchAgentPlist(t *testing.T) {
 	binPath := "/usr/local/bin/sag"
 	logDir := "/Users/test/Library/Logs/sag"
-	plist := buildPlist(launchAgentLabel, binPath, logDir)
+	plist := buildPlist("net.kanthorlabs.sag", binPath, logDir)
 
 	if !strings.Contains(plist, "net.kanthorlabs.sag") {
 		t.Error("plist missing label")
@@ -262,8 +262,8 @@ func TestUnchangedPlistNoReload(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	plist := buildPlist(launchAgentLabel, "/usr/local/bin/sag", logDir)
-	plistPath := filepath.Join(laDir, launchAgentLabel+".plist")
+	plist := buildPlist("net.kanthorlabs.sag", "/usr/local/bin/sag", logDir)
+	plistPath := filepath.Join(laDir, "net.kanthorlabs.sag"+".plist")
 	if err := os.WriteFile(plistPath, []byte(plist), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +337,7 @@ func TestNoGUIDomainWarns(t *testing.T) {
 	if !strings.Contains(out.String(), "warn autostart") {
 		t.Errorf("expected warn autostart line, got: %q", out.String())
 	}
-	plistPath := filepath.Join(home, "Library", "LaunchAgents", launchAgentLabel+".plist")
+	plistPath := filepath.Join(home, "Library", "LaunchAgents", "net.kanthorlabs.sag"+".plist")
 	if _, err := os.Stat(plistPath); err != nil {
 		t.Errorf("plist not written: %v", err)
 	}
@@ -352,8 +352,8 @@ func TestAutostartDisableRemovesPlist(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	plist := buildPlist(launchAgentLabel, "/usr/local/bin/sag", logDir)
-	plistPath := filepath.Join(laDir, launchAgentLabel+".plist")
+	plist := buildPlist("net.kanthorlabs.sag", "/usr/local/bin/sag", logDir)
+	plistPath := filepath.Join(laDir, "net.kanthorlabs.sag"+".plist")
 	if err := os.WriteFile(plistPath, []byte(plist), 0o644); err != nil {
 		t.Fatal(err)
 	}
