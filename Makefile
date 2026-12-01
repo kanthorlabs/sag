@@ -22,7 +22,7 @@ E2E_TEST := $(GO) test -tags e2e -json -count=1 -timeout 30m
 SHARED_ROOT := $(patsubst %/.git,%,$(shell git rev-parse --path-format=absolute --git-common-dir))
 DEVX_LOCK := $(SHARED_ROOT)/.dev/claims/devx-e2e.lock
 
-.PHONY: build build-devxtest image image-conformance test test-integration e2e e2e-devx e2e-devx-unit e2e-matrix contract-check testhash rds-ca
+.PHONY: build build-devxtest image image-conformance test test-integration e2e e2e-devx e2e-devx-report e2e-devx-unit e2e-matrix contract-check testhash rds-ca
 
 build:
 	CGO_ENABLED=1 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/sag ./cmd/sag
@@ -86,7 +86,12 @@ e2e-devx:
 		-run '^TestDevx$(SUITE)$$/.*$(if $(RUN),/($(RUN)))' \
 		./e2e/devx/ > $(REPORT)/devx-$(SUITE)/events.json; \
 	$(GO) run ./e2e/cmd/acreport -suite devx -layer $(LAYER) -phase $(PHASE) \
-		$(if $(RUN),-run '$(RUN)' -in $(REPORT)/devx-$(SUITE)/events.json,$$(for f in $(REPORT)/devx-*/events.json; do printf -- '-in %s ' "$$f"; done)) \
+		$(if $(RUN),-run '$(RUN)',-scope suite) -in $(REPORT)/devx-$(SUITE)/events.json \
+		-out $(REPORT)
+
+e2e-devx-report:
+	$(GO) run ./e2e/cmd/acreport -suite devx -layer $(LAYER) -phase $(PHASE) \
+		$$(for f in $(REPORT)/devx-*/events.json; do printf -- '-in %s ' "$$f"; done) \
 		-out $(REPORT)
 
 e2e-devx-unit:
