@@ -257,3 +257,40 @@ func marshalForTest(t *testing.T, v any) []byte {
 	}
 	return data
 }
+
+func TestReadJWTTrimsSurroundingWhitespace(t *testing.T) {
+	sub := "alice"
+	jwtStr := remoteTestJWT(t, sub)
+
+	cases := []struct {
+		name  string
+		input string
+	}{
+		{"leading space", " " + jwtStr + "\n"},
+		{"trailing space", jwtStr + " \n"},
+		{"leading and trailing spaces", "  " + jwtStr + "  \n"},
+		{"leading tab", "\t" + jwtStr + "\n"},
+		{"trailing tab", jwtStr + "\t\n"},
+		{"trailing crlf", jwtStr + "\r\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r, w, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Close()
+			go func() {
+				_, _ = fmt.Fprint(w, tc.input)
+				w.Close()
+			}()
+			cred, err := ReadJWT(r, sub)
+			if err != nil {
+				t.Fatalf("ReadJWT(%q): %v", tc.input, err)
+			}
+			if cred.Name() != "jwt-"+sub {
+				t.Fatalf("ReadJWT(%q): name = %q; want jwt-%s", tc.input, cred.Name(), sub)
+			}
+		})
+	}
+}

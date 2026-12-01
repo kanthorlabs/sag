@@ -891,3 +891,32 @@ resources:
 		})
 	}
 }
+
+func TestReadConfirmLineTrimsSurroundingWhitespace(t *testing.T) {
+	cases := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{"leading space", " test-res\n", "test-res"},
+		{"trailing space", "test-res \n", "test-res"},
+		{"leading and trailing spaces", "  test-res  \n", "test-res"},
+		{"leading tab", "\ttest-res\n", "test-res"},
+		{"trailing tab", "test-res\t\n", "test-res"},
+		{"trailing crlf", "test-res\r\n", "test-res"},
+		{"inner space kept", " hello world \n", "hello world"},
+		{"whitespace only", "   \n", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tty := writeTTY(t, tc.input)
+			got, err := readConfirmLine(tty)
+			if err != nil {
+				t.Fatalf("readConfirmLine(%q): %v", tc.input, err)
+			}
+			if got != tc.want {
+				t.Fatalf("readConfirmLine(%q) = %q; want %q", tc.input, got, tc.want)
+			}
+		})
+	}
+}

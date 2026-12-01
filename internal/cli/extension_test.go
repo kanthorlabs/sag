@@ -111,7 +111,7 @@ func TestApproveNeedsTerminal(t *testing.T) {
 }
 
 func TestApproveWrongConfirmationStops(t *testing.T) {
-	for _, input := range []string{"", "\n", "other\n", "EXT\n", "ext \n", " ext\n", "ex\n", "ext2\n", "yes\n", "ext\x00\n", "\rext\n"} {
+	for _, input := range []string{"", "\n", "other\n", "EXT\n", "ex\n", "ext2\n", "yes\n", "ext\x00\n"} {
 		f := newApproveFixture(t)
 		std, out, errOut := approveIO(input, true, true)
 		if code := Run([]string{"extension", "approve", "ext"}, std); code != ExitFailure {
@@ -130,7 +130,7 @@ func TestApproveWrongConfirmationStops(t *testing.T) {
 }
 
 func TestApproveWritesRecord(t *testing.T) {
-	for _, input := range []string{"ext\n", "ext\r\n", "ext"} {
+	for _, input := range []string{"ext\n", "ext\r\n", "ext", "ext \n", " ext\n", "\rext\n", " ext \n", "\text\n"} {
 		f := newApproveFixture(t)
 		std, out, errOut := approveIO(input, true, true)
 		if code := Run([]string{"extension", "approve", "ext"}, std); code != ExitOK {
@@ -332,5 +332,30 @@ func TestRevokeBadUsage(t *testing.T) {
 		if !strings.Contains(errOut.String(), "usage") {
 			t.Fatalf("args %q: stderr = %q", args, errOut.String())
 		}
+	}
+}
+
+func TestReadConfirmationTrimsSurroundingWhitespace(t *testing.T) {
+	cases := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{"leading space", " myres\n", "myres"},
+		{"trailing space", "myres \n", "myres"},
+		{"leading and trailing spaces", "  myres  \n", "myres"},
+		{"leading tab", "\tmyres\n", "myres"},
+		{"trailing tab", "myres\t\n", "myres"},
+		{"trailing crlf", "myres\r\n", "myres"},
+		{"inner space kept", " hello world \n", "hello world"},
+		{"whitespace only", "   \n", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := readConfirmation(strings.NewReader(tc.input))
+			if got != tc.want {
+				t.Fatalf("readConfirmation(%q) = %q; want %q", tc.input, got, tc.want)
+			}
+		})
 	}
 }
