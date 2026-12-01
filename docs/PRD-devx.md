@@ -441,7 +441,9 @@ Port check:
 ```
 sag credential create <name> --kind <kind> --agent <sub> [--agent <sub>]... [--description <text>]
     [--tls verify-full|insecure-skip-verify|disable] [--tls-ca <pem-file>]
-    [--backend podman|aws-sm] [--group <group>] [--existing-key <key>] [--stdin] [--accept-failed-check]
+    [--backend podman|aws-sm] [--group <group>] [--existing-key <key>] [--via <dep>] [--stdin] [--accept-failed-check]
+sag credential create <name> --kind aws-ssm --target <id> --region <region> --profile <profile>
+    [--document <doc>] [--accept-failed-check]
 ```
 
 ### 7.2 Kind registry
@@ -581,8 +583,8 @@ sag credential inspect <name> [--json]
 - Exactly one source file outside tests contains the string `--showsecret`: the file of the Podman `ReadGroup` (PRD-groups 4.4).
 - When less than 30 days remain on `<cfg>/ca.pem`, list writes `warn endpoint certificate expires <date>; run sag bootstrap` to standard error.
 - An unreachable backend gives a `warn` line on standard error and exit 0.
-- `--json` of list: `{"credentials": [<object>]}`. `--json` of inspect: one object. The object has exactly the fields of the table.
-- Inspect of an unknown name gives exit 1 with `resource <name> not found`.
+- `--json` of list: `{"credentials": [<object>], "dependencies": [<dep object>]}`. `--json` of inspect of a resource: one resource object. `--json` of inspect of a dependency name: one dependency object. The resource object has exactly the fields of the table above. The dependency object has exactly: `name`, `kind`, `region`, `profile`, `state`, `used_by`, `secret`. The `secret` object has: `name`, `backend`, `exists`, `created_at`. The `target` field (the bastion instance ID) is absent from all JSON output.
+- Inspect of a name that is neither a resource nor a dependency gives exit 1 with `resource <name> not found`.
 - Build step 1 confirms that `podman container inspect` on the development machine lists the secrets of the container. Build step 10 confirms it for the Podman of the Linux machine. When it does not, `secrets[].mounted` is not part of v1, and DX-AC20 reads the Quadlet file. In that case DX-AC2 counts the `Secret=` lines of the Quadlet file.
 
 ### 8.1 Default text output
@@ -591,9 +593,9 @@ Without `--json`, both commands use `text/tabwriter` to align columns. A null po
 
 Each resource appears as a resource block followed by a secrets table. The resource block is an aligned two-column layout: field label (with colon) and value. Labels are: `name:`, `kind:`, `description:`, `tls:`, `agents:`. The `agents:` value is a comma-joined list, or `-` when empty. A blank line separates the resource block from the secrets table. The secrets table header row is: `NAME BACKEND ROLE EXISTS OWNED MOUNTED CREATED`. `CREATED` is RFC 3339 UTC, or `-` when null. `EXISTS` and `MOUNTED` are `true`, `false`, or `-` when null.
 
-`sag credential list` prints one block per resource. A blank line separates consecutive resources. An empty list prints `no credentials` and exits 0.
+`sag credential list` prints one block per resource followed by a blank line and a `dependencies` section. The `dependencies` section header is `dependencies`. Below it, one aligned table lists every dependency with columns: `NAME`, `KIND`, `REGION`, `PROFILE`, `STATE`, `USED-BY`, `SECRET-EXISTS`. `SECRET-EXISTS` is `true`, `false`, or `-` when null. `USED-BY` is a comma-separated list of resource names whose `via` names the dependency, or `-` when none. `STATE` comes from `podman exec sag sag dep status --json`; when the container is not running or the call fails, `STATE` is `unknown` and the command writes `warn dep-status unreachable; dependency state unknown` to standard error and exits 0. A blank line separates consecutive resource blocks. The `target` field is never printed. When there are no resources and no dependencies, `no credentials` is printed and the command exits 0. When there are dependencies but no resources, only the `dependencies` section is printed.
 
-`sag credential inspect <name>` prints the resource block for one resource. It adds `container_running:` as the last field of the resource block when the value is known.
+`sag credential inspect <name>` prints the resource block for one resource. It adds `container_running:` as the last field of the resource block when the value is known. When `<name>` is a dependency name, it prints a dependency block: a two-column layout with labels `name:`, `kind:`, `region:`, `profile:`, `state:`, `used_by:`, followed by a blank line and a secrets table with columns `NAME`, `BACKEND`, `EXISTS`, `CREATED`. The `target` field is never printed.
 
 ## 9. `sag credential delete`
 
@@ -1103,6 +1105,7 @@ Each criterion has one e2e test, except DX-AC44, which is a Node test, and DX-AC
 | DX-AC53 | A process outside Podman listens on `127.0.0.1:8443`. `bootstrap --autostart no` and `sag service start` each exit 1 with the line `fail port 8443 held by <process>`. Another container publishes 8443. Both commands exit 1 with the line `fail port 8443 held by container <name>`. In each case, no file, secret, or container changes. | None | A, B |
 | DX-AC54 | `create` with an RDS endpoint host, `verify-full` and no `--tls-ca` passes the 3 `eu-west-1` roots to the check, stores them as the CA secret, and writes `ok tls-ca amazon-rds eu-west-1`. An explicit `--tls-ca` is kept. `insecure-skip-verify`, `disable` and a host that is not RDS get no CA. | None | A, B |
 | DX-AC55 | The daemon `check` operation: a failure answers the stage and the detail and writes one `credential check failed` line with `resource`, `stage`, `sqlstate` and `error`. A check `via` a ready dependency dials through it. An absent dependency and a dependency that is not ready give stage `dependency`. A pass writes `credential check passed`. The password appears in no answer and no log line. | None | A, B |
+| DX-AC56 | `credential list` with one resource and one dependency prints the resource block and a `dependencies` table. The table has columns `NAME KIND REGION PROFILE STATE USED-BY SECRET-EXISTS`. The `target` field (the bastion instance ID) is absent from text and JSON output. With no resources and no dependencies, `credential list` prints `no credentials`. With a dependency and no resources, `credential list` prints only the `dependencies` section. When the container is not running, `STATE` is `unknown` and a `warn dep-status` line appears on standard error; exit code is 0. `credential list --json` has sibling keys `credentials` and `dependencies`; the dependency object has exactly the fields of PRD-deps 7.6 with no `target` field. `credential inspect <dep-name>` prints the dependency block; `--json` returns the dependency object. `credential inspect <name>` where `<name>` is neither a resource nor a dependency gives exit 1. DX-AC17 must still hold for resource entries. | None | A, B |
 
 ### 17.1 Test environment
 
