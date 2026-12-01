@@ -1,0 +1,4 @@
+exit:2
+--- stdout ---
+--- stderr ---
+sag: --sub: invalid subject "Bad"; must match ^[a-z][a-z0-9-]{0,62}$

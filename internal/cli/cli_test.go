@@ -100,14 +100,12 @@ func TestRunDispatchesEachCommand(t *testing.T) {
 			return ExitOK
 		}})
 	}
+	// version, serve, and config check are now in treeCmds and covered by TestTreeHelp.
 	calls := [][]string{
-		{"serve"},
-		{"config", "check", "--config", "x.yaml"},
 		{"resource", "test", "orders"},
 		{"jwt", "generate", "agent-a", "--name", "A"},
 		{"extension", "approve", "orders"},
 		{"extension", "revoke", "orders"},
-		{"version"},
 	}
 	for _, args := range calls {
 		std, _ := testIO()

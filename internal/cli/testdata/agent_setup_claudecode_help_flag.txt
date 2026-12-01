@@ -1,0 +1,18 @@
+exit:2
+--- stdout ---
+--- stderr ---
+Usage of agent setup:
+  -allow-tools string
+    	yes|no
+  -deny-rules string
+    	yes|no
+  -guard string
+    	yes|no
+  -login-hook string
+    	yes|no
+  -shell-profile string
+    	yes|no
+  -sub string
+    	JWT subject (default: harness name)
+  -url string
+    	MCP server URL (default "https://localhost:8443/mcp")

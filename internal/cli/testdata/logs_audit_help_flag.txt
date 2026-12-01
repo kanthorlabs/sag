@@ -1,0 +1,6 @@
+exit:2
+--- stdout ---
+--- stderr ---
+Usage of logs audit:
+  -date string
+    	 (default "2026-12-01")

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -18,15 +17,19 @@ import (
 
 const configCheckUsage = "usage: sag config check [--config <path>]"
 
-func configCheck(args []string, std IO) int {
-	flags := flag.NewFlagSet("config check", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	path := flags.String("config", paths.Config, "")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
+func configCheckNewFlags() *flag.FlagSet {
+	fs := flag.NewFlagSet("sag config check", flag.ContinueOnError)
+	fs.String("config", paths.Config, "`path` to the config file")
+	return fs
+}
+
+func configCheckRun(fs *flag.FlagSet, positionals []string, std IO) int {
+	if len(positionals) != 0 {
 		fmt.Fprintln(std.Err, configCheckUsage)
 		return ExitUsage
 	}
-	cfg, err := config.Load(*path)
+	configPath := fs.Lookup("config").Value.String()
+	cfg, err := config.Load(configPath)
 	if err != nil {
 		return fail(std, err)
 	}
