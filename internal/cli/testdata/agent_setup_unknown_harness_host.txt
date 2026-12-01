@@ -1,0 +1,4 @@
+exit:2
+--- stdout ---
+--- stderr ---
+sag: agent setup: unknown harness "badharness"; want claude-code or pi
