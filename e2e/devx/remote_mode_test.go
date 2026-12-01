@@ -49,7 +49,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 		jwtStr := signedJWT(testSub)
 
 		script := fmt.Sprintf(
-			"export XDG_CONFIG_HOME=%s; exec %s agent setup claude-code --url %s --sub %s --deny-rules no",
+			"export XDG_CONFIG_HOME=%s; exec %s agent setup claude-code --allow-tools no --url %s --sub %s --deny-rules no",
 			xdgDir, sagBin, testURL, testSub,
 		)
 		tty, err := dxh.StartTTY(ctx, groupDir, binDir, "/bin/sh", "-c", script)
@@ -90,7 +90,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 		snapBefore := fileChecksumDirs(t, xdgDir, claudeDir)
 
 		env := testEnvWithDirs(xdgDir, claudeDir, binDir)
-		cmd := exec.CommandContext(ctx, sagBin, "agent", "setup", "claude-code",
+		cmd := exec.CommandContext(ctx, sagBin, "agent", "setup", "claude-code", "--allow-tools", "no",
 			"--url", testURL, "--sub", testSub, "--deny-rules", "no")
 		cmd.Env = env
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -128,7 +128,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 		jwtStr := signedJWT(otherSub)
 
 		script := fmt.Sprintf(
-			"export XDG_CONFIG_HOME=%s; exec %s agent setup claude-code --url %s --sub %s --deny-rules no",
+			"export XDG_CONFIG_HOME=%s; exec %s agent setup claude-code --allow-tools no --url %s --sub %s --deny-rules no",
 			xdgDir, sagBin, testURL, testSub,
 		)
 		groupDir := t.TempDir()
@@ -160,7 +160,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 		xdgDir, binDir := setupTestDirs(t, fakeBin)
 		claudeDir := t.TempDir()
 		env := testEnvWithDirs(xdgDir, claudeDir, binDir)
-		cmd := exec.CommandContext(ctx, sagBin, "agent", "setup", "claude-code",
+		cmd := exec.CommandContext(ctx, sagBin, "agent", "setup", "claude-code", "--allow-tools", "no",
 			"--url", "http://127.0.0.1:8443/mcp", "--sub", testSub, "--deny-rules", "no")
 		cmd.Env = env
 		var out bytes.Buffer
@@ -203,7 +203,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 		}
 
 		env := testEnvWithDirs(xdgDir, claudeDir, binDir)
-		cmd := exec.CommandContext(ctx, sagBin, "agent", "setup", "claude-code",
+		cmd := exec.CommandContext(ctx, sagBin, "agent", "setup", "claude-code", "--allow-tools", "no",
 			"--url", testURL, "--sub", testSub, "--deny-rules", "no")
 		cmd.Env = env
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/kanthorlabs/sag/internal/deploy"
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/prompt"
 	"github.com/kanthorlabs/sag/internal/secret"
@@ -324,9 +325,13 @@ func TestStoppedContainerOneShotRevoke(t *testing.T) {
 	}
 
 	sawRun := false
+	wantConfig := deploy.DefaultFlags.Product.ConfigVolume(filepath.Join(dir, "sag.yaml"))
 	for _, a := range cmd.args {
 		if len(a) > 0 && a[0] == "run" {
 			sawRun = true
+			if !slices.Contains(a, wantConfig) {
+				t.Errorf("one-shot run args = %v; want config mount %q", a, wantConfig)
+			}
 		}
 	}
 	if !sawRun {

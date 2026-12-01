@@ -8,9 +8,8 @@ import (
 )
 
 const (
-	DefaultName  = "sag"
-	DefaultPort  = 8443
-	DefaultImage = "docker.io/kanthorlabs/sag:main"
+	DefaultName = "sag"
+	DefaultPort = 8443
 )
 
 var namePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
@@ -22,7 +21,7 @@ type Names struct {
 }
 
 func Default() Names {
-	return Names{Name: DefaultName, Port: DefaultPort, Image: DefaultImage}
+	return Names{Name: DefaultName, Port: DefaultPort}
 }
 
 func ValidateName(name string) error {

@@ -3,10 +3,13 @@
 package devx_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -860,20 +863,26 @@ func DXAC66_UpdateRenameGroup(t *testing.T, ctx context.Context) {
 		}
 
 		_, _ = r.Output(ctx, "podman", "secret", "rm", roItem)
-		if out, err := r.Output(ctx, "podman", "secret", "create", roItem, "-"); err != nil {
+		roBlob, err := json.Marshal(map[string]string{roOld + ".conn": dsn})
+		if err != nil {
+			t.Fatal(err)
+		}
+		roCmd := exec.CommandContext(ctx, "podman", "secret", "create", "--label", "sag.group="+roGroup, roItem, "-")
+		roCmd.Stdin = bytes.NewReader(roBlob)
+		if out, err := roCmd.CombinedOutput(); err != nil {
 			t.Fatalf("DXAC66-ro: create ro item secret: %v; output: %s", err, out)
 		}
 		if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 			t.Fatalf("DXAC66-ro: wait idle: %v", err)
 		}
 
-		code, out := runSAG(t, ctx, []byte(dsn),
+		code, out := runSAG(t, ctx, nil,
 			"credential", "create", roOld,
 			"--kind", "postgres",
 			"--group", roGroup,
+			"--existing-key", roOld+".conn",
 			"--agent", "pi",
 			"--tls", "disable",
-			"--stdin",
 			"--accept-failed-check",
 		)
 		if code != 0 {
@@ -1101,6 +1110,7 @@ func DXAC69_UpdateRenameAdoptsUnowned(t *testing.T, ctx context.Context) {
 func DXAC70_UpdateRenameAWS(t *testing.T, ctx context.Context) {
 	t.Helper()
 	dxh.EnsureBootstrapped(t)
+	dxh.EnsureCanary(t)
 	dxh.EnsureLocalStack(t)
 
 	uid := fmt.Sprintf("%d", os.Getuid())
@@ -1132,7 +1142,19 @@ func DXAC70_UpdateRenameAWS(t *testing.T, ctx context.Context) {
 		}
 	})
 
-	code, out := runSAG(t, ctx, []byte("postgres://user@host.containers.internal:5432/db"),
+	port, err := canaryPGPort(ctx, r)
+	if err != nil {
+		t.Fatalf("DXAC70: get canary PG port: %v", err)
+	}
+	canary := dxh.ActiveCanaryParts
+	dsn := (&url.URL{
+		Scheme: "postgres",
+		User:   url.UserPassword(canary.User, canary.Password),
+		Host:   "host.containers.internal:" + port,
+		Path:   "/" + canary.Database,
+	}).String()
+
+	code, out := runSAG(t, ctx, []byte(dsn),
 		"credential", "create", name,
 		"--kind", "postgres",
 		"--agent", "pi",
@@ -1173,14 +1195,14 @@ func DXAC70_UpdateRenameAWS(t *testing.T, ctx context.Context) {
 	if err != nil {
 		t.Fatalf("DXAC70: get tags for %s: %v", awsNewConn, err)
 	}
-	if tags["sag.resource"] != newName {
-		t.Fatalf("DXAC70: tag sag.resource = %q; want %q", tags["sag.resource"], newName)
+	wantTags := map[string]string{
+		"sag.resource": newName,
+		"sag.kind":     "postgres",
+		"sag.role":     "connection",
+		"sag.instance": "sag",
 	}
-	if tags["sag.kind"] == "" {
-		t.Fatalf("DXAC70: tag sag.kind is empty")
-	}
-	if tags["sag.role"] == "" {
-		t.Fatalf("DXAC70: tag sag.role is empty")
+	if !maps.Equal(tags, wantTags) {
+		t.Fatalf("DXAC70: tags of %s = %v; want exactly %v", awsNewConn, tags, wantTags)
 	}
 
 	copyCode, _ := runSAG(t, ctx, nil, "credential", "copy-aws", "whatever", "whatever-new")
@@ -1293,7 +1315,7 @@ func DXAC72_UpdateNoValueLeak(t *testing.T, ctx context.Context) {
 
 	stdout, stderr, shimDir72, runErr := runSAGSeparateRecorded(t, ctx, "credential", "update", "canary", "--description", "ac72-check")
 	if runErr != nil {
-		t.Fatalf("DXAC72: update: %v", runErr)
+		t.Fatalf("DXAC72: update: %v\nstdout: %s\nstderr: %s", runErr, redactParts(stdout, namedParts), redactParts(stderr, namedParts))
 	}
 	combined := stdout + stderr
 
@@ -1351,4 +1373,13 @@ func DXAC72_UpdateNoValueLeak(t *testing.T, ctx context.Context) {
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("DXAC72: wait idle: %v", err)
 	}
+}
+
+func redactParts(text string, parts map[string]string) string {
+	for _, v := range parts {
+		if v != "" {
+			text = strings.ReplaceAll(text, v, "<redacted>")
+		}
+	}
+	return text
 }

@@ -153,14 +153,7 @@ func credentialUpdate(args []string, std IO) int {
 			execCtx, cancel := context.WithTimeout(ctx, resourceTestTimeout)
 			defer cancel()
 			_, runErr := runner.Run(execCtx, nil, cmdArgs...)
-			if runErr != nil {
-				var re *podman.RunError
-				if errors.As(runErr, &re) && re.Stderr != "" {
-					return errors.New(containerErrorText(re.Stderr))
-				}
-				return runErr
-			}
-			return nil
+			return containerExecError(runErr)
 		},
 		PipeCopy: func(ctx context.Context, catArgs []string, createArgs []string) error {
 			return pipeCopySecret(ctx, runner.Path, catArgs, createArgs)
@@ -222,4 +215,18 @@ func pipeCopySecret(ctx context.Context, podmanPath string, catArgs, createArgs 
 		return fmt.Errorf("secret create: %w", createErr)
 	}
 	return nil
+}
+
+func containerExecError(err error) error {
+	var re *podman.RunError
+	if !errors.As(err, &re) {
+		return err
+	}
+	if re.Stderr != "" {
+		return errors.New(containerErrorText(re.Stderr))
+	}
+	if re.Stdout != "" {
+		return errors.New(containerErrorText(re.Stdout))
+	}
+	return err
 }

@@ -534,7 +534,7 @@ Connection check (rule 12):
 | `podman` (default) | `sag-res-<name>.conn` | `sag-res-<name>.ca` |
 | `aws-sm` | `sag/<name>/conn` | `sag/<name>/ca` |
 
-Each secret gets the labels `sag.resource=<name>`, `sag.kind=<kind>`, and `sag.role=connection` or `sag.role=tls_ca`. On the AWS backend, these three labels are the only tags.
+Each secret gets the labels `sag.resource=<name>`, `sag.kind=<kind>`, and `sag.role=connection` or `sag.role=tls_ca`. Each secret also gets the ownership label `sag.instance=<instance name>` of section 20.1. On the AWS backend, these four labels are the only tags.
 
 `create` holds the lock `<cfg>/lock` and does these steps in this order:
 
@@ -790,7 +790,7 @@ Each criterion is testable and can fail. Register entry functions in `e2e/devx/a
 | DX-AC67 | A test hook makes the service restart (step 10) fail during rename after new secrets are created. `update` calls `RemoveKey` for each added grouped key, deletes the new dedicated secrets, restores `sag.yaml` byte for byte, restarts SAG with the original config, and exits 1. Old dedicated secrets are present. | Test build | A, B |
 | DX-AC68 | A test hook makes old-secret deletion (step 12) fail after a successful rename. `update` exits 0, prints a `warn` line naming each old secret not removed, and the old secrets still exist. | Test build | A, B |
 | DX-AC69 | A backend has a dedicated secret with label `sag.resource=<name>` that `sag.yaml` does not reference. `update --rename` copies it to `sag-res-<new>.<suffix>` with the correct labels, and after `resource test <new>` passes prints `warn secret <old-secret-name> is not owned; remove it with: podman secret rm <old-secret-name>`. The unowned original is still present. `credential inspect <new>` shows the adopted secret. | None | A, B |
-| DX-AC70 | `update --rename <new>` on an aws-sm resource: `podman exec sag sag credential copy-aws` runs for each old AWS secret, the new AWS secrets carry exactly the three tags of section 7.5 with `sag.resource=<new>`, and old AWS secrets are absent after the rename. `sag credential copy-aws` and `sag secret cat` on the host give exit 2. | LocalStack | A, B |
+| DX-AC70 | `update --rename <new>` on an aws-sm resource: `podman exec sag sag credential copy-aws` runs for each old AWS secret, the new AWS secrets carry exactly the four tags of section 7.5 with `sag.resource=<new>`, and old AWS secrets are absent after the rename. `sag credential copy-aws` and `sag secret cat` on the host give exit 2. | LocalStack | A, B |
 | DX-AC71 | `update --rename <new> --description "text" --agent other-sub` exits 0. `credential inspect <new> --json` shows `description: "text"` and `agents: ["other-sub"]`. Both field changes and the rename apply in one `sag.yaml` write (verified by a single `sag config check` call counted through a recording hook). | PostgreSQL container | A, B |
 | DX-AC72 | `update` output at no point contains the credential value, the DSN, or any part of either. The search covers standard output, standard error, the command arguments, the environment of each child process, and the daemon log. `--showsecret` appears in zero child process arguments. | Test build | A, B |
 
@@ -1262,7 +1262,7 @@ Each criterion has one e2e test, except DX-AC44, which is a Node test, and DX-AC
 | DX-AC28 | After `sag service stop`, the container does not run and `/healthz` fails. After `sag service start`, `/healthz` returns 200. | None | A, B |
 | DX-AC29 | With a test certificate validity of 20 days, `credential list` writes the expiry `warn` line. `bootstrap` then replaces `<cfg>/ca.pem`, and `/healthz` returns 200 with the new file. A test hook stops a renewal after step 3 of section 5.7. The next `bootstrap` exits 0, removes `<cfg>/ca.pem.new`, and `/healthz` returns 200 with `<cfg>/ca.pem`. | Test build | A, B |
 | DX-AC30 | A binary with an embedded test digest pulls the image by that digest. A binary without a digest writes the dev build `warn` line. | Test build, local registry | A, B |
-| DX-AC31 | A resource with `connection: aws-sm:<name>` passes `sag resource test`. `create --backend aws-sm`, `list`, and `delete` work on the AWS backend. The tags of each created AWS secret are exactly the three labels of section 7.5. | LocalStack | A, B |
+| DX-AC31 | A resource with `connection: aws-sm:<name>` passes `sag resource test`. `create --backend aws-sm`, `list`, and `delete` work on the AWS backend. The tags of each created AWS secret are exactly the four labels of section 7.5. | LocalStack | A, B |
 | DX-AC32 | Three resources reference `aws-sm:` secrets, one resource references a Podman secret, and the AWS endpoint drops packets. `/healthz` returns 200 within 30 s after `sag service start`. The Podman resource is served, and each AWS resource returns `resource_unavailable`. Within 120 s after the endpoint returns, each AWS resource is served. | LocalStack | A, B |
 | DX-AC33 | The product binary ignores each `SAG_TEST_*` variable. Its symbol table has no `devxtest` symbol. Exactly one non-test source file contains `--showsecret`, the Podman `ReadGroup` file. | Build check | A, B |
 | DX-AC34 | On macOS with an installed Podman, `bootstrap --autostart yes --agent-setup claude-code=no --agent-setup pi=no` writes an `ok` or `warn` line for Podman and does not change it. `answers.json` holds the absolute `podman_path`. `/healthz` returns 200. `launchctl print gui/<uid>/net.kanthorlabs.sag` shows the agent. After `sag service stop`, `launchctl kickstart -k gui/<uid>/net.kanthorlabs.sag` gives `/healthz` 200 within 30 s. | macOS | A |
@@ -1413,10 +1413,10 @@ One host runs several SAG instances. Each instance uses a separate config dir an
 instance:
   name: sag         # ^[a-z][a-z0-9-]{0,30}$; default: sag
   port: 8443        # 1-65535; default: 8443
-  image: docker.io/kanthorlabs/sag:main
+  image: docker.io/kanthorlabs/sag:main   # default: the image that the release selects
 ```
 
-Absent fields take their default values. An absent `instance` section gives all defaults. The live install needs no migration.
+Absent fields take their default values. A set `image` overrides the image that the release selects for `sag service start` and the Quadlet file. An absent `instance` section gives all defaults. The live install needs no migration.
 
 **Name derivation.** `internal/instance` derives every host-visible identifier from `instance.name`:
 

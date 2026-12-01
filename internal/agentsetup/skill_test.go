@@ -74,7 +74,7 @@ func TestSkillDefaultByteIdentical(t *testing.T) {
 }
 
 func TestSkillNonDefaultInstanceReplacesNames(t *testing.T) {
-	inst := instance.Names{Name: "sag-e2e", Port: 9443, Image: instance.DefaultImage}
+	inst := instance.Names{Name: "sag-e2e", Port: 9443}
 	content := buildSkillContent("claude-code", inst)
 	wantToolNames := []string{
 		"mcp__sag-e2e__" + mcpserver.ListResourcesName,

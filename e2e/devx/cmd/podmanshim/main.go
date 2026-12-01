@@ -29,7 +29,7 @@ func main() {
 }
 
 func findPodman() string {
-	for _, candidate := range []string{"/opt/podman/bin/podman", "/opt/homebrew/bin/podman"} {
+	for _, candidate := range []string{"/opt/podman/bin/podman", "/opt/homebrew/bin/podman", "/usr/bin/podman", "/usr/local/bin/podman"} {
 		if _, err := os.Stat(candidate); err == nil {
 			return candidate
 		}

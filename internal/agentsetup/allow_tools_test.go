@@ -233,7 +233,7 @@ func TestAllowToolsNonDefaultInstance(t *testing.T) {
 	restore := testWriteJSON(t)
 	defer restore()
 
-	inst := instance.Names{Name: "sag-e2e", Port: 9443, Image: instance.DefaultImage}
+	inst := instance.Names{Name: "sag-e2e", Port: 9443}
 	opts := Options{
 		Harness:    HarnessClaudeCode,
 		Names:      inst,

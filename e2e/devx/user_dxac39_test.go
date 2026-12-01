@@ -40,7 +40,7 @@ func DXAC39_DefaultPath(t *testing.T, ctx context.Context) {
 
 	setupCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(setupCtx, sagBin, "agent", "setup", "claude-code", "--deny-rules", "no")
+	cmd := exec.CommandContext(setupCtx, sagBin, "agent", "setup", "claude-code", "--allow-tools", "no", "--deny-rules", "no")
 	cmd.Env = dxh.UserChildEnv(os.Environ(), userRealBinDir)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	var out bytes.Buffer

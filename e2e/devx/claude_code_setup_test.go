@@ -81,7 +81,7 @@ func DXAC39_ClaudeCodeSetup(t *testing.T, ctx context.Context) {
 	testCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 
-	cmd := exec.CommandContext(testCtx, sagBin, "agent", "setup", "claude-code", "--deny-rules", "no")
+	cmd := exec.CommandContext(testCtx, sagBin, "agent", "setup", "claude-code", "--allow-tools", "no", "--deny-rules", "no")
 	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	var outBuf, errBuf bytes.Buffer

@@ -220,6 +220,7 @@ func Inspect(ctx context.Context, name string, opts InspectOptions) (Entry, erro
 	if err != nil {
 		return Entry{}, err
 	}
+	e.Secrets = append(e.Secrets, labeledSecretEntries(ctx, name, opts.Backend, e.Secrets, mountedSecrets, inst)...)
 
 	running := containerRunning(ctx, opts.Podman, inst)
 	e.ContainerRunning = &running
@@ -425,4 +426,38 @@ func groupIsWritable(groups map[string]config.Group, item, backend string) bool 
 		}
 	}
 	return false
+}
+
+func labeledSecretEntries(ctx context.Context, resource string, backend secret.SecureStorage, listed []SecretEntry, mountedSecrets map[string]bool, inst instance.Names) []SecretEntry {
+	if backend == nil {
+		return nil
+	}
+	metas, err := backend.List(ctx, map[string]string{"sag.resource": resource})
+	if err != nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	for _, se := range listed {
+		seen[se.Name] = true
+	}
+	var entries []SecretEntry
+	for _, m := range metas {
+		if seen[m.Name] || !ownsSecret(m.Labels, inst) {
+			continue
+		}
+		exists := true
+		mounted := mountedSecrets[m.Name]
+		created := m.CreatedAt
+		entries = append(entries, SecretEntry{
+			Name:      m.Name,
+			Backend:   secret.BackendPodman,
+			Role:      m.Labels["sag.role"],
+			Exists:    &exists,
+			Owned:     true,
+			CreatedAt: &created,
+			Mounted:   &mounted,
+		})
+	}
+	slices.SortFunc(entries, func(a, b SecretEntry) int { return strings.Compare(a.Name, b.Name) })
+	return entries
 }
