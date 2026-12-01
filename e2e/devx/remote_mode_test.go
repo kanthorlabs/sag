@@ -49,7 +49,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 		jwtStr := signedJWT(testSub)
 
 		script := fmt.Sprintf(
-			"export XDG_CONFIG_HOME=%s; exec %s agent setup claude-code --url %s --sub %s --deny-rules no",
+			"export XDG_CONFIG_HOME=%s; exec %s agent setup claude-code --allow-tools no --url %s --sub %s --deny-rules no",
 			xdgDir, sagBin, testURL, testSub,
 		)
 		tty, err := dxh.StartTTY(ctx, groupDir, binDir, "/bin/sh", "-c", script)
@@ -128,7 +128,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 		jwtStr := signedJWT(otherSub)
 
 		script := fmt.Sprintf(
-			"export XDG_CONFIG_HOME=%s; exec %s agent setup claude-code --url %s --sub %s --deny-rules no",
+			"export XDG_CONFIG_HOME=%s; exec %s agent setup claude-code --allow-tools no --url %s --sub %s --deny-rules no",
 			xdgDir, sagBin, testURL, testSub,
 		)
 		groupDir := t.TempDir()
