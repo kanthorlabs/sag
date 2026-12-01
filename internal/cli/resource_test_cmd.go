@@ -44,27 +44,16 @@ func resourceTest(args []string, std IO) int {
 		return ExitUsage
 	}
 	name := args[0]
-	target, err := loadResource(name)
-	if err != nil {
-		return fail(std, err)
+	outcome := runPreflight(context.Background(), name)
+	if outcome.loadErr != nil {
+		return fail(std, outcome.loadErr)
 	}
-	if target.Closer != nil {
-		defer target.Closer()
-	}
-	ctx := context.Background()
-	res, err := target.Adapter.Open(ctx, target.Config, target.Cred)
-	if err != nil {
-		fmt.Fprintf(std.Out, resultFailedFormat, name, err)
+	if outcome.cause != "" {
+		fmt.Fprintf(std.Out, resultFailedFormat, name, outcome.cause)
 		return ExitFailure
 	}
-	defer res.Close()
-	report, err := res.Preflight(ctx)
-	if err != nil {
-		fmt.Fprintf(std.Out, resultFailedFormat, name, preflightFailure(err))
-		return ExitFailure
-	}
-	printReport(std.Out, report)
-	if !report.Passed {
+	printReport(std.Out, outcome.report)
+	if !outcome.report.Passed {
 		fmt.Fprintf(std.Out, resultRefusedFormat, name)
 		return ExitFailure
 	}
@@ -97,30 +86,46 @@ func resourceTestAll(std IO) int {
 	return ExitOK
 }
 
-func testOneResource(name string, out io.Writer) bool {
+type preflightOutcome struct {
+	report  core.PreflightReport
+	loadErr error
+	cause   string
+}
+
+func runPreflight(ctx context.Context, name string) preflightOutcome {
 	target, err := loadResource(name)
 	if err != nil {
-		fmt.Fprintf(out, "fail resource %s: %s\n", name, err)
-		return false
+		return preflightOutcome{loadErr: err}
 	}
 	if target.Closer != nil {
 		defer target.Closer()
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), resourceTestAllTimeout)
-	defer cancel()
 	res, err := target.Adapter.Open(ctx, target.Config, target.Cred)
 	if err != nil {
-		fmt.Fprintf(out, "fail resource %s: %s\n", name, err)
-		return false
+		return preflightOutcome{cause: err.Error()}
 	}
 	defer res.Close()
 	report, err := res.Preflight(ctx)
 	if err != nil {
-		fmt.Fprintf(out, "fail resource %s: %s\n", name, preflightFailure(err))
+		return preflightOutcome{cause: preflightFailure(err)}
+	}
+	return preflightOutcome{report: report}
+}
+
+func testOneResource(name string, out io.Writer) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), resourceTestAllTimeout)
+	defer cancel()
+	outcome := runPreflight(ctx, name)
+	if outcome.loadErr != nil {
+		fmt.Fprintf(out, "fail resource %s: %s\n", name, outcome.loadErr)
 		return false
 	}
-	if !report.Passed {
-		for _, c := range report.Checks {
+	if outcome.cause != "" {
+		fmt.Fprintf(out, "fail resource %s: %s\n", name, outcome.cause)
+		return false
+	}
+	if !outcome.report.Passed {
+		for _, c := range outcome.report.Checks {
 			if !c.Passed {
 				fmt.Fprintf(out, "check %s: %s: %q\n", c.Name, checkFailed, c.Detail)
 			}
