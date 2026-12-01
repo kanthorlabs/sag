@@ -14,6 +14,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/kanthorlabs/sag/internal/config"
+	"github.com/kanthorlabs/sag/internal/deploy"
 	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/prompt"
 	"github.com/kanthorlabs/sag/internal/secret"
@@ -244,7 +245,7 @@ func updateRename(ctx context.Context, opts UpdateOptions) error {
 		}
 		var catArgs []string
 		if s.Adopted && opts.Image != "" {
-			catArgs = []string{"run", "--rm", "--network=none", "--read-only", "--secret", s.Name + ",target=" + s.Name, opts.Image, "sag", "secret", "cat", s.Name}
+			catArgs = []string{"run", "--rm", "--network=none", "--read-only", "--secret", deploy.DefaultFlags.Product.Secret(s.Name, s.Name, ""), opts.Image, "secret", "cat", s.Name}
 		} else {
 			catArgs = []string{"exec", opts.Instance.Container(), "sag", "secret", "cat", s.Name}
 		}
