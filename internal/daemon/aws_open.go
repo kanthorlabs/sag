@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"maps"
 	"slices"
@@ -142,7 +143,11 @@ func loadAllAWSRefs(ctx context.Context, log *slog.Logger, loader AWSLoader, gro
 			bare := strings.TrimPrefix(string(ref), secret.BackendAWSSM+":")
 			cred, err := loader.Load(ctx, bare)
 			if err != nil {
-				log.Error("aws-sm load failed", "resource", resourceName)
+				if errors.Is(err, ErrStorageSSOExpired) {
+					log.Error(ErrStorageSSOExpired.Error())
+				} else {
+					log.Error("aws-sm load failed", "resource", resourceName)
+				}
 				return nil, err
 			}
 			scrubber.Add(cred)

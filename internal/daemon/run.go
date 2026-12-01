@@ -109,6 +109,20 @@ func Run(ctx context.Context, opts Options) error {
 	if needsAWS(cfg) {
 		if opts.testAWSLoader != nil {
 			loader = opts.testAWSLoader
+		} else if cfg.Storage.AWS.Profile != "" {
+			provider, perr := buildStorageProvider(creds, nil, scrubber)
+			if perr != nil {
+				log.Error("aws sso backend failed", "error", perr.Error())
+				loader = failedAWSLoader{err: perr}
+			} else {
+				b, berr := newAWSDaemonSSO(cfg.Storage.AWS.Region, provider)
+				if berr != nil {
+					log.Error("aws sso backend failed", "error", berr.Error())
+					loader = failedAWSLoader{err: berr}
+				} else {
+					loader = b
+				}
+			}
 		} else if b, aerr := newAWSDaemon(ctx, cfg.Storage.AWS.Region, string(cfg.Storage.AWS.Credentials)); aerr != nil {
 			log.Error("aws backend failed", "error", aerr.Error())
 			loader = failedAWSLoader{err: aerr}

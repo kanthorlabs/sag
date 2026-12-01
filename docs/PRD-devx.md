@@ -37,6 +37,7 @@ devx v1 targets developer machines only:
 | `sag credential inspect` | Host | Show one resource and its credential metadata. |
 | `sag credential delete` | Host | Remove one resource and its credentials after a typed confirmation. |
 | `sag credential update` | Host | Change metadata of an existing resource without re-entering the DSN. |
+| `sag storage login [--static]` | Host | Log in to the configured storage backend. |
 | `sag logs daemon` | Host | Show the daemon log of the container. |
 | `sag logs audit` | Host | Show the MCP audit log of the container. |
 | `sag agent setup <claude-code\|pi>` | Host | Register SAG as a remote MCP server in one agent harness (section 12). |
@@ -1290,6 +1291,7 @@ Each criterion has one e2e test, except DX-AC44, which is a Node test, and DX-AC
 | DX-AC75 | With a test pin and an installed Podman older than the pin, `bootstrap` without `--accept-podman-version` exits 1. The step output has the `fail` line. The print output has the hint `run sag bootstrap --accept-podman-version`. No `<cfg>` exists after the run. | Test pins | A, B |
 | DX-AC76 | With a test pin and an installed Podman older than the pin, `bootstrap --accept-podman-version --autostart no` exits 0. The step output has the `warn` line. No install of Podman runs. The installed version does not change. | Test pins | A, B |
 | DX-AC77 | Phase B: With a test apt pin and a candidate older than the pin, `bootstrap` without `--accept-podman-version` exits 1 before any change. With `--accept-podman-version` and the candidate older than the pin, the `warn` line appears and bootstrap continues. With `--accept-podman-version` and no apt candidate, `bootstrap` exits 1. | Test pins, apt | B |
+| DX-AC78 | `sag` run with no arguments prints to stdout text that contains `sag storage login [--static]`. | unit | A, B |
 
 ### 17.1 Test environment
 

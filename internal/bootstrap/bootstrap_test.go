@@ -150,7 +150,7 @@ func TestStepOrder(t *testing.T) {
 
 	wantNames := []string{
 		"platform-check", "select-pins", "plan", "lock", "plan-again", "deps", "image",
-		"master-key", "cert", "sag-yaml", "autostart", "service-start", "tailscale",
+		"master-key", "cert", "sag-yaml", "storage-login", "autostart", "service-start", "tailscale",
 		"agent-setup", "print-endpoint",
 	}
 	built := deps.BuildSteps()
