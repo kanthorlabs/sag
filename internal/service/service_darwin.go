@@ -167,7 +167,7 @@ func start(ctx context.Context, cfg Config, d deps, out stepline.Writer) error {
 	}
 
 	runArgs := deploy.RunArgs(sagCfg, deploy.RunOpts{
-		Image:         cfg.Image,
+		Image:         cfg.runImage(),
 		ConfigSource:  filepath.Join(cfg.CfgDir, "sag.yaml"),
 		RestartPolicy: "on-failure",
 	})

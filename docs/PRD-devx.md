@@ -1413,10 +1413,10 @@ One host runs several SAG instances. Each instance uses a separate config dir an
 instance:
   name: sag         # ^[a-z][a-z0-9-]{0,30}$; default: sag
   port: 8443        # 1-65535; default: 8443
-  image: docker.io/kanthorlabs/sag:main
+  image: docker.io/kanthorlabs/sag:main   # default: the image that the release selects
 ```
 
-Absent fields take their default values. An absent `instance` section gives all defaults. The live install needs no migration.
+Absent fields take their default values. A set `image` overrides the image that the release selects for `sag service start` and the Quadlet file. An absent `instance` section gives all defaults. The live install needs no migration.
 
 **Name derivation.** `internal/instance` derives every host-visible identifier from `instance.name`:
 

@@ -124,7 +124,7 @@ func TestServeRuleMatch(t *testing.T) {
 }
 
 func TestServeRuleMatchNonDefaultPort(t *testing.T) {
-	inst := instance.Names{Name: "sag-e2e", Port: 9443, Image: instance.DefaultImage}
+	inst := instance.Names{Name: "sag-e2e", Port: 9443}
 	cmd := &testCmd{responses: map[string]func() ([]byte, error){
 		"ip -4": func() ([]byte, error) { return []byte("100.64.1.1\n"), nil },
 		"serve status --json": func() ([]byte, error) {
@@ -147,7 +147,7 @@ func TestServeRuleMatchNonDefaultPort(t *testing.T) {
 }
 
 func TestDetectIgnoresOtherPort(t *testing.T) {
-	inst := instance.Names{Name: "sag-e2e", Port: 9443, Image: instance.DefaultImage}
+	inst := instance.Names{Name: "sag-e2e", Port: 9443}
 	cmd := &testCmd{responses: map[string]func() ([]byte, error){
 		"ip -4": func() ([]byte, error) { return []byte("100.64.1.1\n"), nil },
 		"serve status --json": func() ([]byte, error) {
@@ -262,7 +262,7 @@ func TestNeverFunnel(t *testing.T) {
 }
 
 func TestApplyUsesInstancePort(t *testing.T) {
-	inst := instance.Names{Name: "sag-e2e", Port: 9443, Image: instance.DefaultImage}
+	inst := instance.Names{Name: "sag-e2e", Port: 9443}
 	var buf bytes.Buffer
 	out := stepline.New(&buf)
 	cmd := &testCmd{responses: map[string]func() ([]byte, error){
@@ -286,7 +286,7 @@ func TestApplyUsesInstancePort(t *testing.T) {
 }
 
 func TestFunnelConflictOnInstancePortOnly(t *testing.T) {
-	inst := instance.Names{Name: "sag-e2e", Port: 9443, Image: instance.DefaultImage}
+	inst := instance.Names{Name: "sag-e2e", Port: 9443}
 	detect := func(funnel string) State {
 		t.Helper()
 		cmd := &testCmd{responses: map[string]func() ([]byte, error){

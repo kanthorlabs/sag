@@ -25,3 +25,10 @@ func (c Config) resolveInstance() instance.Names {
 func (c Config) ResolveInstance() instance.Names {
 	return c.resolveInstance()
 }
+
+func (c Config) runImage() string {
+	if img := c.resolveInstance().Image; img != "" {
+		return img
+	}
+	return c.Image
+}

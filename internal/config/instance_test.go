@@ -30,8 +30,8 @@ func TestInstanceAbsentGivesDefaults(t *testing.T) {
 	if cfg.Instance.Port != want.Port {
 		t.Fatalf("Instance.Port = %d; want %d", cfg.Instance.Port, want.Port)
 	}
-	if cfg.Instance.Image != want.Image {
-		t.Fatalf("Instance.Image = %q; want %q", cfg.Instance.Image, want.Image)
+	if cfg.Instance.Image != "" {
+		t.Fatalf("Instance.Image = %q; want empty", cfg.Instance.Image)
 	}
 }
 

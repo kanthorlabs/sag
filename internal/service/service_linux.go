@@ -108,7 +108,7 @@ func quadletPath(home string, names instance.Names) string {
 
 func writeQuadlet(qPath string, sagCfg *config.Config, cfg Config, autostart bool) error {
 	content := deploy.Quadlet(sagCfg, deploy.RunOpts{
-		Image:         cfg.resolveInstance().Image,
+		Image:         cfg.runImage(),
 		ConfigSource:  filepath.Join(cfg.CfgDir, "sag.yaml"),
 		Autostart:     autostart,
 		RestartPolicy: "on-failure",
@@ -224,7 +224,7 @@ func applyAutostart(ctx context.Context, cfg Config, enable bool, d linuxDeps, o
 
 	qPath := quadletPath(cfg.Home, names)
 	newContent := deploy.Quadlet(sagCfg, deploy.RunOpts{
-		Image:         names.Image,
+		Image:         cfg.runImage(),
 		ConfigSource:  filepath.Join(cfg.CfgDir, "sag.yaml"),
 		Autostart:     enable,
 		RestartPolicy: "on-failure",
