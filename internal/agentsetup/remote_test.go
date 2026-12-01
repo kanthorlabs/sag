@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"io"
 	"os"
 	"path/filepath"
@@ -36,7 +37,7 @@ func TestURLForms(t *testing.T) {
 	for _, c := range cases {
 		c := c
 		t.Run(c.url, func(t *testing.T) {
-			mode, err := ParseURL(c.url)
+			mode, err := ParseURL(c.url, instance.Default())
 			if c.wantErr {
 				if err == nil {
 					t.Fatalf("ParseURL(%q): want error, got nil (mode %v)", c.url, mode)
@@ -203,7 +204,7 @@ func TestVariableHeaderIsOtherForm(t *testing.T) {
 	}
 	writeJSONToFile(t, mcpFile, variableEntry)
 
-	conflict := checkMCPFile(mcpFile, "https://127.0.0.1:8443/mcp")
+	conflict := checkMCPFile(mcpFile, "https://127.0.0.1:8443/mcp", "sag")
 	if conflict == "" {
 		t.Fatal("TestVariableHeaderIsOtherForm: want conflict for variable header, got empty")
 	}
@@ -224,7 +225,7 @@ func TestVariableHeaderIsOtherForm(t *testing.T) {
 	}
 	writeJSONToFile(t, mcpFile, bearerEntry)
 
-	conflict2 := checkMCPFile(mcpFile, "https://127.0.0.1:8443/mcp")
+	conflict2 := checkMCPFile(mcpFile, "https://127.0.0.1:8443/mcp", "sag")
 	if conflict2 != "" {
 		t.Fatalf("TestVariableHeaderIsOtherForm: bearer entry should not be another form, got %q", conflict2)
 	}
@@ -292,5 +293,19 @@ func TestReadJWTTrimsSurroundingWhitespace(t *testing.T) {
 				t.Fatalf("ReadJWT(%q): name = %q; want jwt-%s", tc.input, cred.Name(), sub)
 			}
 		})
+	}
+}
+
+func TestParseURLUsesInstancePort(t *testing.T) {
+	inst := instance.Default()
+	inst.Name = "sag-e2e"
+	inst.Port = 18443
+	if mode, err := ParseURL("https://peer.example:18443/mcp", inst); err != nil || mode != ModeRemote {
+		t.Errorf("ParseURL on instance port = (%v, %v); want ModeRemote, nil", mode, err)
+	}
+	if _, err := ParseURL("https://peer.example:8443/mcp", inst); err == nil {
+		t.Error("ParseURL on port 8443 for instance port 18443 = nil error; want an error")
+	} else if err.Error() != "--url must be https://<host>:18443/mcp" {
+		t.Errorf("error = %q; want --url must be https://<host>:18443/mcp", err.Error())
 	}
 }

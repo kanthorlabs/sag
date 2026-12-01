@@ -34,6 +34,12 @@ func agentSetup(args []string, std IO) int {
 	opts.AnswersPath = hsPaths.AnswersJSON
 	opts.SAGYamlPath = hsPaths.SAGYaml
 
+	opts, err = withHostInstance(opts)
+	if err != nil {
+		return fail(std, err)
+	}
+	inst := opts.Names
+
 	opts.Env = makeAbsoluteConfigDirs(opts.Env)
 
 	answers, err := hoststate.LoadAnswers(hsPaths)
@@ -42,8 +48,8 @@ func agentSetup(args []string, std IO) int {
 	}
 
 	mode := agentsetup.ModeLocal
-	if opts.URL != "" && opts.URL != "https://localhost:8443/mcp" {
-		mode, err = agentsetup.ParseURL(opts.URL)
+	if opts.URL != inst.MCPURL() {
+		mode, err = agentsetup.ParseURL(opts.URL, inst)
 		if err != nil {
 			fmt.Fprintf(std.Err, "sag: %v\n", err)
 			return ExitUsage
@@ -104,7 +110,7 @@ func parseAgentSetupFlags(args []string, std IO) (agentsetup.Options, bool) {
 	fs.StringVar(&sub, "sub", "", "JWT subject (default: harness name)")
 
 	var url string
-	fs.StringVar(&url, "url", "https://localhost:8443/mcp", "MCP server URL")
+	fs.StringVar(&url, "url", "", "MCP server URL (default https://localhost:<instance port>/mcp)")
 
 	var denyRules string
 	fs.StringVar(&denyRules, "deny-rules", "", "yes|no")
@@ -161,13 +167,6 @@ func parseAgentSetupFlags(args []string, std IO) (agentsetup.Options, bool) {
 	if harness == agentsetup.HarnessClaudeCode && guard != "" {
 		fmt.Fprintln(std.Err, "sag: --guard is not valid for claude-code")
 		return agentsetup.Options{}, false
-	}
-
-	if url != "" && url != "https://localhost:8443/mcp" {
-		if _, err := agentsetup.ParseURL(url); err != nil {
-			fmt.Fprintf(std.Err, "sag: %v\n", err)
-			return agentsetup.Options{}, false
-		}
 	}
 
 	if sub == "" {
@@ -228,4 +227,16 @@ func osEnvMap() map[string]string {
 		}
 	}
 	return m
+}
+
+func withHostInstance(opts agentsetup.Options) (agentsetup.Options, error) {
+	inst, err := loadHostInstance()
+	if err != nil {
+		return opts, err
+	}
+	opts.Names = inst
+	if opts.URL == "" {
+		opts.URL = inst.MCPURL()
+	}
+	return opts, nil
 }

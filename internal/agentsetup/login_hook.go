@@ -6,26 +6,36 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/stepline"
 )
 
 const loginHookCommand = "sag credential refresh --expired --quiet"
 const loginHookMarker = "// managed by sag agent setup"
-const preToolUseMatcher = "mcp__sag__.*"
+
+func instanceLoginHookCommand(opts Options) string {
+	if opts.inst().IsDefault() {
+		return loginHookCommand
+	}
+	return "SAG_CONFIG_DIR='" + strings.ReplaceAll(opts.CfgDir, "'", `'\''`) + "' " + loginHookCommand
+}
 
 func installLoginHookClaudeCode(opts Options, paths HarnessPaths) error {
+	preToolUseMatcher := opts.inst().AllowPattern()
+	hookCommand := instanceLoginHookCommand(opts)
 	out := stepline.New(agentOut)
 	settingsPath := paths.SettingsFile
 	if settingsPath == "" {
 		return nil
 	}
 
-	ssPresent, err := loginHookClaudeCodePresent(settingsPath)
+	ssPresent, err := loginHookClaudeCodePresent(settingsPath, hookCommand)
 	if err != nil {
 		return err
 	}
-	ptuPresent := loginHookPreToolUsePresent(settingsPath)
+	ptuPresent := loginHookPreToolUsePresent(settingsPath, preToolUseMatcher, hookCommand)
 
 	if ssPresent && ptuPresent {
 		out.Line(stepline.StatusOK, "login-hook claude-code", "")
@@ -44,7 +54,7 @@ func installLoginHookClaudeCode(opts Options, paths HarnessPaths) error {
 			"hooks": []any{
 				map[string]any{
 					"type":    "command",
-					"command": loginHookCommand,
+					"command": hookCommand,
 					"timeout": 300,
 				},
 			},
@@ -89,7 +99,7 @@ func installLoginHookClaudeCode(opts Options, paths HarnessPaths) error {
 			"hooks": []any{
 				map[string]any{
 					"type":    "command",
-					"command": loginHookCommand,
+					"command": hookCommand,
 					"timeout": 300,
 				},
 			},
@@ -132,7 +142,7 @@ func installLoginHookClaudeCode(opts Options, paths HarnessPaths) error {
 	return nil
 }
 
-func loginHookClaudeCodePresent(settingsPath string) (bool, error) {
+func loginHookClaudeCodePresent(settingsPath, command string) (bool, error) {
 	data, err := os.ReadFile(settingsPath)
 	if err != nil {
 		return false, nil
@@ -151,7 +161,7 @@ func loginHookClaudeCodePresent(settingsPath string) (bool, error) {
 	}
 	for _, matcher := range top.Hooks.SessionStart {
 		for _, h := range matcher.Hooks {
-			if h.Command == loginHookCommand {
+			if h.Command == command {
 				return true, nil
 			}
 		}
@@ -159,7 +169,7 @@ func loginHookClaudeCodePresent(settingsPath string) (bool, error) {
 	return false, nil
 }
 
-func loginHookPreToolUsePresent(settingsPath string) bool {
+func loginHookPreToolUsePresent(settingsPath, matcher, command string) bool {
 	data, err := os.ReadFile(settingsPath)
 	if err != nil {
 		return false
@@ -178,11 +188,11 @@ func loginHookPreToolUsePresent(settingsPath string) bool {
 		return false
 	}
 	for _, m := range top.Hooks.PreToolUse {
-		if m.Matcher != preToolUseMatcher {
+		if m.Matcher != matcher {
 			continue
 		}
 		for _, h := range m.Hooks {
-			if h.Command == loginHookCommand {
+			if h.Command == command {
 				return true
 			}
 		}
@@ -193,7 +203,7 @@ func loginHookPreToolUsePresent(settingsPath string) bool {
 func installLoginHookPi(opts Options, paths HarnessPaths) error {
 	out := stepline.New(agentOut)
 	extDir := filepath.Join(paths.Dir, "extensions")
-	loginFile := filepath.Join(extDir, "sag-login.ts")
+	loginFile := piLoginFile(paths.Dir, opts.inst())
 
 	mode := fs.FileMode(0o600)
 	if info, err := os.Stat(loginFile); err == nil {
@@ -202,7 +212,7 @@ func installLoginHookPi(opts Options, paths HarnessPaths) error {
 			return lineErr
 		}
 		if line1 != loginHookMarker {
-			return fmt.Errorf("fail sag-login.ts in %s has another form; remove it", loginFile)
+			return fmt.Errorf("fail %s in %s has another form; remove it", filepath.Base(loginFile), loginFile)
 		}
 		mode = info.Mode()
 	}
@@ -218,9 +228,34 @@ func installLoginHookPi(opts Options, paths HarnessPaths) error {
 		return fmt.Errorf("create extensions dir: %w", err)
 	}
 
-	if err := os.WriteFile(loginFile, sagLoginTS, mode); err != nil {
+	content, err := piLoginContent(opts)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(loginFile, content, mode); err != nil {
 		return err
 	}
 	out.Line(stepline.StatusOK, "login-hook pi", "")
 	return nil
+}
+
+const piLoginConfigDirLine = `const configDir = "";`
+
+func piLoginFile(harnessDir string, inst instance.Names) string {
+	return filepath.Join(harnessDir, "extensions", inst.Name+"-login.ts")
+}
+
+func piLoginContent(opts Options) ([]byte, error) {
+	if opts.inst().IsDefault() {
+		return sagLoginTS, nil
+	}
+	dir, err := json.Marshal(opts.CfgDir)
+	if err != nil {
+		return nil, err
+	}
+	content := strings.Replace(string(sagLoginTS), piLoginConfigDirLine, "const configDir = "+string(dir)+";", 1)
+	if content == string(sagLoginTS) {
+		return nil, fmt.Errorf("pi login hook template has no configDir line")
+	}
+	return []byte(content), nil
 }

@@ -2,6 +2,8 @@ package agentsetup
 
 import (
 	"path/filepath"
+
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 func AgentSetupKey(harness Harness, cfgDir string) string {
@@ -12,9 +14,9 @@ func HarnessConfigDir(harness Harness, env map[string]string, home string) strin
 	var dir string
 	switch harness {
 	case HarnessPi:
-		dir = PiPaths(env["PI_CODING_AGENT_DIR"], home).Dir
+		dir = PiPaths(env["PI_CODING_AGENT_DIR"], home, instance.Default()).Dir
 	default:
-		dir = ClaudeCodePaths(env["CLAUDE_CONFIG_DIR"], home).Dir
+		dir = ClaudeCodePaths(env["CLAUDE_CONFIG_DIR"], home, instance.Default()).Dir
 	}
 	if abs, err := filepath.Abs(dir); err == nil {
 		return abs
@@ -30,7 +32,7 @@ type HarnessPaths struct {
 	GuardFile    string
 }
 
-func ClaudeCodePaths(claudeConfigDir, home string) HarnessPaths {
+func ClaudeCodePaths(claudeConfigDir, home string, inst instance.Names) HarnessPaths {
 	dir := filepath.Join(home, ".claude")
 	mcpFile := filepath.Join(home, ".claude.json")
 	if claudeConfigDir != "" {
@@ -40,12 +42,12 @@ func ClaudeCodePaths(claudeConfigDir, home string) HarnessPaths {
 	return HarnessPaths{
 		Dir:          dir,
 		MCPFile:      mcpFile,
-		SkillFile:    filepath.Join(dir, "skills", "sag", "SKILL.md"),
+		SkillFile:    inst.SkillFile(dir),
 		SettingsFile: filepath.Join(dir, "settings.json"),
 	}
 }
 
-func PiPaths(piAgentDir, home string) HarnessPaths {
+func PiPaths(piAgentDir, home string, inst instance.Names) HarnessPaths {
 	dir := filepath.Join(home, ".pi", "agent")
 	if piAgentDir != "" {
 		dir = piAgentDir
@@ -53,7 +55,7 @@ func PiPaths(piAgentDir, home string) HarnessPaths {
 	return HarnessPaths{
 		Dir:       dir,
 		MCPFile:   filepath.Join(dir, "mcp.json"),
-		SkillFile: filepath.Join(dir, "skills", "sag", "SKILL.md"),
+		SkillFile: inst.SkillFile(dir),
 		GuardFile: filepath.Join(dir, "extensions", "sag-guard.ts"),
 	}
 }

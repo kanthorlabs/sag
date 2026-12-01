@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 func generateTestCert(t *testing.T) []byte {
@@ -120,7 +122,7 @@ func TestProfileForeignNECCConflict(t *testing.T) {
 		Home:    dir,
 		Env:     map[string]string{"SHELL": "/bin/zsh"},
 	}
-	paths := PiPaths("", dir)
+	paths := PiPaths("", dir, instance.Default())
 	c := checkCATrustConflict(opts, paths)
 	if c == "" {
 		t.Fatal("B88: want conflict for foreign NODE_EXTRA_CA_CERTS in profile")
