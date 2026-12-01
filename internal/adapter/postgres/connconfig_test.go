@@ -259,3 +259,101 @@ func TestRegisteredKind(t *testing.T) {
 		t.Fatalf("Lookup(postgres) = %v, %v", a, ok)
 	}
 }
+
+func TestParseDSNErrorTexts(t *testing.T) {
+	const (
+		cu = "xcanaryu"
+		cp = "xcanaryp"
+		ch = "xcanaryh.example.net"
+		cd = "xcanarycdb"
+	)
+	canaryParts := []string{cu, cp, ch, cd}
+
+	cases := []struct {
+		name    string
+		dsn     string
+		wantErr error
+		wantMsg string
+	}{
+		{
+			name:    "whitespace",
+			dsn:     " postgres://" + cu + ":" + cp + "@" + ch + ":5432/" + cd,
+			wantErr: errDSNWhitespace,
+			wantMsg: "connection secret has leading or trailing whitespace",
+		},
+		{
+			name:    "parse_error",
+			dsn:     "postgres://" + cu + ":%zz@" + ch + ":5432/" + cd,
+			wantErr: errDSNParse,
+			wantMsg: "connection secret is not a valid URL",
+		},
+		{
+			name:    "scheme",
+			dsn:     "mysql://" + cu + ":" + cp + "@" + ch + ":5432/" + cd,
+			wantErr: errDSNScheme,
+			wantMsg: "connection secret scheme must be postgres or postgresql",
+		},
+		{
+			name:    "opaque",
+			dsn:     "postgres:" + cu + "@" + ch,
+			wantErr: errDSNOpaque,
+			wantMsg: "connection secret must start with postgres://",
+		},
+		{
+			name:    "user_missing",
+			dsn:     "postgres://:" + cp + "@" + ch + ":5432/" + cd,
+			wantErr: errDSNUser,
+			wantMsg: "connection secret has no user",
+		},
+		{
+			name:    "host_missing",
+			dsn:     "postgres://" + cu + ":" + cp + "@:5432/" + cd,
+			wantErr: errDSNHost,
+			wantMsg: "connection secret has no host",
+		},
+		{
+			name:    "port_zero",
+			dsn:     "postgres://" + cu + ":" + cp + "@" + ch + ":0/" + cd,
+			wantErr: errDSNPort,
+			wantMsg: "connection secret port must be a number from 1 to 65535",
+		},
+		{
+			name:    "port_overflow",
+			dsn:     "postgres://" + cu + ":" + cp + "@" + ch + ":70000/" + cd,
+			wantErr: errDSNPort,
+			wantMsg: "connection secret port must be a number from 1 to 65535",
+		},
+		{
+			name:    "database_missing",
+			dsn:     "postgres://" + cu + ":" + cp + "@" + ch + ":5432/",
+			wantErr: errDSNDatabase,
+			wantMsg: "connection secret has no database name in the path",
+		},
+		{
+			name:    "database_slash",
+			dsn:     "postgres://" + cu + ":" + cp + "@" + ch + ":5432/" + cd + "/extra",
+			wantErr: errDSNDBSlash,
+			wantMsg: "connection secret database name contains /",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := parseDSN(tc.dsn)
+			if err == nil {
+				t.Fatalf("parseDSN accepted a bad DSN")
+			}
+			if err != tc.wantErr {
+				t.Fatalf("got error %q; want %q", err.Error(), tc.wantErr.Error())
+			}
+			if !strings.Contains(err.Error(), tc.wantMsg) {
+				t.Fatalf("error %q does not contain %q", err.Error(), tc.wantMsg)
+			}
+			for _, part := range canaryParts {
+				if strings.Contains(err.Error(), part) {
+					t.Fatalf("error %q contains canary value %q", err.Error(), part)
+				}
+			}
+		})
+	}
+}
