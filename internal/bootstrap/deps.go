@@ -63,6 +63,7 @@ func (d Deps) stepDeps(ctx context.Context, s *State) error {
 		AskAptInstall:       makeAskAptInstall(s.Asker),
 		IsAbsent:            testhook.Absent,
 		StopBeforeInstall:   testhook.StopBeforeInstall,
+		AcceptPodmanVersion: s.Flags.AcceptPodmanVersion,
 		Out:                 s.Out,
 		Print:               d.Print,
 	}
@@ -108,6 +109,7 @@ func defaultPlanDeps(findPodman func(stored string) (string, error)) func(contex
 			AskInstall:          makeAskInstall(s.Asker),
 			AptCandidateVersion: deps.DefaultAptCandidateVersion,
 			AskAptInstall:       makeAskAptInstall(s.Asker),
+			AcceptPodmanVersion: s.Flags.AcceptPodmanVersion,
 		}
 
 		plan, err := dd.Make(ctx, s.Pins, s.PodmanPath, s.Flags.AutoApprove)

@@ -14,14 +14,15 @@ import (
 )
 
 type Flags struct {
-	AutoApprove  []string
-	Autostart    string
-	AgentSetup   map[string]string
-	DenyRules    string
-	AllowTools   string
-	ShellProfile string
-	Guard        string
-	LoginHook    string
+	AutoApprove         []string
+	Autostart           string
+	AgentSetup          map[string]string
+	DenyRules           string
+	AllowTools          string
+	ShellProfile        string
+	Guard               string
+	LoginHook           string
+	AcceptPodmanVersion bool
 }
 
 type State struct {
