@@ -3,10 +3,14 @@ package mcpserver
 import "github.com/kanthorlabs/sag/internal/sql"
 
 func ToolNames() []string {
-	return []string{
-		ListResourcesName,
-		sql.CapabilityName + "_" + sql.OperationListTables,
-		sql.CapabilityName + "_" + sql.OperationDescribeTable,
-		sql.CapabilityName + "_" + sql.OperationQuery,
+	names := []string{ListResourcesName}
+	for _, c := range registeredCapabilities() {
+		if c.Name != sql.CapabilityName {
+			continue
+		}
+		for _, op := range c.Operations {
+			names = append(names, c.Name+"_"+op.Name)
+		}
 	}
+	return names
 }

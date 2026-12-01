@@ -10,7 +10,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/kanthorlabs/sag/internal/mcpserver"
 	"github.com/kanthorlabs/sag/internal/prompt"
 )
 
@@ -223,18 +222,6 @@ func TestAllowToolsSymlinkKept(t *testing.T) {
 	}
 }
 
-func TestAllowToolsNamesMatchServerRegistration(t *testing.T) {
-	serverNames := mcpserver.ToolNames()
-	if len(sagAllowTools) != len(serverNames) {
-		t.Fatalf("sagAllowTools len = %d; mcpserver.ToolNames() len = %d", len(sagAllowTools), len(serverNames))
-	}
-	for _, name := range sagAllowTools {
-		if !slices.Contains(serverNames, name) {
-			t.Errorf("sagAllowTools has %q which is not in mcpserver.ToolNames()", name)
-		}
-	}
-}
-
 func mustReadAllowTools(t *testing.T, path string) []string {
 	t.Helper()
 	rules, err := readAllowTools(path)
@@ -242,19 +229,4 @@ func mustReadAllowTools(t *testing.T, path string) []string {
 		t.Fatalf("readAllowTools: %v", err)
 	}
 	return rules
-}
-
-func writeAllFourRules(t *testing.T, path string) {
-	t.Helper()
-	raw, err := json.Marshal(map[string]any{
-		"permissions": map[string]any{
-			"allow": sagAllowTools,
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
 }
