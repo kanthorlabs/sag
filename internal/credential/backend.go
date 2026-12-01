@@ -15,6 +15,9 @@ func BackendFor(cfg *config.Config, name string) (secret.SecureStorage, error) {
 		if cfg.Storage.AWS.Region == "" {
 			return nil, errors.New("credential: backend aws-sm needs storage.aws in sag.yaml")
 		}
+		if cfg.Storage.AWS.Profile != "" {
+			return awssm.NewFromProfile(context.Background(), cfg.Storage.AWS.Region, cfg.Storage.AWS.Profile)
+		}
 		return awssm.NewFromRegion(context.Background(), cfg.Storage.AWS.Region)
 	default:
 		return nil, errors.New("credential: unknown backend " + name)

@@ -180,6 +180,8 @@ storage:
 
 Create `sag-aws-credentials` as a Podman secret. Its value is an AWS shared credentials file with one `[default]` profile.
 
+Alternatively, set `storage.aws.profile` to an AWS profile name. Run `sag storage login` to authenticate. The secret is created automatically and renewed on each login.
+
 Pass `--backend aws-sm` to `sag credential create` to store a credential in AWS Secrets Manager.
 
 ---

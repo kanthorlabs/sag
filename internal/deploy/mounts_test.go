@@ -6,6 +6,7 @@ import (
 
 	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/secret"
+	"github.com/kanthorlabs/sag/internal/storagesecret"
 )
 
 func TestSecretMountsMasterKey(t *testing.T) {
@@ -77,6 +78,34 @@ func TestSecretMountsAWSCredentials(t *testing.T) {
 	mounts := SecretMounts(cfg)
 	if !slices.Contains(mounts, "sag-aws-credentials") {
 		t.Errorf("SecretMounts missing storage.aws.credentials: %v", mounts)
+	}
+}
+
+func TestDepSecretNamesProfileIncludesSSO(t *testing.T) {
+	cfg := &config.Config{
+		Storage: config.Storage{
+			AWS: config.StorageAWS{
+				Profile: "default",
+			},
+		},
+	}
+	names := DepSecretNames(cfg)
+	if !slices.Contains(names, storagesecret.SecretName) {
+		t.Errorf("DepSecretNames missing %q when profile is set: %v", storagesecret.SecretName, names)
+	}
+}
+
+func TestDepSecretNamesCredentialsExcludesSSO(t *testing.T) {
+	cfg := &config.Config{
+		Storage: config.Storage{
+			AWS: config.StorageAWS{
+				Credentials: config.SecretRef("sag-aws-credentials"),
+			},
+		},
+	}
+	names := DepSecretNames(cfg)
+	if slices.Contains(names, storagesecret.SecretName) {
+		t.Errorf("DepSecretNames must not include %q when credentials is set: %v", storagesecret.SecretName, names)
 	}
 }
 

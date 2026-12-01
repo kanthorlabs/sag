@@ -40,6 +40,17 @@ func NewFromRegion(ctx context.Context, region string) (*Backend, error) {
 	return New(cfg), nil
 }
 
+func NewFromProfile(ctx context.Context, region, profile string) (*Backend, error) {
+	cfg, err := awsconfig.LoadDefaultConfig(ctx,
+		awsconfig.WithRegion(region),
+		awsconfig.WithSharedConfigProfile(profile),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return New(cfg), nil
+}
+
 func NewDaemon(ctx context.Context, region, credentialsName string) (*Backend, error) {
 	credPath := "/run/secrets/" + credentialsName
 	cfg, err := awsconfig.LoadDefaultConfig(ctx,
@@ -50,6 +61,14 @@ func NewDaemon(ctx context.Context, region, credentialsName string) (*Backend, e
 		return nil, err
 	}
 	return New(cfg), nil
+}
+
+func NewDaemonSSO(region string, creds aws.CredentialsProvider) *Backend {
+	cfg := aws.Config{
+		Region:      region,
+		Credentials: creds,
+	}
+	return New(cfg)
 }
 
 func (b *Backend) Put(ctx context.Context, name string, value secret.Credential, labels map[string]string) error {
