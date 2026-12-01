@@ -16,7 +16,7 @@ func TestOneShotRunsCorrectArgs(t *testing.T) {
 	const image = "sag:test"
 	const resName = "myres"
 
-	err := revokeOneShot(context.Background(), resName, cmd, image, instance.Default())
+	err := revokeOneShot(context.Background(), resName, cmd, image, instance.Default(), "/cfg/sag/sag.yaml")
 	if err != nil {
 		t.Fatalf("revokeOneShot: %v", err)
 	}
@@ -31,6 +31,7 @@ func TestOneShotRunsCorrectArgs(t *testing.T) {
 	var want []string
 	want = append(want, "run", "--rm")
 	want = append(want, p.SecurityArgs()...)
+	want = append(want, "-v", p.ConfigVolume("/cfg/sag/sag.yaml"))
 	want = append(want, "-v", stateVol)
 	want = append(want, "--secret", masterKeySecret)
 	want = append(want, image)
@@ -49,7 +50,7 @@ func TestOneShotRunsCorrectArgs(t *testing.T) {
 
 func TestOneShotPropagatesError(t *testing.T) {
 	cmd := &fakePodmanCmd{execErr: &podman.RunError{ExitCode: 1, Stderr: "some error"}}
-	err := revokeOneShot(context.Background(), "myres", cmd, "sag:test", instance.Default())
+	err := revokeOneShot(context.Background(), "myres", cmd, "sag:test", instance.Default(), "/cfg/sag/sag.yaml")
 	if err == nil {
 		t.Fatal("want error, got nil")
 	}

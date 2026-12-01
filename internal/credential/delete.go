@@ -414,7 +414,7 @@ func Delete(ctx context.Context, name string, tty *os.File, opts DeleteOptions) 
 			return fmt.Errorf("revoke approval: %w", revokeErr)
 		}
 	} else {
-		revokeErr := tolerateNoApproval(revokeOneShot(ctx, name, opts.Podman, opts.Image, inst))
+		revokeErr := tolerateNoApproval(revokeOneShot(ctx, name, opts.Podman, opts.Image, inst, filepath.Join(opts.CfgDir, "sag.yaml")))
 		if revokeErr != nil {
 			return fmt.Errorf("revoke approval (one-shot): %w", revokeErr)
 		}
