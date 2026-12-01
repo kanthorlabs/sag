@@ -267,6 +267,7 @@ func TestDeleteChildProcessArgLists(t *testing.T) {
 				var wantRun []string
 				wantRun = append(wantRun, "run", "--rm")
 				wantRun = append(wantRun, p.SecurityArgs()...)
+				wantRun = append(wantRun, "-v", p.ConfigVolume(filepath.Join(cfgDir, "sag.yaml")))
 				wantRun = append(wantRun, "-v", stateVol)
 				wantRun = append(wantRun, "--secret", masterKeySpec)
 				wantRun = append(wantRun, "sag:test", "extension", "revoke", "deltest")

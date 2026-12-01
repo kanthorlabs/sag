@@ -15,6 +15,7 @@ import (
 type RunError struct {
 	ExitCode int
 	Stderr   string
+	Stdout   string
 }
 
 func (e *RunError) Error() string {
@@ -32,7 +33,9 @@ func (r Runner) Run(ctx context.Context, stdin io.Reader, args ...string) ([]byt
 	cmd.Stdin = stdin
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, runError(err)
+		re := runError(err)
+		re.Stdout = strings.TrimSpace(string(out))
+		return nil, re
 	}
 	return out, nil
 }
