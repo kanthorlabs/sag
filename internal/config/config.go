@@ -21,6 +21,7 @@ import (
 
 	"github.com/kanthorlabs/sag/internal/core"
 	"github.com/kanthorlabs/sag/internal/depsecret"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/postexec"
 	"github.com/kanthorlabs/sag/internal/storagesecret"
 )
@@ -35,6 +36,7 @@ type SecretRef string
 
 type Config struct {
 	Version      int
+	Instance     instance.Names
 	Server       Server
 	Auth         Auth
 	Preflight    Preflight
@@ -300,9 +302,36 @@ func yamlProblem(msg, class string) string {
 	return class
 }
 
+func buildInstance(raw rawInstance, p *problems) instance.Names {
+	n := instance.Default()
+	if raw.Name != nil {
+		if err := instance.ValidateName(*raw.Name); err != nil {
+			p.add("instance.name", `must match ^[a-z][a-z0-9-]{0,30}$`)
+		} else {
+			n.Name = *raw.Name
+		}
+	}
+	if raw.Port != nil {
+		if *raw.Port < 1 || *raw.Port > 65535 {
+			p.add("instance.port", "must be from 1 to 65535")
+		} else {
+			n.Port = *raw.Port
+		}
+	}
+	if raw.Image != nil {
+		if *raw.Image == "" {
+			p.add("instance.image", "must not be empty")
+		} else {
+			n.Image = *raw.Image
+		}
+	}
+	return n
+}
+
 func build(raw rawConfig, p *problems) *Config {
 	cfg := &Config{
 		Version:      valueOr(raw.Version, 0),
+		Instance:     buildInstance(raw.Instance, p),
 		Server:       buildServer(raw.Server, p),
 		Auth:         buildAuth(raw.Auth, p),
 		Preflight:    buildPreflight(raw.Preflight, p),
