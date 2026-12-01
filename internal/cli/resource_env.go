@@ -38,11 +38,16 @@ var (
 )
 
 func approvalsFromPaths() (*approval.Store, error) {
-	creds, err := secret.Load(paths.Secrets, paths.SecretUID, []string{secret.MasterKeyName})
+	cfg, err := config.Load(paths.Config)
 	if err != nil {
 		return nil, err
 	}
-	master, err := secret.DecodeMasterKey(creds[secret.MasterKeyName])
+	masterKeyName := cfg.Instance.MasterKeySecret()
+	creds, err := secret.Load(paths.Secrets, paths.SecretUID, []string{masterKeyName})
+	if err != nil {
+		return nil, err
+	}
+	master, err := secret.DecodeMasterKey(creds[masterKeyName])
 	if err != nil {
 		return nil, err
 	}

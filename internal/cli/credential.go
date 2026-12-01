@@ -422,6 +422,7 @@ func credentialList(args []string, std IO) int {
 		AWSBackend: awsBackend,
 		Podman:     runner,
 		Stderr:     std.Err,
+		Instance:   cfg.ResolveInstance(),
 	}
 
 	entries, err := runCredentialList(context.Background(), opts)
@@ -519,6 +520,7 @@ func credentialInspect(args []string, std IO) int {
 		AWSBackend: awsBackend,
 		Podman:     runner,
 		Stderr:     std.Err,
+		Instance:   cfg.ResolveInstance(),
 	}
 
 	entry, err := runCredentialInspect(context.Background(), name, opts)
@@ -723,10 +725,11 @@ func credentialDelete(args []string, std IO) int {
 	if loadErr == nil {
 		if _, isDep := sagCfgForDep.Dependencies[name]; isDep {
 			depOpts := credential.DeleteDepOptions{
-				CfgDir:  cfg.CfgDir,
-				Backend: podmanBackend,
-				Out:     std.Out,
-				Err:     std.Err,
+				CfgDir:   cfg.CfgDir,
+				Backend:  podmanBackend,
+				Instance: cfg.ResolveInstance(),
+				Out:      std.Out,
+				Err:      std.Err,
 			}
 			err = credential.DeleteDependency(context.Background(), name, tty, depOpts)
 			if err == nil {
@@ -894,6 +897,7 @@ func runCredentialRefresh(args []string, std IO) int {
 			Quiet:          *quiet,
 			DepReloadFn:    makeDepReloadFn(runner, cfg.ResolveInstance()),
 			DaemonStatusFn: makeDaemonStatusFn(runner, cfg.ResolveInstance()),
+			Instance:       cfg.ResolveInstance(),
 			Out:            std.Out,
 			Err:            std.Err,
 		}
@@ -920,6 +924,7 @@ func runCredentialRefresh(args []string, std IO) int {
 			return runSSOLogin(ctx, profile, t)
 		},
 		DepReloadFn: makeDepReloadFn(runner, cfg.ResolveInstance()),
+		Instance:    cfg.ResolveInstance(),
 		Out:         std.Out,
 		Err:         std.Err,
 	}

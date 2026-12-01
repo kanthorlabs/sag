@@ -30,15 +30,16 @@ func jwtIssuerFromPaths() (jwtIssuer, error) {
 	if err != nil {
 		return jwtIssuer{}, err
 	}
+	masterKeyName := cfg.Instance.MasterKeySecret()
 	return jwtIssuer{
 		Lifetime: cfg.Auth.TokenLifetime,
 		Known:    cfg.HasAgent,
 		Key: func() ([]byte, error) {
-			creds, err := secret.Load(paths.Secrets, paths.SecretUID, []string{secret.MasterKeyName})
+			creds, err := secret.Load(paths.Secrets, paths.SecretUID, []string{masterKeyName})
 			if err != nil {
 				return nil, err
 			}
-			master, err := secret.DecodeMasterKey(creds[secret.MasterKeyName])
+			master, err := secret.DecodeMasterKey(creds[masterKeyName])
 			if err != nil {
 				return nil, err
 			}
