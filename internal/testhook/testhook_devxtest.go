@@ -74,3 +74,15 @@ func SSOOIDCEndpoint() string {
 func SSMEndpoint() string {
 	return os.Getenv("SAG_TEST_AWS_ENDPOINT_SSM")
 }
+
+func FailCredUpdateResourceTest() bool {
+	return os.Getenv("SAG_TEST_FAIL_CRED_UPDATE_RESOURCE_TEST") == "1"
+}
+
+func FailCredUpdateServiceStart() bool {
+	return os.Getenv("SAG_TEST_FAIL_CRED_UPDATE_SERVICE_START") == "1"
+}
+
+func FailCredUpdateDeleteOld() bool {
+	return os.Getenv("SAG_TEST_FAIL_CRED_UPDATE_DELETE_OLD") == "1"
+}
