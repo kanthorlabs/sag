@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/config"
@@ -425,11 +426,15 @@ func credentialList(args []string, std IO) int {
 		return ExitOK
 	}
 
+	if len(entries) == 0 {
+		fmt.Fprintln(std.Out, "no credentials")
+		return ExitOK
+	}
 	for i, e := range entries {
 		if i > 0 {
 			fmt.Fprintln(std.Out)
 		}
-		printEntryText(std.Out, e, false)
+		printResourceBlock(std.Out, e, false)
 	}
 	return ExitOK
 }
@@ -495,45 +500,54 @@ func credentialInspect(args []string, std IO) int {
 		return ExitOK
 	}
 
-	printEntryText(std.Out, entry, true)
+	printResourceBlock(std.Out, entry, true)
 	return ExitOK
 }
 
-func printEntryText(w io.Writer, e credential.Entry, inspect bool) {
-	fmt.Fprintf(w, "name: %s\n", e.Name)
-	fmt.Fprintf(w, "kind: %s\n", e.Kind)
-	fmt.Fprintf(w, "description: %s\n", e.Description)
-	fmt.Fprintf(w, "tls: %s\n", e.TLS)
-	fmt.Fprintf(w, "agents: %s\n", strings.Join(e.Agents, ","))
-	for i, s := range e.Secrets {
-		prefix := fmt.Sprintf("secrets[%d]", i)
-		fmt.Fprintf(w, "%s.name: %s\n", prefix, s.Name)
-		fmt.Fprintf(w, "%s.backend: %s\n", prefix, s.Backend)
-		fmt.Fprintf(w, "%s.role: %s\n", prefix, s.Role)
-		if s.Exists == nil {
-			fmt.Fprintf(w, "%s.exists: null\n", prefix)
-		} else {
-			fmt.Fprintf(w, "%s.exists: %v\n", prefix, *s.Exists)
-		}
-		fmt.Fprintf(w, "%s.owned: %v\n", prefix, s.Owned)
-		if s.CreatedAt == nil {
-			fmt.Fprintf(w, "%s.created_at: null\n", prefix)
-		} else {
-			fmt.Fprintf(w, "%s.created_at: %s\n", prefix, s.CreatedAt.UTC().Format(time.RFC3339))
-		}
-		if s.Mounted == nil {
-			fmt.Fprintf(w, "%s.mounted: null\n", prefix)
-		} else {
-			fmt.Fprintf(w, "%s.mounted: %v\n", prefix, *s.Mounted)
-		}
+func printResourceBlock(w io.Writer, e credential.Entry, showContainerRunning bool) {
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	agents := strings.Join(e.Agents, ",")
+	if agents == "" {
+		agents = "-"
 	}
-	if inspect {
-		if e.ContainerRunning == nil {
-			fmt.Fprintf(w, "container_running: null\n")
-		} else {
-			fmt.Fprintf(w, "container_running: %v\n", *e.ContainerRunning)
-		}
+	fmt.Fprintf(tw, "name:\t%s\n", e.Name)
+	fmt.Fprintf(tw, "kind:\t%s\n", e.Kind)
+	fmt.Fprintf(tw, "description:\t%s\n", e.Description)
+	fmt.Fprintf(tw, "tls:\t%s\n", e.TLS)
+	fmt.Fprintf(tw, "agents:\t%s\n", agents)
+	if showContainerRunning && e.ContainerRunning != nil {
+		fmt.Fprintf(tw, "container_running:\t%v\n", *e.ContainerRunning)
 	}
+	tw.Flush()
+
+	if len(e.Secrets) > 0 {
+		fmt.Fprintln(w)
+		stw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(stw, "NAME\tBACKEND\tROLE\tEXISTS\tOWNED\tMOUNTED\tCREATED")
+		for _, s := range e.Secrets {
+			fmt.Fprintf(stw, "%s\t%s\t%s\t%s\t%v\t%s\t%s\n",
+				s.Name, s.Backend, s.Role,
+				nullBoolStr(s.Exists), s.Owned, nullBoolStr(s.Mounted), nullTimeStr(s.CreatedAt))
+		}
+		stw.Flush()
+	}
+}
+
+func nullBoolStr(b *bool) string {
+	if b == nil {
+		return "-"
+	}
+	if *b {
+		return "true"
+	}
+	return "false"
+}
+
+func nullTimeStr(t *time.Time) string {
+	if t == nil {
+		return "-"
+	}
+	return t.UTC().Format(time.RFC3339)
 }
 
 func credentialDelete(args []string, std IO) int {

@@ -585,6 +585,16 @@ sag credential inspect <name> [--json]
 - Inspect of an unknown name gives exit 1 with `resource <name> not found`.
 - Build step 1 confirms that `podman container inspect` on the development machine lists the secrets of the container. Build step 10 confirms it for the Podman of the Linux machine. When it does not, `secrets[].mounted` is not part of v1, and DX-AC20 reads the Quadlet file. In that case DX-AC2 counts the `Secret=` lines of the Quadlet file.
 
+### 8.1 Default text output
+
+Without `--json`, both commands use `text/tabwriter` to align columns. A null pointer field appears as `-`.
+
+Each resource appears as a resource block followed by a secrets table. The resource block is an aligned two-column layout: field label (with colon) and value. Labels are: `name:`, `kind:`, `description:`, `tls:`, `agents:`. The `agents:` value is a comma-joined list, or `-` when empty. A blank line separates the resource block from the secrets table. The secrets table header row is: `NAME BACKEND ROLE EXISTS OWNED MOUNTED CREATED`. `CREATED` is RFC 3339 UTC, or `-` when null. `EXISTS` and `MOUNTED` are `true`, `false`, or `-` when null.
+
+`sag credential list` prints one block per resource. A blank line separates consecutive resources. An empty list prints `no credentials` and exits 0.
+
+`sag credential inspect <name>` prints the resource block for one resource. It adds `container_running:` as the last field of the resource block when the value is known.
+
 ## 9. `sag credential delete`
 
 ### 9.1 Synopsis

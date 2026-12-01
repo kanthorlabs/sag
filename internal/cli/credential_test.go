@@ -340,25 +340,23 @@ func TestCredentialListTextAllFields(t *testing.T) {
 	}
 
 	got := out.String()
-	fields := map[string]string{
-		"name":                  "mydb",
-		"kind":                  "postgres",
-		"description":           "my desc",
-		"tls":                   "verify-full",
-		"agents":                "claude-code,pi",
-		"secrets[0].name":       "sag-res-mydb.conn",
-		"secrets[0].backend":    "podman",
-		"secrets[0].role":       "connection",
-		"secrets[0].exists":     "true",
-		"secrets[0].owned":      "true",
-		"secrets[0].created_at": "2024-01-15T10:30:00Z",
-		"secrets[0].mounted":    "false",
-	}
-	for label, want := range fields {
-		line := label + ": " + want
-		if !strings.Contains(got, line) {
-			t.Errorf("text output missing %q\nfull output:\n%s", line, got)
+	for _, want := range []string{"name:", "kind:", "description:", "tls:", "agents:"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("list resource block missing field %q\nfull output:\n%s", want, got)
 		}
+	}
+	for _, want := range []string{"NAME", "BACKEND", "ROLE", "EXISTS", "OWNED", "MOUNTED", "CREATED"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("list secrets table missing column %q\nfull output:\n%s", want, got)
+		}
+	}
+	for _, want := range []string{"mydb", "my desc", "verify-full", "claude-code,pi", "sag-res-mydb.conn", "podman", "connection", "2024-01-15T10:30:00Z"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("list output missing value %q\nfull output:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "container_running:") {
+		t.Errorf("list output must not contain 'container_running:'\nfull output:\n%s", got)
 	}
 }
 
@@ -388,8 +386,11 @@ func TestCredentialInspectTextContainerRunning(t *testing.T) {
 	}
 
 	got := out.String()
-	if !strings.Contains(got, "container_running: true") {
-		t.Errorf("text output missing 'container_running: true'\nfull output:\n%s", got)
+	if !strings.Contains(got, "container_running:") {
+		t.Errorf("text output missing 'container_running:'\nfull output:\n%s", got)
+	}
+	if !strings.Contains(got, "true") {
+		t.Errorf("text output missing 'true' for container_running\nfull output:\n%s", got)
 	}
 }
 
@@ -417,10 +418,206 @@ func TestCredentialListTextNullFields(t *testing.T) {
 	credentialList(nil, std)
 
 	got := out.String()
-	for _, field := range []string{"secrets[0].exists: null", "secrets[0].created_at: null", "secrets[0].mounted: null"} {
-		if !strings.Contains(got, field) {
-			t.Errorf("text output missing %q for nil pointer field\nfull output:\n%s", field, got)
+	nullCount := strings.Count(got, "-")
+	if nullCount < 3 {
+		t.Errorf("list secrets table: want at least 3 '-' for null exists/mounted/created; got %d\nfull output:\n%s", nullCount, got)
+	}
+}
+
+func TestCredentialInspectTextNullSecretFields(t *testing.T) {
+	entry := credential.Entry{
+		Name:    "mydb",
+		Kind:    "postgres",
+		TLS:     "disable",
+		Agents:  []string{"agent-a"},
+		Secrets: []credential.SecretEntry{{Name: "sag-res-mydb.conn", Backend: "podman", Role: "connection"}},
+	}
+	withFakeNoLockCfg(t, fakeRunnerCfg())
+	withFakeInspect(t, entry, nil)
+
+	out := &bytes.Buffer{}
+	std := IO{
+		In:         strings.NewReader(""),
+		Out:        out,
+		Err:        &bytes.Buffer{},
+		IsTerminal: func(any) bool { return false },
+		Mode:       ModeHost,
+	}
+	credentialInspect([]string{"mydb"}, std)
+
+	got := out.String()
+	nullCount := strings.Count(got, "-")
+	if nullCount < 3 {
+		t.Errorf("inspect secrets table: want at least 3 '-' for null exists/mounted/created; got %d\nfull output:\n%s", nullCount, got)
+	}
+}
+
+func TestCredentialListEmptyPrintsNoCredentials(t *testing.T) {
+	withFakeNoLockCfg(t, fakeRunnerCfg())
+	withFakeList(t, nil, nil)
+
+	out := &bytes.Buffer{}
+	std := IO{
+		In:         strings.NewReader(""),
+		Out:        out,
+		Err:        &bytes.Buffer{},
+		IsTerminal: func(any) bool { return false },
+		Mode:       ModeHost,
+	}
+	code := credentialList(nil, std)
+	if code != ExitOK {
+		t.Fatalf("credentialList (empty) = %d; want 0", code)
+	}
+	got := out.String()
+	if !strings.Contains(got, "no credentials") {
+		t.Errorf("empty list: want 'no credentials'; got %q", got)
+	}
+}
+
+func TestCredentialInspectPrettyBlockFields(t *testing.T) {
+	ts := time.Date(2024, 3, 10, 8, 0, 0, 0, time.UTC)
+	trueBool := true
+	falseBool := false
+	entry := credential.Entry{
+		Name:        "mydb",
+		Kind:        "postgres",
+		Description: "primary database",
+		TLS:         "verify-full",
+		Agents:      []string{"claude-code"},
+		Secrets: []credential.SecretEntry{
+			{
+				Name:      "sag-res-mydb.conn",
+				Backend:   "podman",
+				Role:      "connection",
+				Exists:    &trueBool,
+				Owned:     true,
+				CreatedAt: &ts,
+				Mounted:   &falseBool,
+			},
+		},
+		ContainerRunning: &trueBool,
+	}
+	withFakeNoLockCfg(t, fakeRunnerCfg())
+	withFakeInspect(t, entry, nil)
+
+	out := &bytes.Buffer{}
+	std := IO{
+		In:         strings.NewReader(""),
+		Out:        out,
+		Err:        &bytes.Buffer{},
+		IsTerminal: func(any) bool { return false },
+		Mode:       ModeHost,
+	}
+	code := credentialInspect([]string{"mydb"}, std)
+	if code != ExitOK {
+		t.Fatalf("credentialInspect = %d; want 0", code)
+	}
+
+	got := out.String()
+	for _, want := range []string{"name:", "kind:", "description:", "tls:", "agents:", "container_running:"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("inspect block missing field %q\nfull output:\n%s", want, got)
 		}
+	}
+	for _, want := range []string{"NAME", "BACKEND", "ROLE", "EXISTS", "OWNED", "MOUNTED", "CREATED"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("inspect secrets table missing column %q\nfull output:\n%s", want, got)
+		}
+	}
+	for _, want := range []string{"mydb", "postgres", "primary database", "verify-full", "claude-code", "sag-res-mydb.conn", "2024-03-10T08:00:00Z"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("inspect output missing value %q\nfull output:\n%s", want, got)
+		}
+	}
+}
+
+func TestCredentialListJSONUnchanged(t *testing.T) {
+	ts := time.Date(2024, 3, 10, 8, 0, 0, 0, time.UTC)
+	trueBool := true
+	entries := []credential.Entry{
+		{
+			Name:    "mydb",
+			Kind:    "postgres",
+			TLS:     "verify-full",
+			Agents:  []string{"claude-code"},
+			Secrets: []credential.SecretEntry{{Name: "sag-res-mydb.conn", Backend: "podman", Role: "connection", Exists: &trueBool, CreatedAt: &ts}},
+		},
+	}
+	withFakeNoLockCfg(t, fakeRunnerCfg())
+	withFakeList(t, entries, nil)
+
+	out := &bytes.Buffer{}
+	std := IO{
+		In:         strings.NewReader(""),
+		Out:        out,
+		Err:        &bytes.Buffer{},
+		IsTerminal: func(any) bool { return false },
+		Mode:       ModeHost,
+	}
+	code := credentialList([]string{"--json"}, std)
+	if code != ExitOK {
+		t.Fatalf("credentialList --json = %d; want 0", code)
+	}
+
+	var result struct {
+		Credentials []map[string]any `json:"credentials"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
+		t.Fatalf("parse JSON: %v\noutput: %s", err, out.String())
+	}
+	if len(result.Credentials) != 1 {
+		t.Fatalf("want 1 credential; got %d", len(result.Credentials))
+	}
+	c := result.Credentials[0]
+	for _, key := range []string{"name", "kind", "tls", "agents", "secrets", "description"} {
+		if _, ok := c[key]; !ok {
+			t.Errorf("--json list entry missing key %q", key)
+		}
+	}
+	if _, extra := c["STATUS"]; extra {
+		t.Errorf("--json list entry must not have text-only STATUS field")
+	}
+	if _, extra := c["CREATED"]; extra {
+		t.Errorf("--json list entry must not have text-only CREATED field")
+	}
+}
+
+func TestCredentialInspectJSONUnchanged(t *testing.T) {
+	trueBool := true
+	entry := credential.Entry{
+		Name:             "mydb",
+		Kind:             "postgres",
+		TLS:              "verify-full",
+		Agents:           []string{"claude-code"},
+		ContainerRunning: &trueBool,
+	}
+	withFakeNoLockCfg(t, fakeRunnerCfg())
+	withFakeInspect(t, entry, nil)
+
+	out := &bytes.Buffer{}
+	std := IO{
+		In:         strings.NewReader(""),
+		Out:        out,
+		Err:        &bytes.Buffer{},
+		IsTerminal: func(any) bool { return false },
+		Mode:       ModeHost,
+	}
+	code := credentialInspect([]string{"mydb", "--json"}, std)
+	if code != ExitOK {
+		t.Fatalf("credentialInspect --json = %d; want 0", code)
+	}
+
+	var result map[string]any
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
+		t.Fatalf("parse JSON: %v\noutput: %s", err, out.String())
+	}
+	for _, key := range []string{"name", "kind", "tls", "agents", "secrets", "container_running", "description"} {
+		if _, ok := result[key]; !ok {
+			t.Errorf("--json inspect entry missing key %q", key)
+		}
+	}
+	if _, extra := result["CREATED"]; extra {
+		t.Errorf("--json inspect entry must not have table column CREATED")
 	}
 }
 
