@@ -1428,6 +1428,7 @@ Absent fields take their default values. An absent `instance` section gives all 
 | Resource conn secret | `<name>-res-<resource>.conn` |
 | Resource CA secret | `<name>-res-<resource>.ca` |
 | Dep SSO secret | `<name>-dep-<dep>.sso` |
+| Storage SSO secret | `<name>-storage-aws.sso`, label `sag.instance=<name>` |
 | LaunchAgent label | `net.kanthorlabs.<name>` |
 | Quadlet file | `<name>.container` |
 | systemd unit | `<name>` |
