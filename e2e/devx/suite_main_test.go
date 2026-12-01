@@ -20,6 +20,8 @@ var credentialTests = map[string]func(*testing.T, context.Context){}
 
 var certTests = map[string]func(*testing.T, context.Context){}
 
+var updateTests = map[string]func(*testing.T, context.Context){}
+
 var deleteTests = map[string]func(*testing.T, context.Context){}
 
 var hostformsTests = map[string]func(*testing.T, context.Context){}
@@ -138,6 +140,37 @@ func TestDevxMain(t *testing.T) {
 		for _, name := range certOrder {
 			name := name
 			fn := certTests[name]
+			t.Run(name, func(t *testing.T) {
+				if fn == nil {
+					t.Fatal("not implemented")
+				}
+				fn(t, ctx)
+			})
+		}
+	})
+
+	updateOrder := []string{
+		"DXAC57_UpdateDescription",
+		"DXAC59_UpdateAgent",
+		"DXAC60_UpdateViaMissingDep",
+		"DXAC61_UpdateFlagConflicts",
+		"DXAC62_UpdateRollbackOnResourceTest",
+		"DXAC64_UpdateRenameNoTerminal",
+		"DXAC65_UpdateRenameConflicts",
+		"DXAC67_UpdateRenameRollbackAfterServiceStart",
+		"DXAC68_UpdateRenameDeleteOldFails",
+		"DXAC69_UpdateRenameAdoptsUnowned",
+		"DXAC72_UpdateNoValueLeak",
+		"DXAC58_UpdateVia",
+		"DXAC63_UpdateRename",
+		"DXAC66_UpdateRenameGroup",
+		"DXAC70_UpdateRenameAWS",
+		"DXAC71_UpdateRenameWithFlags",
+	}
+	dxh.RunGroup(t, ctx, r, tcfg, "update", tagImage, func(t *testing.T) {
+		for _, name := range updateOrder {
+			name := name
+			fn := updateTests[name]
 			t.Run(name, func(t *testing.T) {
 				if fn == nil {
 					t.Fatal("not implemented")
