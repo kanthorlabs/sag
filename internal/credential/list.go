@@ -26,6 +26,8 @@ const (
 	roleConn           = "connection"
 	roleTLSCA          = "tls_ca"
 	renewThresholdDays = 30 * 24 * time.Hour
+	depSecretPrefix    = "sag-dep-"
+	depSecretSuffix    = ".sso"
 )
 
 type SecretEntry struct {
@@ -46,6 +48,85 @@ type Entry struct {
 	Agents           []string      `json:"agents"`
 	Secrets          []SecretEntry `json:"secrets"`
 	ContainerRunning *bool         `json:"container_running,omitempty"`
+}
+
+type DepSecretEntry struct {
+	Name      string     `json:"name"`
+	Backend   string     `json:"backend"`
+	Exists    *bool      `json:"exists"`
+	CreatedAt *time.Time `json:"created_at"`
+}
+
+type DepEntry struct {
+	Name    string         `json:"name"`
+	Kind    string         `json:"kind"`
+	Region  string         `json:"region"`
+	Profile string         `json:"profile"`
+	State   string         `json:"state"`
+	UsedBy  []string       `json:"used_by"`
+	Secret  DepSecretEntry `json:"secret"`
+}
+
+type ListDepsOptions struct {
+	SAGYaml string
+	Backend secret.SecureStorage
+}
+
+func DepSecretName(name string) string {
+	return depSecretPrefix + name + depSecretSuffix
+}
+
+func ListDeps(ctx context.Context, opts ListDepsOptions) ([]DepEntry, error) {
+	cfg, err := loadConfig(opts.SAGYaml)
+	if err != nil {
+		return nil, err
+	}
+
+	usedBy := map[string][]string{}
+	for rname, r := range cfg.Resources {
+		for _, via := range r.Via {
+			usedBy[via] = append(usedBy[via], rname)
+		}
+	}
+	for k := range usedBy {
+		slices.Sort(usedBy[k])
+	}
+
+	names := slices.Sorted(maps.Keys(cfg.Dependencies))
+	entries := make([]DepEntry, 0, len(names))
+	for _, name := range names {
+		d := cfg.Dependencies[name]
+		secName := DepSecretName(name)
+		sec := DepSecretEntry{
+			Name:    secName,
+			Backend: backendPodman,
+		}
+		if opts.Backend != nil {
+			meta, merr := opts.Backend.Metadata(ctx, secName)
+			if merr == nil {
+				exists := true
+				sec.Exists = &exists
+				sec.CreatedAt = &meta.CreatedAt
+			} else if errors.Is(merr, secret.ErrNotFound) {
+				exists := false
+				sec.Exists = &exists
+			}
+		}
+		ub := usedBy[name]
+		if ub == nil {
+			ub = []string{}
+		}
+		entries = append(entries, DepEntry{
+			Name:    name,
+			Kind:    d.Kind,
+			Region:  d.Region,
+			Profile: d.Profile,
+			State:   "unknown",
+			UsedBy:  ub,
+			Secret:  sec,
+		})
+	}
+	return entries, nil
 }
 
 type podmanInspector interface {

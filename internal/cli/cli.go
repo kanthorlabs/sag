@@ -25,7 +25,8 @@ const usage = `usage:
   sag bootstrap [--auto-approve <name>@<version>]... [--autostart yes|no]
   sag service start
   sag service stop
-  sag credential create <name> --kind <kind> [--agent <sub>]...
+  sag credential create <name> --kind <kind> [--backend podman|aws-sm | --group <name> [--existing-key <key>]] [--agent <sub>]... [--description <text>] [--tls disable|verify-full|insecure-skip-verify] [--tls-ca <path>] [--via <dep>] [--stdin] [--accept-failed-check]
+  sag credential create <name> --kind aws-ssm --target <id> --region <region> --profile <profile> [--document <doc>] [--accept-failed-check]
   sag credential refresh <dep>
   sag credential list [--json]
   sag credential inspect <name> [--json]

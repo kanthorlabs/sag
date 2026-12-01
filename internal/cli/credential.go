@@ -34,11 +34,14 @@ import (
 
 const backendFlagPodman = "podman"
 
-const credentialCreateUsage = "usage: sag credential create <name> --kind <kind> [--backend podman|aws-sm | --group <name> [--existing-key <key>]] [--agent <sub>]... [--description <text>] [--tls disable|verify-full|insecure-skip-verify] [--tls-ca <path>] [--stdin] [--accept-failed-check]"
+const credentialCreateResourceUsage = "usage: sag credential create <name> --kind <kind> [--backend podman|aws-sm | --group <name> [--existing-key <key>]] [--agent <sub>]... [--description <text>] [--tls disable|verify-full|insecure-skip-verify] [--tls-ca <path>] [--via <dep>] [--stdin] [--accept-failed-check]"
+const credentialCreateDepUsage = "usage: sag credential create <name> --kind aws-ssm --target <id> --region <region> --profile <profile> [--document <doc>] [--accept-failed-check]"
 
 var (
 	runCredentialList    = credential.List
 	runCredentialInspect = credential.Inspect
+	runListDeps          = credential.ListDeps
+	fetchDepStatesFn     = fetchDepStates
 	buildCfgNoLockFn     = defaultBuildCfgNoLock
 	openTTY              = func() (*os.File, error) {
 		return os.OpenFile("/dev/tty", os.O_RDWR, 0)
@@ -243,7 +246,8 @@ func containerErrorText(stderr string) string {
 
 func parseCredentialCreateFlags(args []string, std IO) (credential.CreateOptions, bool) {
 	if len(args) == 0 {
-		fmt.Fprintln(std.Err, credentialCreateUsage)
+		fmt.Fprintln(std.Err, credentialCreateResourceUsage)
+		fmt.Fprintln(std.Err, credentialCreateDepUsage)
 		return credential.CreateOptions{}, false
 	}
 	name := args[0]
@@ -289,12 +293,14 @@ func parseCredentialCreateFlags(args []string, std IO) (credential.CreateOptions
 		return credential.CreateOptions{}, false
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(std.Err, credentialCreateUsage)
+		fmt.Fprintln(std.Err, credentialCreateResourceUsage)
+		fmt.Fprintln(std.Err, credentialCreateDepUsage)
 		return credential.CreateOptions{}, false
 	}
 	if kind == "" {
 		fmt.Fprintln(std.Err, "sag: credential create: --kind is required")
-		fmt.Fprintln(std.Err, credentialCreateUsage)
+		fmt.Fprintln(std.Err, credentialCreateResourceUsage)
+		fmt.Fprintln(std.Err, credentialCreateDepUsage)
 		return credential.CreateOptions{}, false
 	}
 	backendExplicit := false
@@ -403,10 +409,12 @@ func credentialList(args []string, std IO) int {
 		return fail(std, err)
 	}
 
+	podmanBackend := secretpodman.New(runner)
+
 	opts := credential.ListOptions{
 		SAGYaml:    filepath.Join(cfg.CfgDir, "sag.yaml"),
 		CAPem:      filepath.Join(cfg.CfgDir, "ca.pem"),
-		Backend:    secretpodman.New(runner),
+		Backend:    podmanBackend,
 		AWSBackend: awsBackend,
 		Podman:     runner,
 		Stderr:     std.Err,
@@ -417,8 +425,29 @@ func credentialList(args []string, std IO) int {
 		return fail(std, err)
 	}
 
+	depOpts := credential.ListDepsOptions{
+		SAGYaml: filepath.Join(cfg.CfgDir, "sag.yaml"),
+		Backend: podmanBackend,
+	}
+	deps, err := runListDeps(context.Background(), depOpts)
+	if err != nil {
+		return fail(std, err)
+	}
+
+	if len(deps) > 0 {
+		states := fetchDepStatesFn(context.Background(), runner, std.Err)
+		for i, d := range deps {
+			if s, ok := states[d.Name]; ok {
+				deps[i].State = s
+			}
+		}
+	}
+
 	if *jsonOut {
-		out, err := json.Marshal(map[string]any{"credentials": entries})
+		out, err := json.Marshal(map[string]any{
+			"credentials":  entries,
+			"dependencies": deps,
+		})
 		if err != nil {
 			return fail(std, err)
 		}
@@ -426,7 +455,7 @@ func credentialList(args []string, std IO) int {
 		return ExitOK
 	}
 
-	if len(entries) == 0 {
+	if len(entries) == 0 && len(deps) == 0 {
 		fmt.Fprintln(std.Out, "no credentials")
 		return ExitOK
 	}
@@ -435,6 +464,12 @@ func credentialList(args []string, std IO) int {
 			fmt.Fprintln(std.Out)
 		}
 		printResourceBlock(std.Out, e, false)
+	}
+	if len(deps) > 0 {
+		if len(entries) > 0 {
+			fmt.Fprintln(std.Out)
+		}
+		printDepSection(std.Out, deps)
 	}
 	return ExitOK
 }
@@ -485,8 +520,21 @@ func credentialInspect(args []string, std IO) int {
 	entry, err := runCredentialInspect(context.Background(), name, opts)
 	if err != nil {
 		if errors.Is(err, credential.ErrResourceNotFound) {
-			fmt.Fprintf(std.Err, "sag: resource %s not found\n", name)
-			return ExitFailure
+			depEntry, depErr := lookupDepEntry(context.Background(), name, cfg.CfgDir, secretpodman.New(runner), runner, std.Err)
+			if depErr != nil {
+				fmt.Fprintf(std.Err, "sag: resource %s not found\n", name)
+				return ExitFailure
+			}
+			if *jsonOut {
+				out, merr := json.Marshal(depEntry)
+				if merr != nil {
+					return fail(std, merr)
+				}
+				fmt.Fprintln(std.Out, string(out))
+				return ExitOK
+			}
+			printDepInspect(std.Out, depEntry)
+			return ExitOK
 		}
 		return fail(std, err)
 	}
@@ -531,6 +579,90 @@ func printResourceBlock(w io.Writer, e credential.Entry, showContainerRunning bo
 		}
 		stw.Flush()
 	}
+}
+
+func fetchDepStates(ctx context.Context, runner podman.Runner, stderr io.Writer) map[string]string {
+	statusCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	out, err := runner.Run(statusCtx, nil, "container", "inspect", "--format", "{{.State.Running}}", "sag")
+	if err != nil || strings.TrimSpace(string(out)) != "true" {
+		stepline.New(stderr).Line(stepline.StatusWarn, "dep-status", "unreachable; dependency state unknown")
+		return nil
+	}
+	out, err = runner.Exec(statusCtx, nil, "sag", "sag", "dep", "status", "--json")
+	if err != nil {
+		stepline.New(stderr).Line(stepline.StatusWarn, "dep-status", "unreachable; dependency state unknown")
+		return nil
+	}
+	var result credential.DaemonStatusResult
+	if err := json.Unmarshal(bytes.TrimSpace(out), &result); err != nil {
+		stepline.New(stderr).Line(stepline.StatusWarn, "dep-status", "unreachable; dependency state unknown")
+		return nil
+	}
+	states := make(map[string]string, len(result.Dependencies))
+	for _, d := range result.Dependencies {
+		states[d.Name] = d.State
+	}
+	return states
+}
+
+func lookupDepEntry(ctx context.Context, name, cfgDir string, backend secret.SecureStorage, runner podman.Runner, stderr io.Writer) (credential.DepEntry, error) {
+	depOpts := credential.ListDepsOptions{
+		SAGYaml: filepath.Join(cfgDir, "sag.yaml"),
+		Backend: backend,
+	}
+	deps, err := runListDeps(ctx, depOpts)
+	if err != nil {
+		return credential.DepEntry{}, err
+	}
+	for _, d := range deps {
+		if d.Name == name {
+			states := fetchDepStatesFn(ctx, runner, stderr)
+			if s, ok := states[name]; ok {
+				d.State = s
+			}
+			return d, nil
+		}
+	}
+	return credential.DepEntry{}, errors.New("not found")
+}
+
+func printDepSection(w io.Writer, deps []credential.DepEntry) {
+	fmt.Fprintln(w, "dependencies")
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "NAME\tKIND\tREGION\tPROFILE\tSTATE\tUSED-BY\tSECRET-EXISTS")
+	for _, d := range deps {
+		usedBy := strings.Join(d.UsedBy, ",")
+		if usedBy == "" {
+			usedBy = "-"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			d.Name, d.Kind, d.Region, d.Profile, d.State, usedBy, nullBoolStr(d.Secret.Exists))
+	}
+	tw.Flush()
+}
+
+func printDepInspect(w io.Writer, d credential.DepEntry) {
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	usedBy := strings.Join(d.UsedBy, ",")
+	if usedBy == "" {
+		usedBy = "-"
+	}
+	fmt.Fprintf(tw, "name:\t%s\n", d.Name)
+	fmt.Fprintf(tw, "kind:\t%s\n", d.Kind)
+	fmt.Fprintf(tw, "region:\t%s\n", d.Region)
+	fmt.Fprintf(tw, "profile:\t%s\n", d.Profile)
+	fmt.Fprintf(tw, "state:\t%s\n", d.State)
+	fmt.Fprintf(tw, "used_by:\t%s\n", usedBy)
+	tw.Flush()
+
+	fmt.Fprintln(w)
+	stw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(stw, "NAME\tBACKEND\tEXISTS\tCREATED")
+	sec := d.Secret
+	fmt.Fprintf(stw, "%s\t%s\t%s\t%s\n",
+		sec.Name, sec.Backend, nullBoolStr(sec.Exists), nullTimeStr(sec.CreatedAt))
+	stw.Flush()
 }
 
 func nullBoolStr(b *bool) string {
@@ -851,7 +983,7 @@ func makeDepReloadFn(r podman.Runner) func(ctx context.Context, name string, sec
 
 func credentialCreateDep(args []string, std IO) int {
 	if len(args) == 0 {
-		fmt.Fprintln(std.Err, "usage: sag credential create <name> --kind aws-ssm --target <id> --region <region> --profile <profile> [--document <doc>] [--accept-failed-check]")
+		fmt.Fprintln(std.Err, credentialCreateDepUsage)
 		return ExitUsage
 	}
 	name := args[0]
