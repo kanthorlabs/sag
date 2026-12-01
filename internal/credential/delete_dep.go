@@ -14,15 +14,23 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/kanthorlabs/sag/internal/config"
-	"github.com/kanthorlabs/sag/internal/depsecret"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/secret"
 )
 
 type DeleteDepOptions struct {
-	CfgDir  string
-	Backend secret.SecureStorage
-	Out     io.Writer
-	Err     io.Writer
+	CfgDir   string
+	Backend  secret.SecureStorage
+	Instance instance.Names
+	Out      io.Writer
+	Err      io.Writer
+}
+
+func resolveDeleteDepInstance(opts DeleteDepOptions) instance.Names {
+	if opts.Instance.Name == "" {
+		return instance.Default()
+	}
+	return opts.Instance
 }
 
 func DeleteDependency(ctx context.Context, name string, tty *os.File, opts DeleteDepOptions) error {
@@ -70,7 +78,7 @@ func DeleteDependency(ctx context.Context, name string, tty *os.File, opts Delet
 		return err
 	}
 
-	depSecretName := depsecret.SecretName(name)
+	depSecretName := resolveDeleteDepInstance(opts).DepSecret(name)
 	if err := opts.Backend.Delete(ctx, depSecretName); err != nil {
 		if err2 := restoreYAML(opts.CfgDir, snapshot); err2 != nil {
 			fmt.Fprintf(opts.Err, "warn rollback yaml: %v\n", err2)

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/core"
@@ -72,15 +71,15 @@ func Create(ctx context.Context, opts CreateOptions) error {
 
 	inst := resolveCreateInstance(opts)
 	if opts.StorageErr == nil && opts.Group == "" {
-		if err := checkSecretAbsent(ctx, opts.Storage, secretConnName(inst, opts.Backend, opts.Name)); err != nil {
+		if err := checkSecretAbsent(ctx, opts.Storage, secretConnName(inst, opts.Backend, opts.Name), opts.Name); err != nil {
 			return err
 		}
-		if err := checkSecretAbsent(ctx, opts.Storage, secretCAName(inst, opts.Backend, opts.Name)); err != nil {
+		if err := checkSecretAbsent(ctx, opts.Storage, secretCAName(inst, opts.Backend, opts.Name), opts.Name); err != nil {
 			return err
 		}
 	}
 	if opts.StorageErr == nil && opts.Group != "" && opts.ExistingKey == "" {
-		if err := checkSecretAbsent(ctx, opts.GroupStorage, secretCAName(inst, opts.GroupBackend, opts.Name)); err != nil {
+		if err := checkSecretAbsent(ctx, opts.GroupStorage, secretCAName(inst, opts.GroupBackend, opts.Name), opts.Name); err != nil {
 			return err
 		}
 	}
@@ -357,10 +356,10 @@ func readValue(opts CreateOptions, credPrompt string) (secret.Credential, error)
 	return prompt.ReadHidden(tty, label)
 }
 
-func checkSecretAbsent(ctx context.Context, s secret.SecureStorage, name string) error {
+func checkSecretAbsent(ctx context.Context, s secret.SecureStorage, name, resourceName string) error {
 	_, err := s.Metadata(ctx, name)
 	if err == nil {
-		return fmt.Errorf("secret %s exists; run sag credential delete %s", name, resourceNameFromSecret(name))
+		return fmt.Errorf("secret %s exists; run sag credential delete %s", name, resourceName)
 	}
 	if errors.Is(err, secret.ErrNotFound) {
 		return nil
@@ -394,16 +393,4 @@ func backendRefPrefix(backend string) string {
 		return secret.BackendAWSSM + ":"
 	}
 	return secret.BackendPodman + ":"
-}
-
-func resourceNameFromSecret(secretName string) string {
-	s := strings.TrimPrefix(secretName, "sag-res-")
-	if i := strings.LastIndex(s, "."); i >= 0 {
-		return s[:i]
-	}
-	s = strings.TrimPrefix(s, "sag/")
-	if i := strings.LastIndex(s, "/"); i >= 0 {
-		return s[:i]
-	}
-	return s
 }
