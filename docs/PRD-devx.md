@@ -18,7 +18,7 @@ devx v1 targets developer machines only:
 
 - Each other OS, architecture, or distribution gets exit 1 from `sag bootstrap` with the message `unsupported platform <os>/<arch>`.
 - Bootstrap accepts Linux only when `/etc/os-release` has `ID=debian` and `VERSION_ID="13"`.
-- A Debian 13 host whose `podman` candidate is older than the pin gets exit 1 from `sag bootstrap` (section 5.3).
+- A Debian 13 host whose `podman` candidate is older than the pin gets exit 1 from `sag bootstrap` without `--accept-podman-version` (section 5.3).
 - A server install uses PRD 13.5 (`deploy/sag.container`). devx does not change the server path, except the log flags in section 13.
 - SAG publishes `127.0.0.1:8443` only. On a host with Tailscale, `tailscale serve` forwards TCP port 8443 of the Tailscale IPv4 address to it (section 5.8).
 - A certificate from `tailscale cert` is out of scope.
@@ -237,6 +237,7 @@ sag bootstrap
 ```
 sag bootstrap [--auto-approve <name>@<version>]... [--autostart yes|no]
     [--agent-setup <harness>=yes|no]... [--deny-rules yes|no] [--allow-tools yes|no] [--shell-profile yes|no] [--guard yes|no]
+    [--accept-podman-version]
 ```
 
 ### 5.2 Steps
@@ -273,11 +274,14 @@ Bootstrap runs these steps in this order. Each step first reads the current stat
 |---|---|---|
 | Installed, version equal to the pin | None | `ok podman 5.5.1` |
 | Installed, version newer than the pin | None | `warn podman installed 5.6.0, pin 5.5.1` |
-| Installed, version older than the pin | None. Plan conflict: exit 1 before any change. | `fail podman installed 4.3.1, pin 5.4.2` |
+| Installed, version older than the pin, without `--accept-podman-version` | None. Plan conflict: exit 1 before any change. Print hint on the next line. | `fail podman installed 4.3.1, pin 5.4.2` |
+| Installed, version older than the pin, with `--accept-podman-version` | None. Bootstrap continues. | `warn podman installed 4.3.1, pin 5.4.2` |
 | Absent, approved | Install, then read the version again | `install podman 5.5.1` |
 | Absent, not approved | Exit 3 | `fail podman absent; run on a terminal or add --auto-approve podman@5.5.1` |
 
 - Bootstrap never changes an installed version. A Podman from Homebrew or from another source counts as installed.
+- When an installed or candidate Podman is older than the pin and `--accept-podman-version` is absent, bootstrap prints the hint `run sag bootstrap --accept-podman-version to keep the installed Podman at your own risk` on the line after the `fail` line.
+- `--accept-podman-version` applies to one run only. Bootstrap does not save it.
 - The installed version is the client version that `podman --version` prints.
 - Bootstrap searches `podman` in this order: `PATH`, `/opt/podman/bin/podman`, `/opt/homebrew/bin/podman`.
 - Bootstrap stores the absolute path of the `podman` binary in `answers.json` as `podman_path`. Each devx command uses the stored path.
@@ -292,7 +296,7 @@ Debian install:
 
 1. Read the candidate version from `apt-cache policy podman`.
 2. Remove an epoch prefix `<n>:`. Remove the text from the first `+`, `-`, or `~` to the end. For example, `1:5.4.2+ds1-2+b2` gives `5.4.2`.
-3. When apt has no candidate, or the candidate is older than the pin, exit 1 before any change. This check is part of the plan.
+3. When apt has no candidate, exit 1 before any change, with or without `--accept-podman-version`. When the candidate is older than the pin and `--accept-podman-version` is absent, exit 1 before any change. When the candidate is older and `--accept-podman-version` is set, print `warn podman candidate <version>, pin <pin>` and continue to step 4.
 4. Run `sudo apt-get install -y podman`.
 5. Check that `newuidmap` is in `PATH`. Otherwise exit 1.
 
@@ -1284,6 +1288,9 @@ Each criterion has one e2e test, except DX-AC44, which is a Node test, and DX-AC
 | DX-AC56 | `credential list` with one resource and one dependency prints the resource block and a `dependencies` table. The table has columns `NAME KIND REGION PROFILE STATE USED-BY SECRET-EXISTS`. The `target` field (the bastion instance ID) is absent from text and JSON output. With no resources and no dependencies, `credential list` prints `no credentials`. With a dependency and no resources, `credential list` prints only the `dependencies` section. When the container is not running, `STATE` is `unknown` and a `warn dep-status` line appears on standard error; exit code is 0. `credential list --json` has sibling keys `credentials` and `dependencies`; the dependency object has exactly the fields of PRD-deps 7.6 with no `target` field. `credential inspect <dep-name>` prints the dependency block; `--json` returns the dependency object. `credential inspect <name>` where `<name>` is neither a resource nor a dependency gives exit 1. DX-AC17 must still hold for resource entries. | None | A, B |
 | DX-AC73 | `sag resource test --all` runs preflight for every resource in sorted name order. A passing resource prints `ok resource <name>`. A refused resource prints each failed check line then `fail resource <name>: refused by preflight`. An open or preflight failure prints `fail resource <name>: <cause>`. After all resources, the command prints `result: <p> passed, <f> failed of <n> resources`. It exits 0 when all pass and 1 when any fail. With zero resources it prints `result: 0 resources` and exits 0. One resource failure does not stop the others. `sag resource test --all name` and `sag resource test` exit 2. The host form `sag resource test --all` runs `podman exec sag sag resource test --all`. | Go unit tests | A, B |
 | DX-AC74 | With a `settings.json` that holds other keys and existing allow rules, `agent setup claude-code --deny-rules no --allow-tools yes` adds exactly `mcp__sag__list_resources`, `mcp__sag__sql_list_tables`, `mcp__sag__sql_describe_table`, and `mcp__sag__sql_query` to `permissions.allow` and keeps all other keys and existing allow rules. A second run adds no duplicate. `--allow-tools no` leaves `permissions.allow` unchanged. Without a terminal and without `--allow-tools`, `agent setup claude-code` exits 3 and names `--allow-tools` (after a stored answer or `--deny-rules` resolves). `--allow-tools` is not valid for `agent setup pi`. `bootstrap --allow-tools yes` passes the answer to `agent setup claude-code`. The stored answer in `answers.json` is keyed by the absolute path of `settings.json` under `allow_tools`. A second run with no flag reuses the stored answer. | Harness stubs | A, B |
+| DX-AC75 | With a test pin and an installed Podman older than the pin, `bootstrap` without `--accept-podman-version` exits 1. The step output has the `fail` line. The print output has the hint `run sag bootstrap --accept-podman-version`. No `<cfg>` exists after the run. | Test pins | A, B |
+| DX-AC76 | With a test pin and an installed Podman older than the pin, `bootstrap --accept-podman-version --autostart no` exits 0. The step output has the `warn` line. No install of Podman runs. The installed version does not change. | Test pins | A, B |
+| DX-AC77 | Phase B: With a test apt pin and a candidate older than the pin, `bootstrap` without `--accept-podman-version` exits 1 before any change. With `--accept-podman-version` and the candidate older than the pin, the `warn` line appears and bootstrap continues. With `--accept-podman-version` and no apt candidate, `bootstrap` exits 1. | Test pins, apt | B |
 
 ### 17.1 Test environment
 

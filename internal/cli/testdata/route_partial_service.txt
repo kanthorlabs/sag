@@ -2,7 +2,7 @@ exit:2
 --- stdout ---
 --- stderr ---
 usage:
-  sag bootstrap [--auto-approve <name>@<version>]... [--autostart yes|no]
+  sag bootstrap [--auto-approve <name>@<version>]... [--autostart yes|no] [--accept-podman-version]
   sag service start
   sag service stop
   sag credential create <name> --kind <kind> [--backend podman|aws-sm | --group <name> [--existing-key <key>]] [--agent <sub>]... [--description <text>] [--tls disable|verify-full|insecure-skip-verify] [--tls-ca <path>] [--via <dep>] [--stdin] [--accept-failed-check]

@@ -81,6 +81,9 @@ func parseBootstrapFlags(args []string, std IO) (bootstrap.Flags, bool) {
 	var loginHook string
 	fs.StringVar(&loginHook, "login-hook", "", "yes|no")
 
+	var acceptPodmanVersion bool
+	fs.BoolVar(&acceptPodmanVersion, "accept-podman-version", false, "keep an installed Podman older than the pin")
+
 	if err := fs.Parse(args); err != nil {
 		return bootstrap.Flags{}, false
 	}
@@ -129,6 +132,7 @@ func parseBootstrapFlags(args []string, std IO) (bootstrap.Flags, bool) {
 	flags.ShellProfile = shellProfile
 	flags.Guard = guard
 	flags.LoginHook = loginHook
+	flags.AcceptPodmanVersion = acceptPodmanVersion
 
 	return flags, true
 }
