@@ -5,6 +5,8 @@ import (
 	"testing"
 )
 
+const arnItem = "arn:aws:secretsmanager:us-east-1:123456789012:secret:billing/shared/dsns-AbCdEf"
+
 func TestGroupConfigCheckRejects(t *testing.T) {
 	base := `
 version: 1
@@ -53,6 +55,23 @@ resources:
 	_, err := Parse([]byte(validFull))
 	if err != nil {
 		t.Fatalf("valid full config: %v", err)
+	}
+
+	validARN := base + `
+  groups:
+    billing:
+      backend: aws-sm
+      item: ` + arnItem + `
+      writable: false
+resources:
+  billing-db:
+    kind: postgres
+    agents: [claude]
+    connection: aws-sm:` + arnItem + `#billing-db.conn
+`
+	_, err = Parse([]byte(validARN))
+	if err != nil {
+		t.Fatalf("valid ARN group config: %v", err)
 	}
 
 	for _, tc := range []struct {
@@ -212,6 +231,38 @@ resources:
     connection: secret:sag-group-my#INVALID_KEY
 `,
 			wantErr: "group key must match",
+		},
+		{
+			name: "ARN item writable true rejected",
+			yaml: base + `
+  groups:
+    billing:
+      backend: aws-sm
+      item: ` + arnItem + `
+`,
+			wantErr: "an ARN item requires writable: false",
+		},
+		{
+			name: "ARN item region mismatch",
+			yaml: base + `
+  groups:
+    billing:
+      backend: aws-sm
+      item: arn:aws:secretsmanager:us-west-2:123456789012:secret:billing/dsns-AbCdEf
+      writable: false
+`,
+			wantErr: "ARN region us-west-2 differs from storage.aws.region",
+		},
+		{
+			name: "ARN item with colon in connection parses correctly rejected when no group declared",
+			yaml: base + `
+resources:
+  billing-db:
+    kind: postgres
+    agents: [claude]
+    connection: aws-sm:` + arnItem + `#billing-db.conn
+`,
+			wantErr: "is not the item of a declared aws-sm group",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

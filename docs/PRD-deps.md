@@ -544,7 +544,23 @@ When the dependency is not in use and deletion proceeds, `delete` also removes t
 
 `resource test <name>` tests a resource that has a dependency by opening one real SSM session, connecting to the database through it, running the preflight query, and reporting the result. The command uses the same credential resolution as the daemon. Exit codes follow PRD 13.1.
 
-### 7.6 Exit codes
+### 7.6 `sag credential list` and `sag credential inspect` for dependencies
+
+`sag credential list` shows dependencies after the resource blocks. A blank line separates the resources section from the dependencies section. When there are no resources and no dependencies, the command prints `no credentials` and exits 0. When there are no resources but there are dependencies, the command prints only the dependencies section.
+
+The dependencies section header is `dependencies`. Below it, one aligned table (using `text/tabwriter`) lists every dependency with columns: `NAME`, `KIND`, `REGION`, `PROFILE`, `STATE`, `USED-BY`, `SECRET-EXISTS`. The `target` field (the bastion instance ID) is never printed in any output form.
+
+`STATE` comes from `podman exec sag sag dep status --json`. When the container is not running or the call fails, `STATE` is `unknown`, the command writes `warn dep-status unreachable; dependency state unknown` to standard error, and exits 0.
+
+`USED-BY` is a comma-separated list of resource names whose `via` field names this dependency. It is `-` when no resource uses it.
+
+`SECRET-EXISTS` is `true`, `false`, or `-` (null). It reflects whether `sag-dep-<name>.sso` exists in the Podman backend.
+
+`sag credential inspect <dep-name>` prints a dependency block when `<dep-name>` is a dependency and not a resource. The block is a two-column layout: `name:`, `kind:`, `region:`, `profile:`, `state:`, `used_by:`, followed by a blank line and a secrets table with columns `NAME`, `BACKEND`, `EXISTS`, `CREATED`.
+
+`--json` of list: `{"credentials": [<resource object>], "dependencies": [<dep object>]}`. `--json` of inspect of a dependency name: one dependency object. The dependency object has exactly these fields: `name`, `kind`, `region`, `profile`, `state`, `used_by`, `secret`. The `secret` object has fields: `name`, `backend`, `exists`, `created_at`. The `target` field is absent from all JSON output.
+
+### 7.7 Exit codes
 
 The exit codes of PRD 13.1 and PRD-devx 1.3 apply to all dependency commands.
 

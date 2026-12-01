@@ -577,3 +577,4 @@ SAG is released under the [MIT License](LICENSE).
 - `docs/PRD.md` — gateway architecture, MCP tools, read-only controls, audit, approval workflow
 - `docs/PRD-devx.md` — developer experience commands, security model, Tailscale setup, acceptance criteria
 - `docs/plan/dev-setup.md` — step-by-step first-time setup
+- `docs/guide-environments.md` — managing credentials for multiple environments and tenants

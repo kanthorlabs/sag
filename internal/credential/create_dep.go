@@ -27,8 +27,9 @@ type CreateDepOptions struct {
 	OpenTTY           func() (*os.File, error)
 	Backend           secret.SecureStorage
 	RunSSOLogin       func(ctx context.Context, profile string, tty *os.File) error
-	DepReloadFn       func(ctx context.Context, name string, sec []byte) error
 	CheckCredentials  func(ctx context.Context, s awssso.SSOSecret) error
+	ServiceStart      func(ctx context.Context, out io.Writer) error
+	ContainerRun      func(ctx context.Context) (bool, error)
 	Out               io.Writer
 	Err               io.Writer
 }
@@ -91,11 +92,23 @@ func CreateDep(ctx context.Context, opts CreateDepOptions) error {
 		HomeDir:     opts.HomeDir,
 		Backend:     opts.Backend,
 		RunSSOLogin: opts.RunSSOLogin,
-		DepReloadFn: opts.DepReloadFn,
 		Out:         opts.Out,
 		Err:         opts.Err,
 	}
-	return RefreshDependency(ctx, opts.Name, tty, refreshOpts)
+	if err := RefreshDependency(ctx, opts.Name, tty, refreshOpts); err != nil {
+		return err
+	}
+
+	if opts.ContainerRun != nil && opts.ServiceStart != nil {
+		running, err := opts.ContainerRun(ctx)
+		if err != nil {
+			return err
+		}
+		if running {
+			return opts.ServiceStart(ctx, opts.Out)
+		}
+	}
+	return nil
 }
 
 type dependencyYAML struct {
