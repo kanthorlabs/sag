@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -942,16 +941,7 @@ func runCredentialRefresh(args []string, std IO) int {
 }
 
 func runSSOLogin(ctx context.Context, profile string, tty *os.File) error {
-	devNull, err := os.OpenFile(os.DevNull, os.O_RDONLY, 0)
-	if err != nil {
-		return err
-	}
-	defer devNull.Close()
-	cmd := exec.CommandContext(ctx, "aws", "sso", "login", "--profile", profile)
-	cmd.Stdin = devNull
-	cmd.Stdout = tty
-	cmd.Stderr = tty
-	return cmd.Run()
+	return credential.RunSSOLogin(ctx, profile, tty)
 }
 
 func makeDaemonStatusFn(r podman.Runner, names instance.Names) func(ctx context.Context) (*credential.DaemonStatusResult, error) {
