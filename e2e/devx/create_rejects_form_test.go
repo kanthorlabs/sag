@@ -95,7 +95,7 @@ func DXAC11_CreateRejectsForm(t *testing.T, ctx context.Context) {
 	t.Run("no_database", func(t *testing.T) {
 		u := *baseURL
 		u.Path = "/"
-		assertDSNRejected(t, "dxac11c", u.String(), "postgres URL")
+		assertDSNRejected(t, "dxac11c", u.String(), "no database name in the path")
 	})
 
 	t.Run("invalid_name", func(t *testing.T) {
