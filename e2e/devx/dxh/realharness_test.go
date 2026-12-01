@@ -273,3 +273,53 @@ func TestParsePiGuardResultLongLine(t *testing.T) {
 		t.Errorf("ParsePiGuardResult after a 200 KiB line: %v", err)
 	}
 }
+
+func TestAgentVersionGate(t *testing.T) {
+	ctx := context.Background()
+	mismatch := func() error {
+		r := newFake()
+		r.set("pi --version", []byte("pi 1.7.0\n"), nil)
+		return dxh.VersionGate(ctx, r, "pi", "1.6.1")
+	}
+
+	t.Run("matching version passes without warning", func(t *testing.T) {
+		warning, err := dxh.AgentVersionGate(nil, "")
+		if err != nil || warning != "" {
+			t.Fatalf("AgentVersionGate(nil) = %q, %v; want empty, nil", warning, err)
+		}
+	})
+
+	t.Run("mismatch without accept fails with hint", func(t *testing.T) {
+		_, err := dxh.AgentVersionGate(mismatch(), "")
+		if err == nil {
+			t.Fatal("AgentVersionGate: mismatch without accept: got nil; want error")
+		}
+		if !strings.Contains(err.Error(), dxh.AcceptAgentVersionEnv+"=1") {
+			t.Errorf("AgentVersionGate: error = %q; want hint %s=1", err.Error(), dxh.AcceptAgentVersionEnv)
+		}
+	})
+
+	t.Run("mismatch with accept passes with warning", func(t *testing.T) {
+		warning, err := dxh.AgentVersionGate(mismatch(), "1")
+		if err != nil {
+			t.Fatalf("AgentVersionGate: mismatch with accept: got %v; want nil", err)
+		}
+		if !strings.Contains(warning, "pi 1.6.1 required, got pi 1.7.0") {
+			t.Errorf("AgentVersionGate: warning = %q; want the pin and the installed version", warning)
+		}
+	})
+
+	t.Run("mismatch with another accept value fails", func(t *testing.T) {
+		if _, err := dxh.AgentVersionGate(mismatch(), "yes"); err == nil {
+			t.Fatal("AgentVersionGate: accept=yes: got nil; want error")
+		}
+	})
+
+	t.Run("missing binary fails with accept", func(t *testing.T) {
+		r := newFake()
+		r.set("pi --version", nil, errors.New("not found"))
+		if _, err := dxh.AgentVersionGate(dxh.VersionGate(ctx, r, "pi", "1.6.1"), "1"); err == nil {
+			t.Fatal("AgentVersionGate: missing binary with accept: got nil; want error")
+		}
+	})
+}

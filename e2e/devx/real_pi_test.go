@@ -31,8 +31,12 @@ func DXAC48_RealPi(t *testing.T, ctx context.Context) {
 	}
 
 	r := dxh.NewRunner()
-	if err := dxh.VersionGate(ctx, r, piPath, dxh.PiVersion); err != nil {
+	warning, err := dxh.AgentVersionGate(dxh.VersionGate(ctx, r, piPath, dxh.PiVersion), os.Getenv(dxh.AcceptAgentVersionEnv))
+	if err != nil {
 		t.Fatalf("DXAC48: %v", err)
+	}
+	if warning != "" {
+		t.Log(warning)
 	}
 
 	sagBin, err := dxh.TestBinary()
