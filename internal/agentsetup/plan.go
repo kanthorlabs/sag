@@ -275,7 +275,7 @@ func resolveAnswers(opts Options, asker prompt.Asker) (ResolvedAnswers, error) {
 		}
 
 		currentAllow, _ := readAllowTools(paths.SettingsFile)
-		if len(appendMissingRules(currentAllow, sagAllowTools)) > len(currentAllow) {
+		if len(appendMissingRules(currentAllow, sagAllowTools())) > len(currentAllow) {
 			storedAllowVal := ""
 			if stored.AllowTools != nil {
 				storedAllowVal = stored.AllowTools[paths.SettingsFile]
