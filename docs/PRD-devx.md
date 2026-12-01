@@ -1435,6 +1435,7 @@ Absent fields take their default values. An absent `instance` section gives all 
 | Log subdir | `<name>` |
 | MCP server key | `<name>` |
 | Allow pattern | `mcp__<name>__.*` |
+| pi login hook file | `<name>-login.ts`; it runs `sag` with `SAG_CONFIG_DIR` set to the instance config dir when the name is not `sag` |
 
 With name `sag`, every output is byte-identical to the values used before this section.
 
