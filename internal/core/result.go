@@ -19,6 +19,13 @@ type Trace struct {
 	RenderedSHA256 string
 }
 
+type Timing struct {
+	AcquireMS  int64
+	ValidateMS int64
+	ExecuteMS  int64
+	EncodeMS   int64
+}
+
 type Result struct {
 	Columns         []Column
 	Rows            [][]any
@@ -26,4 +33,6 @@ type Result struct {
 	TruncatedReason TruncatedReason
 	Bytes           int
 	Trace           Trace
+	Timing          Timing
+	ConnNew         bool
 }

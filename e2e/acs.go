@@ -42,4 +42,5 @@ var ACTable = []ACRow{
 	{ID: "AC33", Layer: 6, Test: "AC33_SecretMounts"},
 	{ID: "AC34", Layer: 6, Test: "AC34_JWTGenerateNoTTY"},
 	{ID: "AC35", Layer: 6, Test: "AC35_CI"},
+	{ID: "AC36", Layer: 4, Test: "AC36_AuditTiming"},
 }

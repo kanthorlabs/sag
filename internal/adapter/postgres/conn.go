@@ -9,6 +9,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -34,8 +35,9 @@ const depMaxConnIdleTime = 15 * time.Minute
 var errPoolSize = errors.New("pool_size is out of range")
 
 type pool struct {
-	p  *pgxpool.Pool
-	cc *pgx.ConnConfig
+	p    *pgxpool.Pool
+	cc   *pgx.ConnConfig
+	seen sync.Map
 }
 
 func newPool(ctx context.Context, cc *pgx.ConnConfig, cfg core.ResourceConfig) (sql.Pool, error) {
@@ -54,11 +56,16 @@ func newPool(ctx context.Context, cc *pgx.ConnConfig, cfg core.ResourceConfig) (
 	if cfg.Dial != nil {
 		pc.MaxConnIdleTime = depMaxConnIdleTime
 	}
+	pl := &pool{cc: cc.Copy()}
+	pc.BeforeClose = func(c *pgx.Conn) {
+		pl.seen.Delete(c)
+	}
 	p, err := pgxpool.NewWithConfig(ctx, pc)
 	if err != nil {
 		return nil, fmt.Errorf("pool: %w", err)
 	}
-	return &pool{p: p, cc: cc.Copy()}, nil
+	pl.p = p
+	return pl, nil
 }
 
 func prepareConn(ctx context.Context, c *pgx.Conn) error {
@@ -80,7 +87,8 @@ func (p *pool) Acquire(ctx context.Context) (sql.Conn, error) {
 	if err != nil {
 		return nil, acquireError(ctx, err)
 	}
-	return &conn{pooled: c, pc: c.Conn()}, nil
+	_, isNew := p.seen.LoadOrStore(c.Conn(), struct{}{})
+	return &conn{pooled: c, pc: c.Conn(), isNew: !isNew}, nil
 }
 
 func (p *pool) Dedicated(ctx context.Context) (sql.Conn, error) {
@@ -115,7 +123,10 @@ func acquireError(ctx context.Context, err error) error {
 type conn struct {
 	pooled *pgxpool.Conn
 	pc     *pgx.Conn
+	isNew  bool
 }
+
+func (c *conn) IsNew() bool { return c.isNew }
 
 func (c *conn) Query(ctx context.Context, text string, args ...any) (sql.Rows, error) {
 	r, err := c.pc.Query(ctx, text, args...)
