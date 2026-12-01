@@ -77,12 +77,13 @@ func runDevx(args []string, stderr io.Writer, probe func() reportVersion) int {
 	phase := fs.String("phase", "A", "build phase A or B")
 	out := fs.String("out", "", "output directory for ac-report.json and ac-report.md")
 	runFilter := fs.String("run", "", "test name pattern; select only matching tests in phase at layer<=N")
+	scope := fs.String("scope", devxScopeAll, "gate scope: all checks every AC; suite checks only the AC tests that ran")
 	var inputs inputPaths
 	fs.Var(&inputs, "in", "go test -json events file; repeat for each suite")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if err := checkDevxArgs(*layer, *phase, *out, fs.NArg()); err != nil {
+	if err := checkDevxArgs(*layer, *phase, *scope, *out, fs.NArg()); err != nil {
 		fmt.Fprintf(stderr, "acreport: %v\n", err)
 		return 2
 	}
@@ -91,12 +92,17 @@ func runDevx(args []string, stderr io.Writer, probe func() reportVersion) int {
 		fmt.Fprintf(stderr, "acreport: %v\n", err)
 		return 2
 	}
-	tapPath := filepath.Join(*out, "devx-unit", "node.tap")
-	if sr, ok := tapSuiteRun(tapPath); ok {
-		runs = append(runs, sr)
-	}
 	info := probe()
-	r := buildDevxReport(*layer, *phase, *runFilter, runs, devx.ACTable, info)
+	var r devxReport
+	if *scope == devxScopeSuite {
+		r = buildDevxSuiteReport(*layer, *phase, runs, devx.ACTable, info)
+	} else {
+		tapPath := filepath.Join(*out, "devx-unit", "node.tap")
+		if sr, ok := tapSuiteRun(tapPath); ok {
+			runs = append(runs, sr)
+		}
+		r = buildDevxReport(*layer, *phase, *runFilter, runs, devx.ACTable, info)
+	}
 	outDir := filepath.Join(*out, devxReportDir)
 	if err := writeDevxReport(outDir, r); err != nil {
 		fmt.Fprintf(stderr, "acreport: %v\n", err)
@@ -112,12 +118,15 @@ func runDevx(args []string, stderr io.Writer, probe func() reportVersion) int {
 	return 0
 }
 
-func checkDevxArgs(layer int, phase, out string, extra int) error {
+func checkDevxArgs(layer int, phase, scope, out string, extra int) error {
 	if layer < 1 || layer > devxMaxLayer {
 		return fmt.Errorf("-layer must be 1 to %d", devxMaxLayer)
 	}
 	if phase != "A" && phase != "B" {
 		return fmt.Errorf("-phase must be A or B")
+	}
+	if scope != devxScopeAll && scope != devxScopeSuite {
+		return fmt.Errorf("-scope must be %s or %s", devxScopeAll, devxScopeSuite)
 	}
 	if out == "" {
 		return fmt.Errorf("-out is required")
