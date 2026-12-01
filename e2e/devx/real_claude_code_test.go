@@ -37,8 +37,12 @@ func DXAC47_RealClaudeCode(t *testing.T, ctx context.Context) {
 	}
 
 	r := dxh.NewRunner()
-	if err := dxh.VersionGate(ctx, r, claudePath, dxh.ClaudeCodeVersion); err != nil {
+	warning, err := dxh.AgentVersionGate(dxh.VersionGate(ctx, r, claudePath, dxh.ClaudeCodeVersion), os.Getenv(dxh.AcceptAgentVersionEnv))
+	if err != nil {
 		t.Fatalf("DXAC47: %v", err)
+	}
+	if warning != "" {
+		t.Log(warning)
 	}
 
 	sagBin, err := dxh.TestBinary()

@@ -50,7 +50,7 @@ An AI agent that queries a database needs a credential. A credential in an agent
 | Operating system | macOS arm64, or Debian 13 (amd64 or arm64) |
 | Podman | 5.5.1 on macOS arm64 (bootstrap installs it); 5.4.2 or later from `apt` on Debian 13 |
 | `gh` CLI | 2.49 or later, logged in with `gh auth login` |
-| Agent harness | Claude Code 2.1.332 or pi 1.6.1 |
+| Agent harness | Claude Code 2.1.332 or pi 1.6.1; another version runs at your own risk |
 | `~/.local/bin` | Must exist and be in `PATH` before you install `sag` (Quick start step 1) |
 | Tailscale | Optional; needed for remote agents on a second machine |
 

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -11,6 +12,10 @@ import (
 
 const ClaudeCodeVersion = "2.1.332"
 const PiVersion = "1.6.1"
+
+const AcceptAgentVersionEnv = "SAG_TEST_ACCEPT_AGENT_VERSION"
+
+var ErrVersionMismatch = errors.New("installed version differs from the pin")
 
 func VersionGate(ctx context.Context, r Runner, name, required string) error {
 	out, err := r.Output(ctx, name, "--version")
@@ -23,7 +28,20 @@ func VersionGate(ctx context.Context, r Runner, name, required string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("prerequisite missing: %s %s required, got %s", name, required, text)
+	return fmt.Errorf("prerequisite missing: %s %s required, got %s: %w", name, required, text, ErrVersionMismatch)
+}
+
+func AgentVersionGate(gateErr error, accept string) (string, error) {
+	if gateErr == nil {
+		return "", nil
+	}
+	if !errors.Is(gateErr, ErrVersionMismatch) {
+		return "", gateErr
+	}
+	if accept == "1" {
+		return fmt.Sprintf("warning: %v; accepted with %s=1", gateErr, AcceptAgentVersionEnv), nil
+	}
+	return "", fmt.Errorf("%w; set %s=1 to run with the installed version at your own risk", gateErr, AcceptAgentVersionEnv)
 }
 
 func ParseClaudeMCPListSAG(output string) error {

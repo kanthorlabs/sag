@@ -141,3 +141,14 @@ func TestChildEnvXDGRuntimeDirOnLinuxOnly(t *testing.T) {
 		t.Error("DBUS_SESSION_BUS_ADDRESS passed; want removed")
 	}
 }
+
+func TestUserChildEnvXDGRuntimeDirOnLinuxOnly(t *testing.T) {
+	out := dxh.UserChildEnv([]string{"XDG_RUNTIME_DIR=/run/user/1000", "DBUS_SESSION_BUS_ADDRESS=unix:path=/x"}, t.TempDir())
+	has := slices.Contains(out, "XDG_RUNTIME_DIR=/run/user/1000")
+	if want := runtime.GOOS == "linux"; has != want {
+		t.Errorf("XDG_RUNTIME_DIR passed = %v; want %v on %s", has, want, runtime.GOOS)
+	}
+	if slices.ContainsFunc(out, func(e string) bool { return strings.HasPrefix(e, "DBUS_SESSION_BUS_ADDRESS=") }) {
+		t.Error("DBUS_SESSION_BUS_ADDRESS passed; want removed")
+	}
+}
