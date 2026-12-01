@@ -67,6 +67,34 @@ func init() {
 	}
 }
 
+type podmanRecord struct {
+	Argv []string          `json:"argv"`
+	Env  map[string]string `json:"env"`
+}
+
+func readPodmanRecords(t *testing.T, shimDir string) []podmanRecord {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(shimDir, "stub_records.json"))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		t.Fatalf("read stub_records.json: %v", err)
+	}
+	var records []podmanRecord
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var rec podmanRecord
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatalf("parse stub_records.json line: %v", err)
+		}
+		records = append(records, rec)
+	}
+	return records
+}
+
 func makeUpdateResource(t *testing.T, ctx context.Context, name string) {
 	t.Helper()
 	r := dxh.NewRunner()
@@ -101,7 +129,7 @@ func renameViaStartTTY(t *testing.T, ctx context.Context, name, newName string, 
 	if err != nil {
 		t.Fatalf("renameViaStartTTY: StartTTY: %v", err)
 	}
-	if err := tty.Expect(ctx, "type the resource name"); err != nil {
+	if err := tty.Expect(ctx, "type the new name to confirm"); err != nil {
 		t.Fatalf("renameViaStartTTY: expect prompt: %v\noutput: %s", err, tty.RawOutput())
 	}
 	if err := tty.Send(newName + "\n"); err != nil {
@@ -112,6 +140,39 @@ func renameViaStartTTY(t *testing.T, ctx context.Context, name, newName string, 
 		t.Fatalf("renameViaStartTTY: wait: %v", err)
 	}
 	return code, tty
+}
+
+func renameViaStartTTYRecorded(t *testing.T, ctx context.Context, name, newName string, extraArgs ...string) (int, *dxh.TTY, string) {
+	t.Helper()
+	root, err := dxh.RepoRoot()
+	if err != nil {
+		t.Fatalf("renameViaStartTTYRecorded: RepoRoot: %v", err)
+	}
+	bin, err := dxh.TestBinary()
+	if err != nil {
+		t.Fatalf("renameViaStartTTYRecorded: TestBinary: %v", err)
+	}
+	groupDir := t.TempDir()
+	binDir := t.TempDir()
+	if err := dxh.BuildPodmanShim(root, binDir); err != nil {
+		t.Fatalf("renameViaStartTTYRecorded: BuildPodmanShim: %v", err)
+	}
+	args := append([]string{"credential", "update", name, "--rename", newName}, extraArgs...)
+	tty, err := dxh.StartTTY(ctx, groupDir, binDir, bin, args...)
+	if err != nil {
+		t.Fatalf("renameViaStartTTYRecorded: StartTTY: %v", err)
+	}
+	if err := tty.Expect(ctx, "type the new name to confirm"); err != nil {
+		t.Fatalf("renameViaStartTTYRecorded: expect prompt: %v\noutput: %s", err, tty.RawOutput())
+	}
+	if err := tty.Send(newName + "\n"); err != nil {
+		t.Fatalf("renameViaStartTTYRecorded: send name: %v", err)
+	}
+	code, err := tty.Wait(ctx)
+	if err != nil {
+		t.Fatalf("renameViaStartTTYRecorded: wait: %v", err)
+	}
+	return code, tty, binDir
 }
 
 func inspectJSON(t *testing.T, ctx context.Context, name string) map[string]any {
@@ -153,6 +214,9 @@ func DXAC57_UpdateDescription(t *testing.T, ctx context.Context) {
 	)
 	if code != 0 {
 		t.Fatalf("DXAC57: update exit %d; output: %s", code, combined)
+	}
+	if !strings.Contains(combined, "ok canary; SAG restarted") {
+		t.Fatalf("DXAC57: output missing 'ok canary; SAG restarted'; got: %s", combined)
 	}
 
 	for _, part := range []string{canary.Password, canary.Host, canary.User, canary.Database} {
@@ -215,6 +279,19 @@ func DXAC58_UpdateVia(t *testing.T, ctx context.Context) {
 		}
 		if _, err := r.Output(ctx, "podman", "exec", "sag", "sag", "resource", "test", "canary"); err != nil {
 			t.Fatalf("DXAC58: resource test after --no-via: %v", err)
+		}
+		doc := readSAGYAMLNode(t, sagYAMLPath)
+		resources := findMappingValue(doc, "resources")
+		if resources == nil {
+			t.Fatalf("DXAC58: no resources in sag.yaml after --no-via")
+		}
+		canaryNode := findMappingValue(resources, "canary")
+		if canaryNode == nil {
+			t.Fatalf("DXAC58: canary resource missing from sag.yaml after --no-via")
+		}
+		viaNode := findMappingValue(canaryNode, "via")
+		if viaNode != nil && len(viaNode.Content) > 0 {
+			t.Fatalf("DXAC58: via field not empty after --no-via; got %d entries", len(viaNode.Content))
 		}
 	})
 }
@@ -444,17 +521,31 @@ func DXAC63_UpdateRename(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC63: wait idle before rename: %v", err)
 	}
 
-	code, tty := renameViaStartTTY(t, ctx, oldName, newName)
+	code, tty, shimDir63 := renameViaStartTTYRecorded(t, ctx, oldName, newName)
 	if code != 0 {
 		t.Fatalf("DXAC63: rename exit %d; want 0; output: %s", code, tty.RawOutput())
 	}
 
 	out := tty.RawOutput()
-	if !strings.Contains(out, "warn") && !strings.Contains(out, "approval") {
-		t.Fatalf("DXAC63: output missing warn lines about approval/audit; got: %s", out)
+	wantApproval := "warn approval record for " + oldName + " stays under the old name; run sag extension approve " + newName
+	if !strings.Contains(out, wantApproval) {
+		t.Fatalf("DXAC63: output missing approval warn line; got: %s", out)
+	}
+	wantAudit := "warn audit log entries for " + oldName + " keep the old resource name"
+	if !strings.Contains(out, wantAudit) {
+		t.Fatalf("DXAC63: output missing audit warn line; got: %s", out)
 	}
 	if strings.Contains(out, "--showsecret") {
 		t.Fatalf("DXAC63: output contains --showsecret")
+	}
+
+	podmanRecs63 := readPodmanRecords(t, shimDir63)
+	for i, rec := range podmanRecs63 {
+		for j, arg := range rec.Argv {
+			if arg == "--showsecret" && j > 0 && rec.Argv[j-1] == "inspect" {
+				t.Fatalf("DXAC63: record %d argv contains --showsecret with secret inspect", i)
+			}
+		}
 	}
 
 	if _, err := runSAGOutput(t, ctx, "credential", "inspect", newName, "--json"); err != nil {
@@ -552,7 +643,7 @@ func DXAC64_UpdateRenameNoTerminal(t *testing.T, ctx context.Context) {
 		if err != nil {
 			t.Fatalf("DXAC64: StartTTY: %v", err)
 		}
-		if err := tty.Expect(ctx, "type the resource name"); err != nil {
+		if err := tty.Expect(ctx, "type the new name to confirm"); err != nil {
 			t.Fatalf("DXAC64: expect prompt: %v\noutput: %s", err, tty.RawOutput())
 		}
 		if err := tty.Send("WRONG-NAME\n"); err != nil {
@@ -1093,6 +1184,15 @@ func DXAC70_UpdateRenameAWS(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC70: tag sag.role is empty")
 	}
 
+	copyCode, _ := runSAG(t, ctx, nil, "credential", "copy-aws", "whatever", "whatever-new")
+	if copyCode != 2 {
+		t.Fatalf("DXAC70: sag credential copy-aws on host: exit %d; want 2", copyCode)
+	}
+	catCode, _ := runSAG(t, ctx, nil, "secret", "cat", "whatever")
+	if catCode != 2 {
+		t.Fatalf("DXAC70: sag secret cat on host: exit %d; want 2", catCode)
+	}
+
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("DXAC70: wait idle after rename: %v", err)
 	}
@@ -1129,6 +1229,9 @@ func DXAC71_UpdateRenameWithFlags(t *testing.T, ctx context.Context) {
 		}
 	})
 
+	configCheckFile := filepath.Join(t.TempDir(), "configcheck")
+	t.Setenv("SAG_TEST_CRED_UPDATE_CONFIG_CHECK_FILE", configCheckFile)
+
 	code, tty := renameViaStartTTY(t, ctx, name, newName,
 		"--description", "dxac71-desc",
 		"--agent", "other-sub",
@@ -1141,6 +1244,20 @@ func DXAC71_UpdateRenameWithFlags(t *testing.T, ctx context.Context) {
 	okCount := strings.Count(out, "ok sag.yaml")
 	if okCount != 1 {
 		t.Fatalf("DXAC71: 'ok sag.yaml' appeared %d times; want 1 (single write)", okCount)
+	}
+
+	ccData, ccErr := os.ReadFile(configCheckFile)
+	if ccErr != nil {
+		t.Fatalf("DXAC71: read config check file: %v", ccErr)
+	}
+	ccCount := 0
+	for _, line := range strings.Split(strings.TrimSpace(string(ccData)), "\n") {
+		if strings.TrimSpace(line) != "" {
+			ccCount++
+		}
+	}
+	if ccCount != 1 {
+		t.Fatalf("DXAC71: config check invoked %d times; want 1", ccCount)
 	}
 
 	result := inspectJSON(t, ctx, newName)
@@ -1175,7 +1292,7 @@ func DXAC72_UpdateNoValueLeak(t *testing.T, ctx context.Context) {
 		"database": canary.Database,
 	}
 
-	stdout, stderr, runErr := runSAGSeparate(t, ctx, "credential", "update", "canary", "--description", "ac72-check")
+	stdout, stderr, shimDir72, runErr := runSAGSeparateRecorded(t, ctx, "credential", "update", "canary", "--description", "ac72-check")
 	if runErr != nil {
 		t.Fatalf("DXAC72: update: %v", runErr)
 	}
@@ -1202,6 +1319,34 @@ func DXAC72_UpdateNoValueLeak(t *testing.T, ctx context.Context) {
 	}
 	if strings.Contains(string(daemonLogs), "--showsecret") {
 		t.Fatalf("DXAC72: daemon log contains --showsecret")
+	}
+
+	podmanRecs72 := readPodmanRecords(t, shimDir72)
+	if len(podmanRecs72) == 0 {
+		t.Fatalf("DXAC72: no podman records found; shim must have been called at least once")
+	}
+	credParts := []string{canary.Password, canary.Host, canary.User, canary.Database}
+	for i, rec := range podmanRecs72 {
+		for _, arg := range rec.Argv {
+			if arg == "--showsecret" {
+				t.Fatalf("DXAC72: record %d argv contains --showsecret", i)
+			}
+		}
+		for _, part := range credParts {
+			if part == "" {
+				continue
+			}
+			for _, arg := range rec.Argv {
+				if strings.Contains(arg, part) {
+					t.Fatalf("DXAC72: record %d argv contains credential part", i)
+				}
+			}
+			for k, v := range rec.Env {
+				if strings.Contains(v, part) && k != "HOME" {
+					t.Fatalf("DXAC72: record %d env contains credential part", i)
+				}
+			}
+		}
 	}
 
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {

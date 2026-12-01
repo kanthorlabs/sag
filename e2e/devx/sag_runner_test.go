@@ -161,6 +161,40 @@ func runSAGSeparate(t *testing.T, ctx context.Context, args ...string) (stdout, 
 	return stdoutBuf.String(), stderrBuf.String(), err
 }
 
+func runSAGSeparateRecorded(t *testing.T, ctx context.Context, args ...string) (stdout, stderr, shimDir string, err error) {
+	t.Helper()
+	bin, binErr := dxh.TestBinary()
+	if binErr != nil {
+		t.Fatalf("TestBinary: %v", binErr)
+	}
+
+	root, rootErr := dxh.RepoRoot()
+	if rootErr != nil {
+		t.Fatalf("RepoRoot: %v", rootErr)
+	}
+
+	groupDir := t.TempDir()
+	binDir := t.TempDir()
+
+	if shimErr := dxh.BuildPodmanShim(root, binDir); shimErr != nil {
+		t.Fatalf("BuildPodmanShim: %v", shimErr)
+	}
+
+	env, envErr := dxh.ChildEnv(os.Environ(), groupDir)
+	if envErr != nil {
+		t.Fatalf("ChildEnv: %v", envErr)
+	}
+	env = append(env, "PATH="+dxh.TestPATH(binDir))
+
+	var stdoutBuf, stderrBuf bytes.Buffer
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Env = env
+	cmd.Stdout = &stdoutBuf
+	cmd.Stderr = &stderrBuf
+	err = cmd.Run()
+	return stdoutBuf.String(), stderrBuf.String(), binDir, err
+}
+
 func healthzOK(ctx context.Context, caPath string) error {
 	pem, err := os.ReadFile(caPath)
 	if err != nil {

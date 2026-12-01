@@ -122,6 +122,9 @@ func TestUpdateDescription(t *testing.T) {
 	if strings.Contains(out.String(), "v") {
 		t.Errorf("output must not contain credential value")
 	}
+	if !strings.Contains(out.String(), "ok mydb; SAG restarted") {
+		t.Errorf("output missing 'ok mydb; SAG restarted'; got: %s", out.String())
+	}
 }
 
 func TestUpdateViaUnknownDep(t *testing.T) {

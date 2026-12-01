@@ -73,3 +73,5 @@ func FailCredUpdateServiceStart() bool {
 func FailCredUpdateDeleteOld() bool {
 	return false
 }
+
+func RecordCredUpdateConfigCheck() {}

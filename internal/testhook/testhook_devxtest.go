@@ -3,6 +3,7 @@
 package testhook
 
 import (
+	"fmt"
 	"os"
 	"strconv"
 )
@@ -85,4 +86,17 @@ func FailCredUpdateServiceStart() bool {
 
 func FailCredUpdateDeleteOld() bool {
 	return os.Getenv("SAG_TEST_FAIL_CRED_UPDATE_DELETE_OLD") == "1"
+}
+
+func RecordCredUpdateConfigCheck() {
+	f := os.Getenv("SAG_TEST_CRED_UPDATE_CONFIG_CHECK_FILE")
+	if f == "" {
+		return
+	}
+	file, err := os.OpenFile(f, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	defer file.Close()
+	fmt.Fprintln(file, "check")
 }

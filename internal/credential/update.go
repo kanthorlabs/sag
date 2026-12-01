@@ -100,6 +100,7 @@ func updateNonRename(ctx context.Context, opts UpdateOptions) error {
 	if err := opts.configCheckFn(newData); err != nil {
 		return err
 	}
+	testhook.RecordCredUpdateConfigCheck()
 
 	if err := writeYAMLAtomic(sagYaml, newData); err != nil {
 		return err
@@ -127,7 +128,7 @@ func updateNonRename(ctx context.Context, opts UpdateOptions) error {
 		}
 		return err
 	}
-	fmt.Fprintf(opts.Out, "ok %s\n", opts.Name)
+	fmt.Fprintf(opts.Out, "ok %s; SAG restarted\n", opts.Name)
 	return nil
 }
 
@@ -185,6 +186,7 @@ func updateRename(ctx context.Context, opts UpdateOptions) error {
 	if err := opts.configCheckFn(newData); err != nil {
 		return err
 	}
+	testhook.RecordCredUpdateConfigCheck()
 
 	res := cfg.Resources[opts.Name]
 	kind := res.Kind

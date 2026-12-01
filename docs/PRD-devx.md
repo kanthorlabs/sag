@@ -707,7 +707,7 @@ Decision: `update --rename` reads the group value on the host with `ReadGroup` (
 
 **Unowned dedicated secrets**
 
-Decision: `update --rename` adopts each unowned dedicated secret: it copies it to the new name with the full label set, using the same pipe or in-container mechanism as an owned secret. After `resource test <new>` passes, it prints `warn secret <old-secret-name> is not owned; remove it with: podman secret rm <old-secret-name>` (AWS: `aws secretsmanager delete-secret --secret-id <old-name> --force-delete-without-recovery`). It never deletes the unowned original. Constraint: adopting restores ownership and removes the gap that caused incident 2; the operator removes the original once they confirm it is safe to do so.
+Decision: `update --rename` adopts each unowned dedicated secret: it copies it to the new name with the full label set, using the same pipe or in-container mechanism as an owned secret. After `resource test <new>` passes, it prints `warn secret <old-secret-name> is not owned; remove it with: podman secret rm <old-secret-name>` (AWS: `aws secretsmanager delete-secret --secret-id <old-name> --force-delete-without-recovery`). It never deletes the unowned original. Constraint: adopting restores ownership and closes the gap left by an unowned secret; the operator removes the original once they confirm it is safe to do so.
 
 **Step sequence**
 
@@ -743,6 +743,7 @@ Output follows section 1.3: one line per step, status `ok`, `warn`, `skip`, or `
 | `ok sag.yaml` | `sag.yaml` written. |
 | `ok sag restarted` | Service start completed. |
 | `ok <name>` or `ok <new>` | Resource test passed. |
+| `ok <name>; SAG restarted` or `ok <new>; SAG restarted` | SAG restarted with the new configuration. |
 | `warn approval record for <name> stays under the old name; run sag extension approve <new>` | Rename: approval not transferred. |
 | `warn audit log entries for <name> keep the old resource name` | Rename: past audit lines unchanged. |
 | `warn secret <old-secret-name> is not owned; remove it with: podman secret rm <old-secret-name>` | Rename: adopted unowned Podman secret. |
