@@ -40,7 +40,7 @@ func ReadJWT(tty io.ReadWriter, sub string) (secret.Credential, error) {
 			return secret.Credential{}, fmt.Errorf("read password: %w", err)
 		}
 		fmt.Fprintln(tty)
-		raw = b
+		raw = prompt.TrimSecretBytes(b)
 	} else {
 		b, err := remoteReadLine(tty)
 		if err != nil {
@@ -83,7 +83,7 @@ func remoteReadLine(r io.Reader) ([]byte, error) {
 		}
 		return []byte{}, nil
 	}
-	return sc.Bytes(), nil
+	return prompt.TrimSecretBytes(sc.Bytes()), nil
 }
 
 var ErrNoTerminalForJWT = fmt.Errorf("no terminal to read the JWT; run agent setup from a terminal: %w", prompt.ErrNoTerminal)

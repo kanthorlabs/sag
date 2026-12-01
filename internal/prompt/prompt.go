@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 )
 
 var ErrNoTerminal = errors.New("no terminal")
@@ -41,7 +40,7 @@ func (a Asker) YesNo(question string) (bool, error) {
 	if err != nil && !errors.Is(err, io.EOF) {
 		return false, err
 	}
-	answer := strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
+	answer := TrimAnswerLine(line)
 	return answer == "y" || answer == "yes", nil
 }
 

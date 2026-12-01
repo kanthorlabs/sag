@@ -75,6 +75,7 @@ devx v1 targets developer machines only:
 - For a prompt, "a terminal" means that the process can open `/dev/tty`. Section 1.2 has a stricter rule for two host forms.
 - Human output of `bootstrap`, `service`, `credential`, and `agent setup` commands is one line per step: `<status> <item> <detail>`. The status is `ok`, `warn`, `install`, `skip`, or `fail`.
 - `credential list` and `credential inspect` accept `--json`. No other devx command accepts `--json`.
+- Every value a user types or pipes into `sag` has its leading and trailing whitespace (spaces, tabs, CR, LF) removed before use. Inner whitespace is kept.
 
 ### 1.4 Build phases
 
@@ -480,7 +481,7 @@ type CredentialNotes struct {
   - When standard input is a terminal, exit 3.
   - At most 64 KiB. A longer input gives exit 1.
   - A NUL byte or an inner line break gives exit 1.
-  - `create` removes one final `\n` or `\r\n`.
+  - `create` removes surrounding whitespace (section 1.3). An inner line break remains an error.
 - `create` reads a piped value only with `--stdin`.
 - Use a password manager CLI in a pipe. A value typed in a command line goes to the shell history.
 - The value never goes to an argument, an environment variable, or a file.

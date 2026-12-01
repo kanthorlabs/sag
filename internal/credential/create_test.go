@@ -298,6 +298,51 @@ func TestStdinLimits(t *testing.T) {
 	})
 }
 
+func TestStdinTrimsSurroundingWhitespace(t *testing.T) {
+	cases := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{"leading space", " myvalue", "myvalue"},
+		{"trailing space", "myvalue ", "myvalue"},
+		{"leading and trailing spaces", "  myvalue  ", "myvalue"},
+		{"leading tab", "\tmyvalue", "myvalue"},
+		{"trailing tab", "myvalue\t", "myvalue"},
+		{"trailing newline", "myvalue\n", "myvalue"},
+		{"trailing crlf", "myvalue\r\n", "myvalue"},
+		{"inner space kept", "  hello world  ", "hello world"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cred, err := readStdin(strings.NewReader(tc.input), false)
+			if err != nil {
+				t.Fatalf("readStdin(%q): %v", tc.input, err)
+			}
+			if got := string(cred.Reveal()); got != tc.want {
+				t.Fatalf("readStdin(%q) value = %q; want %q", tc.input, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestStdinWhitespaceOnlyGivesEmpty(t *testing.T) {
+	cred, err := readStdin(strings.NewReader("   \t\n   "), false)
+	if err != nil {
+		t.Fatalf("readStdin whitespace only: %v", err)
+	}
+	if got := string(cred.Reveal()); got != "" {
+		t.Fatalf("readStdin whitespace only: want empty, got %q", got)
+	}
+}
+
+func TestStdinInnerNewlineStillRefused(t *testing.T) {
+	_, err := readStdin(strings.NewReader("first\nsecond"), false)
+	if err == nil || !strings.Contains(err.Error(), "inner line break") {
+		t.Fatalf("readStdin inner newline: want inner line break error, got %v", err)
+	}
+}
+
 func TestStdinTerminalRefused(t *testing.T) {
 	dir := t.TempDir()
 	writeSAGYAML(t, dir, baseYAML)
