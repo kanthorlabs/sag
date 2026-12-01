@@ -156,6 +156,8 @@ func run(ctx context.Context, opts Options) error {
 		return err
 	}
 
+	saveAgentSetupAnswer(opts)
+
 	harnessName := string(opts.Harness)
 	suffix := ""
 	if opts.Harness == HarnessPi {
@@ -163,6 +165,28 @@ func run(ctx context.Context, opts Options) error {
 	}
 	out.Line("ok", "agent "+harnessName+"; restart "+harnessName+suffix, "")
 	return nil
+}
+
+func saveAgentSetupAnswer(opts Options) {
+	if opts.AnswersPath == "" {
+		return
+	}
+	cfgDir := HarnessConfigDir(opts.Harness, opts.Env, opts.Home)
+	key := AgentSetupKey(opts.Harness, cfgDir)
+	var a hoststate.Answers
+	data, err := os.ReadFile(opts.AnswersPath)
+	if err == nil {
+		_ = json.Unmarshal(data, &a)
+	}
+	if a.AgentSetup == nil {
+		a.AgentSetup = map[string]string{}
+	}
+	a.AgentSetup[key] = "yes"
+	raw, err := json.Marshal(a)
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(opts.AnswersPath, raw, 0o600)
 }
 
 func planOnly(ctx context.Context, opts Options) (Plan, error) {
