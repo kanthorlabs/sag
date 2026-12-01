@@ -694,3 +694,108 @@ func TestGoDeadlineHasSlack(t *testing.T) {
 		t.Fatalf("Go deadline = %s; want the limit plus %s", got, timeoutSlack)
 	}
 }
+
+const phaseSleep = 20 * time.Millisecond
+
+type sleepAcquirePool struct {
+	*fakePool
+}
+
+func (p *sleepAcquirePool) Acquire(ctx context.Context) (Conn, error) {
+	time.Sleep(phaseSleep)
+	return p.fakePool.Acquire(ctx)
+}
+
+type sleepCatalogDialect struct {
+	*fakeDialect
+}
+
+func (d *sleepCatalogDialect) ValidateCatalog(ctx context.Context, tx CatalogReader, t Tree) error {
+	time.Sleep(phaseSleep)
+	return d.fakeDialect.ValidateCatalog(ctx, tx, t)
+}
+
+type sleepRows struct {
+	Rows
+}
+
+func (r *sleepRows) Next() bool {
+	time.Sleep(phaseSleep)
+	return r.Rows.Next()
+}
+
+type sleepQueryConn struct {
+	*fakeConn
+}
+
+func (c *sleepQueryConn) Query(ctx context.Context, text string, args ...any) (Rows, error) {
+	rows, err := c.fakeConn.Query(ctx, text, args...)
+	if err != nil {
+		return nil, err
+	}
+	return &sleepRows{Rows: rows}, nil
+}
+
+type sleepQueryPool struct {
+	*fakePool
+	sc *sleepQueryConn
+}
+
+func (p *sleepQueryPool) Acquire(ctx context.Context) (Conn, error) {
+	p.fakePool.ev.add("pool:acquire")
+	return p.sc, nil
+}
+
+func timingExecute(t *testing.T, ex core.Resource) core.Result {
+	t.Helper()
+	raw := []byte(`{"resource":"r","sql":"SELECT 1"}`)
+	res, err := ex.Execute(context.Background(), CapabilityName, OperationQuery, raw, defaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func TestAcquirePhaseTimingMeasured(t *testing.T) {
+	f := newFixture()
+	res := timingExecute(t, NewExecutor(f.dialect, &sleepAcquirePool{fakePool: f.pool}))
+	if res.Timing.AcquireMS < phaseSleep.Milliseconds()-2 {
+		t.Fatalf("AcquireMS = %d; want >= %d", res.Timing.AcquireMS, phaseSleep.Milliseconds()-2)
+	}
+	if res.Timing.ValidateMS >= phaseSleep.Milliseconds() {
+		t.Fatalf("ValidateMS = %d; want < %d (only acquire should be slow)", res.Timing.ValidateMS, phaseSleep.Milliseconds())
+	}
+	if res.Timing.ExecuteMS >= phaseSleep.Milliseconds() {
+		t.Fatalf("ExecuteMS = %d; want < %d (only acquire should be slow)", res.Timing.ExecuteMS, phaseSleep.Milliseconds())
+	}
+}
+
+func TestValidatePhaseTimingMeasured(t *testing.T) {
+	f := newFixture()
+	res := timingExecute(t, NewExecutor(&sleepCatalogDialect{fakeDialect: f.dialect}, f.pool))
+	if res.Timing.ValidateMS < phaseSleep.Milliseconds()-2 {
+		t.Fatalf("ValidateMS = %d; want >= %d", res.Timing.ValidateMS, phaseSleep.Milliseconds()-2)
+	}
+	if res.Timing.AcquireMS >= phaseSleep.Milliseconds() {
+		t.Fatalf("AcquireMS = %d; want < %d (only validate should be slow)", res.Timing.AcquireMS, phaseSleep.Milliseconds())
+	}
+	if res.Timing.ExecuteMS >= phaseSleep.Milliseconds() {
+		t.Fatalf("ExecuteMS = %d; want < %d (only validate should be slow)", res.Timing.ExecuteMS, phaseSleep.Milliseconds())
+	}
+}
+
+func TestExecutePhaseTimingMeasured(t *testing.T) {
+	f := newFixture()
+	sc := &sleepQueryConn{fakeConn: f.conn}
+	f.conn.rows[testRendered] = &fakeRows{values: [][]any{{int64(1)}}}
+	res := timingExecute(t, NewExecutor(f.dialect, &sleepQueryPool{fakePool: f.pool, sc: sc}))
+	if res.Timing.ExecuteMS < phaseSleep.Milliseconds()-2 {
+		t.Fatalf("ExecuteMS = %d; want >= %d", res.Timing.ExecuteMS, phaseSleep.Milliseconds()-2)
+	}
+	if res.Timing.AcquireMS >= phaseSleep.Milliseconds() {
+		t.Fatalf("AcquireMS = %d; want < %d (only execute should be slow)", res.Timing.AcquireMS, phaseSleep.Milliseconds())
+	}
+	if res.Timing.ValidateMS >= phaseSleep.Milliseconds() {
+		t.Fatalf("ValidateMS = %d; want < %d (only execute should be slow)", res.Timing.ValidateMS, phaseSleep.Milliseconds())
+	}
+}

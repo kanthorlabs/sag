@@ -15,7 +15,7 @@ func TestRecordHasEveryPRDField(t *testing.T) {
 	if err := json.Unmarshal(data, &got); err != nil {
 		t.Fatal(err)
 	}
-	fields := []string{"ts", "request_id", "remote_addr", "sub", "jti", "auth_cause", "resource", "capability", "operation", "sql", "sql_sha256", "rendered_sha256", "decision", "reason", "rows", "bytes", "truncated", "duration_ms"}
+	fields := []string{"ts", "request_id", "remote_addr", "sub", "jti", "auth_cause", "resource", "capability", "operation", "sql", "sql_sha256", "rendered_sha256", "decision", "reason", "rows", "bytes", "truncated", "duration_ms", "timing_ms", "conn_new"}
 	if len(got) != len(fields) {
 		t.Fatalf("record has %d keys; want %d: %s", len(got), len(fields), data)
 	}
@@ -29,6 +29,15 @@ func TestRecordHasEveryPRDField(t *testing.T) {
 	}
 	if got["sub"] != nil || got["jti"] != nil || got["auth_cause"] != nil {
 		t.Fatalf("unset claims must encode as null: %s", data)
+	}
+	timing, ok := got["timing_ms"].(map[string]any)
+	if !ok {
+		t.Fatalf("timing_ms must be an object: %s", data)
+	}
+	for _, key := range []string{"acquire", "validate", "execute", "encode"} {
+		if _, ok := timing[key]; !ok {
+			t.Fatalf("timing_ms missing key %q: %s", key, data)
+		}
 	}
 }
 

@@ -466,6 +466,67 @@ func TestRowsColumnsAndValues(t *testing.T) {
 	}
 }
 
+func TestIsNewReportedOncePerConnection(t *testing.T) {
+	pg := startPostgres(t)
+	const goroutines = 4
+	cfg := testResourceConfig(pg, goroutines)
+	p := openPool(t, pg, cfg)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	type result struct {
+		conn  sql.Conn
+		isNew bool
+	}
+	ch := make(chan result, goroutines)
+	for range goroutines {
+		go func() {
+			c := acquire(t, ctx, p)
+			ch <- result{conn: c, isNew: c.IsNew()}
+		}()
+	}
+	var conns []result
+	for range goroutines {
+		conns = append(conns, <-ch)
+	}
+
+	newCount := 0
+	for _, r := range conns {
+		if r.isNew {
+			newCount++
+		}
+	}
+
+	for _, r := range conns {
+		r.conn.Release()
+	}
+
+	var second []result
+	for range goroutines {
+		go func() {
+			c := acquire(t, ctx, p)
+			ch <- result{conn: c, isNew: c.IsNew()}
+		}()
+	}
+	for range goroutines {
+		second = append(second, <-ch)
+	}
+	reusedAsNew := 0
+	for _, r := range second {
+		if r.isNew {
+			reusedAsNew++
+		}
+		r.conn.Release()
+	}
+	if reusedAsNew != 0 {
+		t.Fatalf("second round of acquires: %d connections reported isNew; want 0 (pool reuses connections)", reusedAsNew)
+	}
+
+	if newCount != goroutines {
+		t.Fatalf("first round of acquires: %d connections reported isNew; want %d", newCount, goroutines)
+	}
+}
+
 func closeConn(ctx context.Context, conn *pgx.Conn) {
 	closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
 	defer cancel()

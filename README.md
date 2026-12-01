@@ -110,9 +110,9 @@ Bootstrap installs or verifies Podman, generates a local CA at `~/.config/sag/ca
 
 On macOS, bootstrap downloads the Podman 5.5.1 installer `https://github.com/containers/podman/releases/download/v5.5.1/podman-installer-macos-arm64.pkg`, verifies its SHA-256 against `deploy/pins`, and asks for the admin password one time to install it.
 
-On Debian 13, bootstrap installs Podman with `sudo apt-get install -y podman`. Before any change, it reads the candidate version from `apt-cache policy podman`. When apt has no candidate, or the candidate is older than 5.4.2, bootstrap exits 1 and changes nothing. After the install, bootstrap checks that `newuidmap` is in `PATH`.
+On Debian 13, bootstrap installs Podman with `sudo apt-get install -y podman`. Before any change, it reads the candidate version from `apt-cache policy podman`. When apt has no candidate, bootstrap exits 1 and changes nothing. When the candidate is older than 5.4.2 and `--accept-podman-version` is absent, bootstrap exits 1 and changes nothing. With `--accept-podman-version` and an older candidate, bootstrap prints `warn podman candidate <version>, pin <pin>` and continues with that candidate. After the install, bootstrap checks that `newuidmap` is in `PATH`.
 
-Bootstrap never upgrades or downgrades an installed Podman. An installed Podman older than the pin gives `fail podman installed <version>, pin <pin>` and exit 1 before any change. Upgrade Podman yourself, then run bootstrap again. A newer installed Podman gives one `warn` line and exit 0.
+Bootstrap never upgrades or downgrades an installed Podman. An installed Podman older than the pin gives `fail podman installed <version>, pin <pin>` and exit 1 before any change. Bootstrap also prints a hint: `run sag bootstrap --accept-podman-version to keep the installed Podman at your own risk`. Upgrade Podman yourself, then run bootstrap again. With `--accept-podman-version`, bootstrap prints `warn podman installed <version>, pin <pin>`, keeps the installed Podman, and continues. A newer installed Podman gives one `warn` line and exit 0.
 
 Bootstrap creates the master key: it reads 32 random bytes from `crypto/rand`, encodes them as base64, and pipes them to `podman secret create sag-master-key -`. The key never goes to a file, a command argument, or any output.
 
@@ -379,7 +379,7 @@ An AI agent with a shell in the operator account (threat actor T8) can read Podm
 | `resource <name> not found` | The resource name is unknown. | Run `sag credential list` to see the registered names. |
 | `container sag stopped; run sag service start` | The SAG container is not running. No secret was written. | Run `sag service start`, then run the command again. |
 | `unsupported platform <os>/<arch>` | The OS, distribution, or architecture is not supported. | Use macOS arm64 or Debian 13 (amd64 or arm64). |
-| `fail podman installed <version>, pin <pin>` | The installed Podman is older than the pin. Bootstrap does not change an installed Podman. | Upgrade Podman yourself, then run `sag bootstrap` again. |
+| `fail podman installed <version>, pin <pin>` | The installed Podman is older than the pin. Bootstrap does not change an installed Podman. | Upgrade Podman yourself, then run `sag bootstrap` again. Or run `sag bootstrap --accept-podman-version` to keep the installed Podman at your own risk. |
 | `sag jwt generate` exits 3 | Standard input or standard output is not a terminal. | Run it in an interactive terminal without a redirect. |
 | `warn endpoint certificate expires <date>; run sag bootstrap` | The endpoint CA is expiring. | Run `sag bootstrap` to renew. |
 | Agent TLS error after certificate renewal | The agent client cached the old CA. | Restart the agent. The CA path `~/.config/sag/ca.pem` does not change. |

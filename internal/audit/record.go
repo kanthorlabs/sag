@@ -25,6 +25,13 @@ func (t Timestamp) MarshalJSON() ([]byte, error) {
 	return []byte(`"` + time.Time(t).UTC().Format(TimeFormat) + `"`), nil
 }
 
+type TimingMS struct {
+	Acquire  int64 `json:"acquire"`
+	Validate int64 `json:"validate"`
+	Execute  int64 `json:"execute"`
+	Encode   int64 `json:"encode"`
+}
+
 type Record struct {
 	TS             Timestamp `json:"ts"`
 	RequestID      string    `json:"request_id"`
@@ -44,6 +51,8 @@ type Record struct {
 	Bytes          int       `json:"bytes"`
 	Truncated      bool      `json:"truncated"`
 	DurationMS     int64     `json:"duration_ms"`
+	TimingMS       TimingMS  `json:"timing_ms"`
+	ConnNew        bool      `json:"conn_new"`
 }
 
 type Writer interface {

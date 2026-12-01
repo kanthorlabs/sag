@@ -2,6 +2,8 @@ exit:2
 --- stdout ---
 --- stderr ---
 Usage of bootstrap:
+  -accept-podman-version
+    	keep an installed Podman older than the pin
   -agent-setup value
     	<harness>=yes|no
   -allow-tools string
