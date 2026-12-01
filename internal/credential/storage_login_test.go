@@ -239,3 +239,32 @@ func TestStorageLoginProfile_WritesStorageLabel(t *testing.T) {
 		t.Fatalf("want label sag.kind=storage, got %q", store.labels[storagesecret.SecretName]["sag.kind"])
 	}
 }
+
+func TestStorageLoginStatic_StorageCheckFailureFailsLogin(t *testing.T) {
+	dir := t.TempDir()
+	writeSAGYAML(t, dir, storageCredentialsYAML)
+
+	checkErr := errors.New("storage check failed")
+	checks := 0
+	opts := StorageStaticLoginOptions{
+		CfgDir:       dir,
+		Backend:      newFakeStorage(),
+		ReadKey:      func(label string) (string, error) { return "test-value", nil },
+		ContainerRun: func(context.Context) (bool, error) { return true, nil },
+		ServiceStart: func(context.Context, io.Writer) error { return nil },
+		StorageCheck: func(context.Context, io.Writer) error {
+			checks++
+			return checkErr
+		},
+		Out: io.Discard,
+		Err: io.Discard,
+	}
+
+	err := StorageLoginStatic(context.Background(), opts)
+	if checks != 1 {
+		t.Fatalf("storage check calls = %d; want 1", checks)
+	}
+	if !errors.Is(err, checkErr) {
+		t.Fatalf("StorageLoginStatic = %v; want the storage check error", err)
+	}
+}

@@ -160,10 +160,10 @@ func startStorageServiceWith(ctx context.Context, serviceStart func(ctx context.
 	if err := serviceStart(ctx, out); err != nil {
 		return err
 	}
-	if storageCheck != nil {
-		_ = storageCheck(ctx, out)
+	if storageCheck == nil {
+		return nil
 	}
-	return nil
+	return storageCheck(ctx, out)
 }
 
 func RunSSOLogin(ctx context.Context, profile string, tty *os.File) error {
