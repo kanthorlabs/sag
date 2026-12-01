@@ -23,7 +23,7 @@ devx v1 targets developer machines only:
 - SAG publishes `127.0.0.1:8443` only. On a host with Tailscale, `tailscale serve` forwards TCP port 8443 of the Tailscale IPv4 address to it (section 5.8).
 - A certificate from `tailscale cert` is out of scope.
 - devx v1 supports two agent harnesses: Claude Code 2.1.332 and pi 1.6.1 (section 12).
-- Out of scope: an uninstall command, a self-update, a master key reset, a change of the `agents` list of a resource, a credential replacement command.
+- Out of scope: an uninstall command, a self-update, a master key reset, a credential replacement command.
 
 ### 1.1 Commands
 
@@ -36,6 +36,7 @@ devx v1 targets developer machines only:
 | `sag credential list` | Host | Show all resources and their credential metadata. |
 | `sag credential inspect` | Host | Show one resource and its credential metadata. |
 | `sag credential delete` | Host | Remove one resource and its credentials after a typed confirmation. |
+| `sag credential update` | Host | Change metadata of an existing resource without re-entering the DSN. |
 | `sag logs daemon` | Host | Show the daemon log of the container. |
 | `sag logs audit` | Host | Show the MCP audit log of the container. |
 | `sag agent setup <claude-code\|pi>` | Host | Register SAG as a remote MCP server in one agent harness (section 12). |
@@ -45,6 +46,8 @@ devx v1 targets developer machines only:
 | `sag credential check` | Container, internal | Send one credential check of `create` to the daemon (section 7.4). |
 | `sag audit read` | Container, internal | Print the audit lines of one day for `sag logs audit`. |
 | `sag agent issue` | Container, internal | Issue one JWT for `sag agent setup` (section 12.4). |
+| `sag secret cat` | Container, internal | Write the value of one mounted Podman secret to standard output for `sag credential update --rename` (section 9.5.4). |
+| `sag credential copy-aws` | Container, internal | Copy one AWS Secrets Manager secret to a new name with a full label set for `sag credential update --rename` (section 9.5.4). |
 
 - The binary selects the container behavior when `/run/.containerenv` exists. Otherwise it selects the host behavior.
 - Each host command refuses UID 0 with exit 1.
@@ -442,7 +445,9 @@ Port check:
 ```
 sag credential create <name> --kind <kind> --agent <sub> [--agent <sub>]... [--description <text>]
     [--tls verify-full|insecure-skip-verify|disable] [--tls-ca <pem-file>]
-    [--backend podman|aws-sm] [--group <group>] [--existing-key <key>] [--stdin] [--accept-failed-check]
+    [--backend podman|aws-sm] [--group <group>] [--existing-key <key>] [--via <dep>] [--stdin] [--accept-failed-check]
+sag credential create <name> --kind aws-ssm --target <id> --region <region> --profile <profile>
+    [--document <doc>] [--accept-failed-check]
 ```
 
 ### 7.2 Kind registry
@@ -582,8 +587,8 @@ sag credential inspect <name> [--json]
 - Exactly one source file outside tests contains the string `--showsecret`: the file of the Podman `ReadGroup` (PRD-groups 4.4).
 - When less than 30 days remain on `<cfg>/ca.pem`, list writes `warn endpoint certificate expires <date>; run sag bootstrap` to standard error.
 - An unreachable backend gives a `warn` line on standard error and exit 0.
-- `--json` of list: `{"credentials": [<object>]}`. `--json` of inspect: one object. The object has exactly the fields of the table.
-- Inspect of an unknown name gives exit 1 with `resource <name> not found`.
+- `--json` of list: `{"credentials": [<object>], "dependencies": [<dep object>]}`. `--json` of inspect of a resource: one resource object. `--json` of inspect of a dependency name: one dependency object. The resource object has exactly the fields of the table above. The dependency object has exactly: `name`, `kind`, `region`, `profile`, `state`, `used_by`, `secret`. The `secret` object has: `name`, `backend`, `exists`, `created_at`. The `target` field (the bastion instance ID) is absent from all JSON output.
+- Inspect of a name that is neither a resource nor a dependency gives exit 1 with `resource <name> not found`.
 - Build step 1 confirms that `podman container inspect` on the development machine lists the secrets of the container. Build step 10 confirms it for the Podman of the Linux machine. When it does not, `secrets[].mounted` is not part of v1, and DX-AC20 reads the Quadlet file. In that case DX-AC2 counts the `Secret=` lines of the Quadlet file.
 
 ### 8.1 Default text output
@@ -592,9 +597,9 @@ Without `--json`, both commands use `text/tabwriter` to align columns. A null po
 
 Each resource appears as a resource block followed by a secrets table. The resource block is an aligned two-column layout: field label (with colon) and value. Labels are: `name:`, `kind:`, `description:`, `tls:`, `agents:`. The `agents:` value is a comma-joined list, or `-` when empty. A blank line separates the resource block from the secrets table. The secrets table header row is: `NAME BACKEND ROLE EXISTS OWNED MOUNTED CREATED`. `CREATED` is RFC 3339 UTC, or `-` when null. `EXISTS` and `MOUNTED` are `true`, `false`, or `-` when null.
 
-`sag credential list` prints one block per resource. A blank line separates consecutive resources. An empty list prints `no credentials` and exits 0.
+`sag credential list` prints one block per resource followed by a blank line and a `dependencies` section. The `dependencies` section header is `dependencies`. Below it, one aligned table lists every dependency with columns: `NAME`, `KIND`, `REGION`, `PROFILE`, `STATE`, `USED-BY`, `SECRET-EXISTS`. `SECRET-EXISTS` is `true`, `false`, or `-` when null. `USED-BY` is a comma-separated list of resource names whose `via` names the dependency, or `-` when none. `STATE` comes from `podman exec sag sag dep status --json`; when the container is not running or the call fails, `STATE` is `unknown` and the command writes `warn dep-status unreachable; dependency state unknown` to standard error and exits 0. A blank line separates consecutive resource blocks. The `target` field is never printed. When there are no resources and no dependencies, `no credentials` is printed and the command exits 0. When there are dependencies but no resources, only the `dependencies` section is printed.
 
-`sag credential inspect <name>` prints the resource block for one resource. It adds `container_running:` as the last field of the resource block when the value is known.
+`sag credential inspect <name>` prints the resource block for one resource. It adds `container_running:` as the last field of the resource block when the value is known. When `<name>` is a dependency name, it prints a dependency block: a two-column layout with labels `name:`, `kind:`, `region:`, `profile:`, `state:`, `used_by:`, followed by a blank line and a secrets table with columns `NAME`, `BACKEND`, `EXISTS`, `CREATED`. The `target` field is never printed.
 
 ## 9. `sag credential delete`
 
@@ -629,6 +634,152 @@ sag credential delete <name>
 
 - `delete` is idempotent. A second `delete` after a failure completes the steps that remain.
 - `delete` of a resource without an approval record succeeds.
+
+## 9.5 `sag credential update`
+
+Section 9.5 is a sub-number to avoid renumbering sections 10 through 19 and invalidating their cross-references.
+
+### 9.5.1 Synopsis
+
+```
+sag credential update <name> [--via <dep> | --no-via] [--agent <sub>]... [--description <text>] [--rename <new>]
+```
+
+### 9.5.2 Flags
+
+| Flag | Effect |
+|---|---|
+| `--via <dep>` | Set `resources.<name>.via` to `[<dep>]`. |
+| `--no-via` | Clear `resources.<name>.via` to `[]`. |
+| `--agent <sub>` | Repeatable. Replace the `agents` list with every given value. |
+| `--description <text>` | Replace `resources.<name>.description`. `""` clears it. |
+| `--rename <new>` | Rename the resource and all its dedicated secrets to `<new>`. |
+
+- `--via` and `--no-via` together give exit 2.
+- `--rename` requires `/dev/tty`. Without a terminal it gives exit 3 and no change.
+- `update` with no recognized flag gives exit 2.
+- `--agent` replaces the full `agents` list and requires at least one value. `--agent` with no value gives exit 2.
+- `--rename` combines with any of `--via`, `--no-via`, `--agent`, and `--description`. All changes apply in one `sag.yaml` write.
+- `credential list` and `credential inspect` accept `--json`; `update` does not.
+
+### 9.5.3 Non-rename flow
+
+Decision: `--via`, `--no-via`, `--agent`, and `--description` change only `sag.yaml`. No credential value is read. Constraint: no value input path exists; the existing credential stays in place.
+
+`update` holds the lock `<cfg>/lock` and does these steps in order:
+
+1. Read `sag.yaml`. When `<name>` is not in `resources`, exit 1 with `resource <name> not found`.
+2. Validate flags. `--via <dep>`: the name `<dep>` exists in `dependencies`. Otherwise exit 1 with `dependency <dep> not found`. Each `--agent <sub>` matches `^[a-z][a-z0-9-]{0,62}$`. Otherwise exit 2.
+3. Apply the requested changes to the in-memory config.
+4. Validate the result with the full `sag config check` rules. Failure gives exit 1 with the validation error. No `sag.yaml` is written.
+5. Write the new `sag.yaml` to a temporary file and rename it.
+6. Run `sag service start`.
+7. Run `podman exec sag sag resource test <name>` with a timeout of 60 s. Exit 0 is success. Exit 1 gives exit 1 with the error of the test.
+8. Write `ok <name>; SAG restarted` and exit 0.
+
+On failure at steps 5–7: restore the previous `sag.yaml` bytes exactly, run `sag service start`, and exit 1.
+
+- No TTY is required for the non-rename flow.
+
+### 9.5.4 Rename flow
+
+**Podman dedicated secrets**
+
+Decision: the secret value never enters the memory of the host `sag` process, never reaches output, argv, logs, or disk. The host starts two child processes connected by one OS pipe: `podman exec sag sag secret cat <old-secret-name>` with its stdout as the write end of the pipe, and `podman secret create --label sag.resource=<new> --label sag.kind=<kind> --label sag.role=<role> <new-secret-name> -` with its stdin as the read end. The host `sag` process creates the pipe with `os.Pipe()`, starts both child processes, and waits for both. It never reads from the pipe. Constraint: the mounted secret file is at `/run/secrets/<old-secret-name>` inside the container; reading it and writing the new Podman secret in one pipe without touching host process memory requires this two-process approach.
+
+`sag secret cat <name>` is a new internal command (container only, refuses on the host with exit 2). It reads `/run/secrets/<name>` with the same uid and mode checks as `secret.Load` (uid 65532, mode 0400) and writes the raw bytes to standard output. When standard output is a terminal, it exits 3.
+
+**AWS Secrets Manager dedicated secrets**
+
+Decision: the host runs `podman exec sag sag credential copy-aws <old-name> <new-name> [--label <k>=<v>]...` and reads only its exit code and status line. The value never reaches the host process. Constraint: the in-container command uses the `storage.aws` backend already configured in the running container, with AWS credentials mounted at `/run/secrets/<credentialsName>`; no other path in the existing architecture reads an AWS secret value and writes a new one without the value passing through the host.
+
+`sag credential copy-aws <old-name> <new-name> [--label <k>=<v>]...` is a new internal command (container only, refuses on the host with exit 2). It reads `<old-name>` with `Load` using the `storage.aws` backend. It writes `<new-name>` with `Put` and the given labels. It exits 1 when `<new-name>` already exists, when `storage.aws` is not configured, or when `Load` fails. IAM: `secretsmanager:GetSecretValue` on `<old-name>` (the existing daemon permission) and `secretsmanager:CreateSecret` on `<new-name>`.
+
+**Grouped owned keys**
+
+Decision: `update --rename` reads the group value on the host with `ReadGroup` (the PRD-groups 4.3 exception), adds `<new>.conn` with the same value, and calls `WriteGroup`. The add runs before the remove to keep the credential present at all times. `RemoveKey` for `<old>.conn` runs only after `resource test <new>` passes. Constraint: `AddKey` before `RemoveKey` is the safest ordering; a failure before `RemoveKey` leaves the old key present and the rollback cleans up `<new>.conn`.
+
+**Read-only groups**
+
+`update --rename` exits 1 with `group <g> is read-only; cannot rename in a read-only group`. Constraint: SAG never writes into a group with `writable: false` (PRD-groups 2).
+
+**Unowned dedicated secrets**
+
+Decision: `update --rename` adopts each unowned dedicated secret: it copies it to the new name with the full label set, using the same pipe or in-container mechanism as an owned secret. After `resource test <new>` passes, it prints `warn secret <old-secret-name> is not owned; remove it with: podman secret rm <old-secret-name>` (AWS: `aws secretsmanager delete-secret --secret-id <old-name> --force-delete-without-recovery`). It never deletes the unowned original. Constraint: adopting restores ownership and removes the gap that caused incident 2; the operator removes the original once they confirm it is safe to do so.
+
+**Step sequence**
+
+`update --rename` holds the lock `<cfg>/lock` and does these steps in order:
+
+1. Read `sag.yaml`. When `<name>` is not in `resources`, exit 1 with `resource <name> not found`. When `<new>` is already in `resources`, exit 1 with `resource <new> exists; run sag credential delete <new> first`.
+2. Validate `<new>` matches `^[a-z][a-z0-9-]{0,62}$`. Otherwise exit 2. Validate any combined flags (`--via`, `--no-via`, `--agent`, `--description`) as in section 9.5.3 step 2.
+3. Build the new `sag.yaml` in memory: apply the rename and all combined flag changes. Update `resources.<new>` from `resources.<name>`. In `connection`, replace a dedicated reference `secret:sag-res-<name>.conn` with `secret:sag-res-<new>.conn`, an AWS reference `aws-sm:sag/<name>/conn` with `aws-sm:sag/<new>/conn`, or a grouped reference `<prefix>:<item>#<name>.conn` with `<prefix>:<item>#<new>.conn`. In `tls_ca`, replace `secret:sag-res-<name>.ca` with `secret:sag-res-<new>.ca` or `aws-sm:sag/<name>/ca` with `aws-sm:sag/<new>/ca`. Validate the result with `sag config check`. Failure gives exit 1 with the validation error. No secret and no file change at this step.
+4. Collect the owned and unowned dedicated secrets of `<name>` from each configured backend (same logic as section 9.2). For each owned or unowned dedicated secret, check that the corresponding new secret name does not exist. A conflict gives exit 1 with `secret <new-secret-name> exists; rename conflict`. No secret and no file change at this step.
+5. Open `/dev/tty`. Print the resource name, kind, agents, the owned secret names, and the unowned secret names. Ask the operator to type `<new>` to confirm. Input that is not exactly `<new>` gives exit 3 and no change.
+6. For each owned and unowned Podman dedicated secret: start the two child processes with the OS pipe as described above and wait for both. A failure gives exit 1; roll back as described below.
+7. For each owned and unowned AWS dedicated secret: run `podman exec sag sag credential copy-aws <old> <new> [--label ...]` and wait. A failure gives exit 1; roll back as described below.
+8. For each owned grouped key (writable group): `ReadGroup` the group item. Add `<new>.conn` with the same value and `WriteGroup`. On conflict, retry as `GroupEditor` does (PRD-groups 4.2). Zero all decoded and encoded buffers on completion.
+9. Write the new `sag.yaml` from step 3 to a temporary file and rename it.
+10. Run `sag service start`.
+11. Run `podman exec sag sag resource test <new>` with a timeout of 60 s.
+12. On success of step 11: delete each old owned dedicated secret. For each deletion failure: write `warn old secret <secret-name> not removed; remove it manually` and continue. For each owned grouped key: call `RemoveKey` for `<old>.conn`. For each adopted unowned secret: write `warn secret <old-secret-name> is not owned; remove it with: podman secret rm <old-secret-name>` (AWS: the matching aws command form).
+13. Write `warn approval record for <name> stays under the old name; run sag extension approve <new>`.
+14. Write `warn audit log entries for <name> keep the old resource name`.
+15. Write `ok <new>; SAG restarted` and exit 0.
+
+On failure at steps 6–11: restore the previous `sag.yaml` bytes exactly (step 9 is reversed by this restore). Call `RemoveKey` for each `<new>.conn` key added in step 8. Delete each new dedicated secret created in steps 6 and 7. Run `sag service start`. Exit 1.
+
+- `update --rename` does not revoke, copy, or delete the approval record. The old approval file `<name>.json` on the state volume becomes an orphaned file. SAG ignores approval files for resources absent from `sag.yaml`.
+- Audit log entries written before the rename keep the field `resource: "<name>"`. Past entries are immutable.
+
+### 9.5.5 Output
+
+Output follows section 1.3: one line per step, status `ok`, `warn`, `skip`, or `fail`. Nothing secret appears in any line.
+
+| Line | Meaning |
+|---|---|
+| `ok sag.yaml` | `sag.yaml` written. |
+| `ok sag restarted` | Service start completed. |
+| `ok <name>` or `ok <new>` | Resource test passed. |
+| `warn approval record for <name> stays under the old name; run sag extension approve <new>` | Rename: approval not transferred. |
+| `warn audit log entries for <name> keep the old resource name` | Rename: past audit lines unchanged. |
+| `warn secret <old-secret-name> is not owned; remove it with: podman secret rm <old-secret-name>` | Rename: adopted unowned Podman secret. |
+| `warn old secret <secret-name> not removed; remove it manually` | Rename: old-secret deletion failed after success. |
+| `fail <detail>` | A step failed; rollback ran. |
+
+### 9.5.6 Rollback
+
+| Failure at step | Rollback action |
+|---|---|
+| Non-rename: steps 5–7 | Restore previous `sag.yaml` bytes exactly. Run `sag service start`. |
+| Rename: steps 6–11 | Call `RemoveKey` for each `<new>.conn` added in step 8. Delete each new dedicated secret from steps 6 and 7. Restore previous `sag.yaml` bytes exactly. Run `sag service start`. |
+| Rename: step 12 (old-secret deletion) | Write `warn` line per failed deletion. Exit 0. |
+| `sag service start` during rollback fails | Write `fail sag restart failed; run sag service start`. Exit 1. |
+
+Test hooks follow the DX-AC37 pattern (section 17 and the `testhook` package). One hook stops the run after the `sag.yaml` write (step 9) and before service start (step 10).
+
+### 9.5.7 Acceptance criteria
+
+Each criterion is testable and can fail. Register entry functions in `e2e/devx/acs.go` as `DXAC57_UpdateDescription`, `DXAC58_UpdateVia`, etc. with the IDs `DX-AC57` through `DX-AC72`.
+
+| ID | Criterion | Environment | Run |
+|---|---|---|---|
+| DX-AC57 | `update <name> --description "new text"` exits 0. `credential inspect <name> --json` shows `"description":"new text"`. No secret value changes. The output holds no credential value. | None | A, B |
+| DX-AC58 | `update <name> --no-via` removes `via` from `sag.yaml`. `update <name> --via <dep>` sets `via: [<dep>]`. After each, `resource test <name>` passes and `sag.yaml` is correct. | PostgreSQL container, aws-ssm stub | A, B |
+| DX-AC59 | `update <name> --agent new-sub` replaces `agents` with `[new-sub]`. With two `--agent` flags, the list holds both values and no original sub. `credential inspect --json` shows the new list. `--agent` with no value gives exit 2. | None | A, B |
+| DX-AC60 | `update <name> --via unknown-dep` exits 1 with the exact text `dependency unknown-dep not found`. `sag.yaml` is unchanged and SAG does not restart. | None | A, B |
+| DX-AC61 | `update <name> --via` and `--no-via` together give exit 2. `update <name>` with no flag gives exit 2. `update --rename` where `<new>` does not match the name pattern gives exit 2. Neither changes `sag.yaml`. | None | A, B |
+| DX-AC62 | A test hook makes step 7 of the non-rename flow fail. `update` restores `sag.yaml` byte for byte (verified by SHA-256), restarts SAG with the original config, and exits 1. | Test build | A, B |
+| DX-AC63 | `update <name> --rename <new>` with the typed confirmation exits 0. `credential inspect <new> --json` succeeds. `credential inspect <name> --json` exits 1. The new Podman dedicated secrets carry exactly the labels `sag.resource=<new>`, `sag.kind=<kind>`, and `sag.role=<role>`. The old dedicated secrets are absent. `resource test <new>` passes. The warn lines about approval and audit appear. No `podman secret inspect --showsecret` call appears in host output, argv, or daemon log. | PostgreSQL container | A, B |
+| DX-AC64 | `update --rename <new>` without a terminal exits 3. A wrong typed confirmation exits 3. After each, `credential inspect <name>` succeeds, `sag.yaml` is unchanged, and old secrets are present. | None | A, B |
+| DX-AC65 | `update --rename <new>` where `<new>` exists in `sag.yaml` exits 1 with `resource <new> exists; run sag credential delete <new> first`. No change. `update --rename <new>` where `sag-res-<new>.conn` exists exits 1 with `secret sag-res-<new>.conn exists; rename conflict`. No change. `sag config check` failure (e.g. a `--via` dep that does not exist) exits 1 with the validation error before any secret is created or any file is changed. | None | A, B |
+| DX-AC66 | `update --rename <new>` for a resource in a writable Podman group: the group item holds `<new>.conn` and not `<old>.conn`. `credential inspect <new>` shows the grouped reference with `<new>.conn`. No dedicated connection secret exists. `update --rename` for a read-only group exits 1 with `group <g> is read-only; cannot rename in a read-only group`. | Podman group | A, B |
+| DX-AC67 | A test hook makes the service restart (step 10) fail during rename after new secrets are created. `update` calls `RemoveKey` for each added grouped key, deletes the new dedicated secrets, restores `sag.yaml` byte for byte, restarts SAG with the original config, and exits 1. Old dedicated secrets are present. | Test build | A, B |
+| DX-AC68 | A test hook makes old-secret deletion (step 12) fail after a successful rename. `update` exits 0, prints a `warn` line naming each old secret not removed, and the old secrets still exist. | Test build | A, B |
+| DX-AC69 | A backend has a dedicated secret with label `sag.resource=<name>` that `sag.yaml` does not reference. `update --rename` copies it to `sag-res-<new>.<suffix>` with the correct labels, and after `resource test <new>` passes prints `warn secret <old-secret-name> is not owned; remove it with: podman secret rm <old-secret-name>`. The unowned original is still present. `credential inspect <new>` shows the adopted secret. | None | A, B |
+| DX-AC70 | `update --rename <new>` on an aws-sm resource: `podman exec sag sag credential copy-aws` runs for each old AWS secret, the new AWS secrets carry exactly the three tags of section 7.5 with `sag.resource=<new>`, and old AWS secrets are absent after the rename. `sag credential copy-aws` and `sag secret cat` on the host give exit 2. | LocalStack | A, B |
+| DX-AC71 | `update --rename <new> --description "text" --agent other-sub` exits 0. `credential inspect <new> --json` shows `description: "text"` and `agents: ["other-sub"]`. Both field changes and the rename apply in one `sag.yaml` write (verified by a single `sag config check` call counted through a recording hook). | PostgreSQL container | A, B |
+| DX-AC72 | `update` output at no point contains the credential value, the DSN, or any part of either. The search covers standard output, standard error, the command arguments, the environment of each child process, and the daemon log. `--showsecret` appears in zero child process arguments. | Test build | A, B |
 
 ## 10. `sag logs`
 
@@ -1105,6 +1256,7 @@ Each criterion has one e2e test, except DX-AC44, which is a Node test, and DX-AC
 | DX-AC53 | A process outside Podman listens on `127.0.0.1:8443`. `bootstrap --autostart no` and `sag service start` each exit 1 with the line `fail port 8443 held by <process>`. Another container publishes 8443. Both commands exit 1 with the line `fail port 8443 held by container <name>`. In each case, no file, secret, or container changes. | None | A, B |
 | DX-AC54 | `create` with an RDS endpoint host, `verify-full` and no `--tls-ca` passes the 3 `eu-west-1` roots to the check, stores them as the CA secret, and writes `ok tls-ca amazon-rds eu-west-1`. An explicit `--tls-ca` is kept. `insecure-skip-verify`, `disable` and a host that is not RDS get no CA. | None | A, B |
 | DX-AC55 | The daemon `check` operation: a failure answers the stage and the detail and writes one `credential check failed` line with `resource`, `stage`, `sqlstate` and `error`. A check `via` a ready dependency dials through it. An absent dependency and a dependency that is not ready give stage `dependency`. A pass writes `credential check passed`. The password appears in no answer and no log line. | None | A, B |
+| DX-AC56 | `credential list` with one resource and one dependency prints the resource block and a `dependencies` table. The table has columns `NAME KIND REGION PROFILE STATE USED-BY SECRET-EXISTS`. The `target` field (the bastion instance ID) is absent from text and JSON output. With no resources and no dependencies, `credential list` prints `no credentials`. With a dependency and no resources, `credential list` prints only the `dependencies` section. When the container is not running, `STATE` is `unknown` and a `warn dep-status` line appears on standard error; exit code is 0. `credential list --json` has sibling keys `credentials` and `dependencies`; the dependency object has exactly the fields of PRD-deps 7.6 with no `target` field. `credential inspect <dep-name>` prints the dependency block; `--json` returns the dependency object. `credential inspect <name>` where `<name>` is neither a resource nor a dependency gives exit 1. DX-AC17 must still hold for resource entries. | None | A, B |
 
 ### 17.1 Test environment
 
