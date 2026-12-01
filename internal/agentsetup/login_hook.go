@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/stepline"
 )
 
@@ -202,7 +203,7 @@ func loginHookPreToolUsePresent(settingsPath, matcher, command string) bool {
 func installLoginHookPi(opts Options, paths HarnessPaths) error {
 	out := stepline.New(agentOut)
 	extDir := filepath.Join(paths.Dir, "extensions")
-	loginFile := filepath.Join(extDir, "sag-login.ts")
+	loginFile := piLoginFile(paths.Dir, opts.inst())
 
 	mode := fs.FileMode(0o600)
 	if info, err := os.Stat(loginFile); err == nil {
@@ -211,7 +212,7 @@ func installLoginHookPi(opts Options, paths HarnessPaths) error {
 			return lineErr
 		}
 		if line1 != loginHookMarker {
-			return fmt.Errorf("fail sag-login.ts in %s has another form; remove it", loginFile)
+			return fmt.Errorf("fail %s in %s has another form; remove it", filepath.Base(loginFile), loginFile)
 		}
 		mode = info.Mode()
 	}
@@ -227,9 +228,34 @@ func installLoginHookPi(opts Options, paths HarnessPaths) error {
 		return fmt.Errorf("create extensions dir: %w", err)
 	}
 
-	if err := os.WriteFile(loginFile, sagLoginTS, mode); err != nil {
+	content, err := piLoginContent(opts)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(loginFile, content, mode); err != nil {
 		return err
 	}
 	out.Line(stepline.StatusOK, "login-hook pi", "")
 	return nil
+}
+
+const piLoginConfigDirLine = `const configDir = "";`
+
+func piLoginFile(harnessDir string, inst instance.Names) string {
+	return filepath.Join(harnessDir, "extensions", inst.Name+"-login.ts")
+}
+
+func piLoginContent(opts Options) ([]byte, error) {
+	if opts.inst().IsDefault() {
+		return sagLoginTS, nil
+	}
+	dir, err := json.Marshal(opts.CfgDir)
+	if err != nil {
+		return nil, err
+	}
+	content := strings.Replace(string(sagLoginTS), piLoginConfigDirLine, "const configDir = "+string(dir)+";", 1)
+	if content == string(sagLoginTS) {
+		return nil, fmt.Errorf("pi login hook template has no configDir line")
+	}
+	return []byte(content), nil
 }

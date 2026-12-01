@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 
 	"github.com/kanthorlabs/sag/internal/hoststate"
@@ -348,7 +347,7 @@ func resolveAnswers(opts Options, asker prompt.Asker) (ResolvedAnswers, error) {
 			}
 		}
 
-		loginFile := filepath.Join(paths.Dir, "extensions", "sag-login.ts")
+		loginFile := piLoginFile(paths.Dir, opts.inst())
 		if _, err := os.Stat(loginFile); os.IsNotExist(err) {
 			if hasAWSSSMDep(opts.SAGYamlPath) || opts.LoginHook == "yes" {
 				storedVal := ""

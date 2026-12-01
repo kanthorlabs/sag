@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kanthorlabs/sag/internal/instance"
@@ -58,5 +59,49 @@ func TestLoginHookTargetsInstanceConfigDir(t *testing.T) {
 	}
 	if ok, _ := loginHookClaudeCodePresent(paths.SettingsFile, loginHookCommand); ok {
 		t.Error("default instance hook reported present after only the sag-e2e hook was installed")
+	}
+}
+
+func TestPiLoginHookPerInstance(t *testing.T) {
+	piDir := t.TempDir()
+	cfgDir := filepath.Join(t.TempDir(), `cfg "e2e"`)
+	inst := instance.Default()
+	inst.Name = "sag-e2e"
+	opts := Options{Harness: HarnessPi, LoginHook: "yes", CfgDir: cfgDir, Names: inst}
+
+	if err := installLoginHookPi(opts, PiPaths(piDir, piDir, inst)); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+
+	if _, err := os.Stat(filepath.Join(piDir, "extensions", "sag-login.ts")); !os.IsNotExist(err) {
+		t.Fatalf("sag-login.ts stat = %v; the default instance hook must not be written", err)
+	}
+	data, err := os.ReadFile(filepath.Join(piDir, "extensions", "sag-e2e-login.ts"))
+	if err != nil {
+		t.Fatalf("read sag-e2e-login.ts: %v", err)
+	}
+	quoted, _ := json.Marshal(cfgDir)
+	want := "const configDir = " + string(quoted) + ";"
+	if !strings.Contains(string(data), want) {
+		t.Errorf("sag-e2e-login.ts lacks %q", want)
+	}
+	if !strings.HasPrefix(string(data), loginHookMarker+"\n") {
+		t.Error("sag-e2e-login.ts lacks the managed marker on line 1")
+	}
+}
+
+func TestPiLoginHookDefaultInstanceUnchanged(t *testing.T) {
+	piDir := t.TempDir()
+	opts := Options{Harness: HarnessPi, LoginHook: "yes", CfgDir: t.TempDir()}
+
+	if err := installLoginHookPi(opts, PiPaths(piDir, piDir, instance.Default())); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(piDir, "extensions", "sag-login.ts"))
+	if err != nil {
+		t.Fatalf("read sag-login.ts: %v", err)
+	}
+	if string(data) != string(sagLoginTS) {
+		t.Error("default instance sag-login.ts differs from the embedded file")
 	}
 }
