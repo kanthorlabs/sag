@@ -14,6 +14,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/kanthorlabs/sag/internal/config"
+	"github.com/kanthorlabs/sag/internal/depsecret"
 	"github.com/kanthorlabs/sag/internal/secret"
 )
 
@@ -69,7 +70,7 @@ func DeleteDependency(ctx context.Context, name string, tty *os.File, opts Delet
 		return err
 	}
 
-	depSecretName := "sag-dep-" + name + ".sso"
+	depSecretName := depsecret.SecretName(name)
 	if err := opts.Backend.Delete(ctx, depSecretName); err != nil {
 		if err2 := restoreYAML(opts.CfgDir, snapshot); err2 != nil {
 			fmt.Fprintf(opts.Err, "warn rollback yaml: %v\n", err2)

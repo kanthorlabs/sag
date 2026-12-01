@@ -31,6 +31,7 @@ type Options struct {
 	Home         string
 	GOOS         string
 	DenyRules    string
+	AllowTools   string
 	ShellProfile string
 	Guard        string
 	LoginHook    string
@@ -43,6 +44,7 @@ type Options struct {
 
 type ResolvedAnswers struct {
 	DenyRules    string
+	AllowTools   string
 	ShellProfile string
 	Guard        string
 	LoginHook    string

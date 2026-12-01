@@ -109,6 +109,9 @@ func parseAgentSetupFlags(args []string, std IO) (agentsetup.Options, bool) {
 	var denyRules string
 	fs.StringVar(&denyRules, "deny-rules", "", "yes|no")
 
+	var allowTools string
+	fs.StringVar(&allowTools, "allow-tools", "", "yes|no")
+
 	var shellProfile string
 	fs.StringVar(&shellProfile, "shell-profile", "", "yes|no")
 
@@ -130,6 +133,9 @@ func parseAgentSetupFlags(args []string, std IO) (agentsetup.Options, bool) {
 	if !validYesNoFlag("--deny-rules", denyRules, std.Err) {
 		return agentsetup.Options{}, false
 	}
+	if !validYesNoFlag("--allow-tools", allowTools, std.Err) {
+		return agentsetup.Options{}, false
+	}
 	if !validYesNoFlag("--shell-profile", shellProfile, std.Err) {
 		return agentsetup.Options{}, false
 	}
@@ -142,6 +148,10 @@ func parseAgentSetupFlags(args []string, std IO) (agentsetup.Options, bool) {
 
 	if harness == agentsetup.HarnessPi && denyRules != "" {
 		fmt.Fprintln(std.Err, "sag: --deny-rules is not valid for pi")
+		return agentsetup.Options{}, false
+	}
+	if harness == agentsetup.HarnessPi && allowTools != "" {
+		fmt.Fprintln(std.Err, "sag: --allow-tools is not valid for pi")
 		return agentsetup.Options{}, false
 	}
 	if harness == agentsetup.HarnessClaudeCode && shellProfile != "" {
@@ -184,6 +194,7 @@ func parseAgentSetupFlags(args []string, std IO) (agentsetup.Options, bool) {
 		Home:         home,
 		GOOS:         runtime.GOOS,
 		DenyRules:    denyRules,
+		AllowTools:   allowTools,
 		ShellProfile: shellProfile,
 		Guard:        guard,
 		LoginHook:    loginHook,

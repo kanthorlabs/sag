@@ -37,6 +37,7 @@ func caTrustConflictFixture(t *testing.T) (Options, string) {
 		Home:        dir,
 		GOOS:        "darwin",
 		DenyRules:   "no",
+		AllowTools:  "no",
 		LoginHook:   "no",
 		UnderLock:   true,
 		AnswersPath: filepath.Join(cfg, "answers.json"),

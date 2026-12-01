@@ -15,6 +15,7 @@ type Answers struct {
 	ShellProfile map[string]string `json:"shell_profile,omitempty"`
 	Guard        map[string]string `json:"guard,omitempty"`
 	LoginHook    map[string]string `json:"login_hook,omitempty"`
+	AllowTools   map[string]string `json:"allow_tools,omitempty"`
 	PodmanPath   string            `json:"podman_path,omitempty"`
 	TailscaleIP  string            `json:"tailscale_ip,omitempty"`
 }
