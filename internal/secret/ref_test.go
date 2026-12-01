@@ -85,3 +85,47 @@ func TestParseRefRejectsBadAWSName(t *testing.T) {
 		t.Errorf("ParseRef(aws-sm:sag/a/conn) = %+v, %v", ref, err)
 	}
 }
+
+const testARN = "arn:aws:secretsmanager:eu-central-1:123456789012:secret:billing/shared/dsns-AbCdEf"
+
+func TestAWSArnPattern(t *testing.T) {
+	valid := []string{
+		testARN,
+		"arn:aws:secretsmanager:us-east-1:123456789012:secret:myapp/conn-AbCdEf",
+		"arn:aws-cn:secretsmanager:cn-north-1:123456789012:secret:app/conn-XyZaBc",
+		"arn:aws-us-gov:secretsmanager:us-gov-east-1:123456789012:secret:s-AbCdEf",
+	}
+	for _, arn := range valid {
+		if !awsArnPattern.MatchString(arn) {
+			t.Errorf("awsArnPattern rejected valid ARN %q", arn)
+		}
+	}
+
+	invalid := []string{
+		"",
+		"arn:aws:s3:us-east-1:123456789012:bucket/mybucket",
+		"arn:aws:secretsmanager:us-east-1:12345:secret:short-account",
+		"arn:aws:secretsmanager:us-east-1:1234567890123:secret:too-long-account",
+		"arn:aws:secretsmanager:us-east-1:123456789012:secret:name with space",
+		"not-an-arn",
+		"arn:AWS:secretsmanager:us-east-1:123456789012:secret:name",
+	}
+	for _, arn := range invalid {
+		if awsArnPattern.MatchString(arn) {
+			t.Errorf("awsArnPattern accepted invalid ARN %q", arn)
+		}
+	}
+}
+
+func TestParseRefAcceptsARN(t *testing.T) {
+	ref, err := ParseRef("aws-sm:" + testARN)
+	if err != nil {
+		t.Fatalf("ParseRef(aws-sm:<arn>) unexpected error: %v", err)
+	}
+	if ref.Backend != BackendAWSSM {
+		t.Errorf("Backend = %q, want %q", ref.Backend, BackendAWSSM)
+	}
+	if ref.Name != testARN {
+		t.Errorf("Name = %q, want %q", ref.Name, testARN)
+	}
+}
