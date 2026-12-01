@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"os/signal"
 	"syscall"
@@ -14,8 +15,8 @@ const serveUsage = "usage: sag serve"
 
 var runDaemon = daemon.Run
 
-func serveProduct(args []string, std IO) int {
-	return serve(args, std, nil)
+func serveTreeRun(_ *flag.FlagSet, positionals []string, std IO) int {
+	return serve(positionals, std, nil)
 }
 
 func serve(args []string, std IO, wrap func(sql.Dialect) sql.Dialect) int {

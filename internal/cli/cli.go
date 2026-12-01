@@ -87,13 +87,10 @@ var commands = []command{
 	{path: []string{"logs", "daemon"}, run: logsDaemon, kind: kindHostOnly},
 	{path: []string{"logs", "audit"}, run: logsAudit, kind: kindHostOnly},
 	{path: []string{"agent", "setup"}, run: agentSetup, kind: kindHostOnly},
-	{path: []string{"serve"}, run: serveProduct, kind: kindInternal},
-	{path: []string{"config", "check"}, run: configCheck, kind: kindAny},
 	{path: []string{"resource", "test"}, run: resourceTest, kind: kindHostOnly},
 	{path: []string{"jwt", "generate"}, run: jwtGenerate, kind: kindHostOnly},
 	{path: []string{"extension", "approve"}, run: extensionApprove, kind: kindHostOnly},
 	{path: []string{"extension", "revoke"}, run: extensionRevoke, kind: kindHostOnly},
-	{path: []string{"version"}, run: version, kind: kindAny},
 	{path: []string{"credential", "check"}, run: credentialCheck, kind: kindInternal},
 	{path: []string{"audit", "read"}, run: auditRead, kind: kindInternal},
 	{path: []string{"agent", "issue"}, run: agentIssue, kind: kindInternal},
@@ -112,6 +109,14 @@ func RunWith(args []string, std IO, wrap func(sql.Dialect) sql.Dialect) int {
 	std.Mode = resolveMode(std.Mode)
 	if wrap != nil && len(args) > 0 && args[0] == "serve" {
 		return serve(args[1:], std, wrap)
+	}
+	for _, tc := range treeCmds {
+		if matchesTree(args, tc) {
+			if code, refused := commandGuard(std.Mode, command{path: tc.path, kind: tc.kind}, std); refused {
+				return code
+			}
+			return dispatchTree(tc, args[len(tc.path):], std)
+		}
 	}
 	for _, c := range commands {
 		if len(args) >= len(c.path) && slices.Equal(args[:len(c.path)], c.path) {
