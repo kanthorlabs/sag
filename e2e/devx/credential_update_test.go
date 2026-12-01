@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1108,6 +1109,7 @@ func DXAC69_UpdateRenameAdoptsUnowned(t *testing.T, ctx context.Context) {
 func DXAC70_UpdateRenameAWS(t *testing.T, ctx context.Context) {
 	t.Helper()
 	dxh.EnsureBootstrapped(t)
+	dxh.EnsureCanary(t)
 	dxh.EnsureLocalStack(t)
 
 	uid := fmt.Sprintf("%d", os.Getuid())
@@ -1139,7 +1141,19 @@ func DXAC70_UpdateRenameAWS(t *testing.T, ctx context.Context) {
 		}
 	})
 
-	code, out := runSAG(t, ctx, []byte("postgres://user@host.containers.internal:5432/db"),
+	port, err := canaryPGPort(ctx, r)
+	if err != nil {
+		t.Fatalf("DXAC70: get canary PG port: %v", err)
+	}
+	canary := dxh.ActiveCanaryParts
+	dsn := (&url.URL{
+		Scheme: "postgres",
+		User:   url.UserPassword(canary.User, canary.Password),
+		Host:   "host.containers.internal:" + port,
+		Path:   "/" + canary.Database,
+	}).String()
+
+	code, out := runSAG(t, ctx, []byte(dsn),
 		"credential", "create", name,
 		"--kind", "postgres",
 		"--agent", "pi",
