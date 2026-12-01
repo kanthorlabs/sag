@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
@@ -1194,14 +1195,14 @@ func DXAC70_UpdateRenameAWS(t *testing.T, ctx context.Context) {
 	if err != nil {
 		t.Fatalf("DXAC70: get tags for %s: %v", awsNewConn, err)
 	}
-	if tags["sag.resource"] != newName {
-		t.Fatalf("DXAC70: tag sag.resource = %q; want %q", tags["sag.resource"], newName)
+	wantTags := map[string]string{
+		"sag.resource": newName,
+		"sag.kind":     "postgres",
+		"sag.role":     "connection",
+		"sag.instance": "sag",
 	}
-	if tags["sag.kind"] == "" {
-		t.Fatalf("DXAC70: tag sag.kind is empty")
-	}
-	if tags["sag.role"] == "" {
-		t.Fatalf("DXAC70: tag sag.role is empty")
+	if !maps.Equal(tags, wantTags) {
+		t.Fatalf("DXAC70: tags of %s = %v; want exactly %v", awsNewConn, tags, wantTags)
 	}
 
 	copyCode, _ := runSAG(t, ctx, nil, "credential", "copy-aws", "whatever", "whatever-new")
