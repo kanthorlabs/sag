@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	_ "github.com/kanthorlabs/sag/internal/adapter/postgres"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -42,13 +43,13 @@ func TestAllowToolsAdds4RulesAndKeepsOtherKeys(t *testing.T) {
 	}
 
 	rules := mustReadAllowTools(t, settings)
-	for _, rule := range sagAllowTools {
+	for _, rule := range sagAllowTools() {
 		if !slices.Contains(rules, rule) {
 			t.Errorf("rule %q missing after apply", rule)
 		}
 	}
-	if len(rules) != len(sagAllowTools) {
-		t.Errorf("allow rules count = %d; want %d", len(rules), len(sagAllowTools))
+	if len(rules) != len(sagAllowTools()) {
+		t.Errorf("allow rules count = %d; want %d", len(rules), len(sagAllowTools()))
 	}
 }
 
@@ -68,8 +69,8 @@ func TestAllowToolsNoDuplicate(t *testing.T) {
 	}
 
 	rules := mustReadAllowTools(t, filepath.Join(dir, "settings.json"))
-	if len(rules) != len(sagAllowTools) {
-		t.Errorf("allow rules count after second apply = %d; want %d (duplicate added)", len(rules), len(sagAllowTools))
+	if len(rules) != len(sagAllowTools()) {
+		t.Errorf("allow rules count after second apply = %d; want %d (duplicate added)", len(rules), len(sagAllowTools()))
 	}
 }
 
@@ -118,7 +119,7 @@ func TestAllowToolsPreservesUserRules(t *testing.T) {
 	if !slices.Contains(rules, "MyCustomTool") {
 		t.Error("user rule 'MyCustomTool' was removed")
 	}
-	for _, rule := range sagAllowTools {
+	for _, rule := range sagAllowTools() {
 		if !slices.Contains(rules, rule) {
 			t.Errorf("sag rule %q missing after apply", rule)
 		}
@@ -215,7 +216,7 @@ func TestAllowToolsSymlinkKept(t *testing.T) {
 	}
 
 	rules := mustReadAllowTools(t, link)
-	for _, rule := range sagAllowTools {
+	for _, rule := range sagAllowTools() {
 		if !slices.Contains(rules, rule) {
 			t.Errorf("rule %q missing via symlink", rule)
 		}
@@ -229,4 +230,26 @@ func mustReadAllowTools(t *testing.T, path string) []string {
 		t.Fatalf("readAllowTools: %v", err)
 	}
 	return rules
+}
+
+func TestAllowToolsRulesMatchPRD(t *testing.T) {
+	dir := t.TempDir()
+	restore := testWriteJSON(t)
+	defer restore()
+
+	opts := Options{Harness: HarnessClaudeCode, AllowTools: "yes"}
+	if err := applyAllowTools(context.Background(), opts, dir); err != nil {
+		t.Fatalf("applyAllowTools: %v", err)
+	}
+
+	want := []string{
+		"mcp__sag__list_resources",
+		"mcp__sag__sql_list_tables",
+		"mcp__sag__sql_describe_table",
+		"mcp__sag__sql_query",
+	}
+	got := mustReadAllowTools(t, filepath.Join(dir, "settings.json"))
+	if !slices.Equal(got, want) {
+		t.Fatalf("permissions.allow = %q; want %q", got, want)
+	}
 }
