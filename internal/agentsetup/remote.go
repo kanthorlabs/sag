@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/prompt"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"golang.org/x/term"
@@ -17,16 +18,18 @@ var remoteOpenTTY = func() (*os.File, error) {
 	return os.OpenFile("/dev/tty", os.O_RDWR, 0)
 }
 
-func ParseURL(rawURL string) (Mode, error) {
+func ParseURL(rawURL string, inst instance.Names) (Mode, error) {
+	port := inst.PortStr()
+	formErr := fmt.Errorf("--url must be https://<host>:%s/mcp", port)
 	u, err := url.Parse(rawURL)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.Port() != "8443" || u.Path != "/mcp" {
-		return ModeLocal, fmt.Errorf("--url must be https://<host>:8443/mcp")
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.Port() != port || u.Path != "/mcp" {
+		return ModeLocal, formErr
 	}
 	if u.User != nil {
-		return ModeLocal, fmt.Errorf("--url must be https://<host>:8443/mcp")
+		return ModeLocal, formErr
 	}
 	if u.RawQuery != "" || u.Fragment != "" {
-		return ModeLocal, fmt.Errorf("--url must be https://<host>:8443/mcp")
+		return ModeLocal, formErr
 	}
 	return ModeRemote, nil
 }

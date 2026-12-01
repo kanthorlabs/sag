@@ -16,4 +16,4 @@ Usage of agent setup:
   -sub string
     	JWT subject (default: harness name)
   -url string
-    	MCP server URL (default "https://localhost:8443/mcp")
+    	MCP server URL (default https://localhost:<instance port>/mcp)

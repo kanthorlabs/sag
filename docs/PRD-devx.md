@@ -924,6 +924,7 @@ sag agent setup pi [--sub <sub>] [--url <url>] [--shell-profile yes|no] [--guard
 
 - The default `sub` is `claude-code` for Claude Code and `pi` for pi.
 - The default URL is `https://localhost:8443/mcp`. This is the local mode.
+- For an instance with another `instance.port`, the default URL and the `--url` port use that port.
 - `--url <url>` selects the remote mode for an agent on a second tailnet machine (section 5.8). The URL has the scheme `https`, a host, the port 8443, and the path `/mcp`. Another form gives exit 2.
 - In the remote mode, agent setup does not use Podman or the container. The JWT comes from a hidden prompt (section 12.4).
 - `--sub <sub>` replaces the default. A value that does not match `^[a-z][a-z0-9-]{0,62}$` gives exit 2.
