@@ -231,7 +231,7 @@ sag bootstrap
 
 ```
 sag bootstrap [--auto-approve <name>@<version>]... [--autostart yes|no]
-    [--agent-setup <harness>=yes|no]... [--deny-rules yes|no] [--shell-profile yes|no] [--guard yes|no]
+    [--agent-setup <harness>=yes|no]... [--deny-rules yes|no] [--allow-tools yes|no] [--shell-profile yes|no] [--guard yes|no]
 ```
 
 ### 5.2 Steps
@@ -307,7 +307,7 @@ Approval:
 | Start at login | `--autostart yes\|no` | `Start SAG at login? [y/N]` | `answers.json` has no `autostart` value. |
 | Tailscale operator, Debian | None | `Run "sudo tailscale set --operator=<user>" so that SAG serves on Tailscale? [y/N]` | Section 5.8. |
 | Agent setup | `--agent-setup <harness>=yes\|no` | `Set up SAG for <harness> in <absolute config directory>? [y/N]` | Bootstrap detects the harness, and `answers.json` has no `agent_setup` value for the harness and its absolute config directory. |
-| Answers of agent setup | `--deny-rules`, `--shell-profile`, `--guard` | Section 12.3 | The harness has the agent setup answer `yes`. |
+| Answers of agent setup | `--deny-rules`, `--allow-tools`, `--shell-profile`, `--guard` | Section 12.3 | The harness has the agent setup answer `yes`. |
 
 - `<harness>` is `claude-code` or `pi`. Bootstrap detects a harness when its binary, `claude` or `pi`, is in `PATH`.
 - The config directory of a harness is in section 12.2.
@@ -908,7 +908,7 @@ storage:
 ### 12.1 Synopsis
 
 ```
-sag agent setup claude-code [--sub <sub>] [--url <url>] [--deny-rules yes|no]
+sag agent setup claude-code [--sub <sub>] [--url <url>] [--deny-rules yes|no] [--allow-tools yes|no]
 sag agent setup pi [--sub <sub>] [--url <url>] [--shell-profile yes|no] [--guard yes|no]
 ```
 
@@ -929,7 +929,8 @@ Steps:
 5. Install the skill (section 12.6).
 6. Apply the CA trust (section 12.5).
 7. Apply the command control (section 12.7).
-8. Verify the connection (section 12.8).
+8. Apply the allow tools (section 12.7).
+9. Verify the connection (section 12.8).
 
 - A second run on a ready harness writes only `ok` lines, asks nothing, and exits 0.
 
@@ -957,6 +958,7 @@ Steps:
 | Answer | Flag | Prompt | Needed when |
 |---|---|---|---|
 | Claude Code deny rules | `--deny-rules yes\|no` | `Add 3 deny rules to <absolute path of settings.json>? [y/N]` | A rule of section 12.7 is absent, and `answers.json` has no `deny_rules` value for that `settings.json`. |
+| Claude Code allow tools | `--allow-tools yes\|no` | `Allow the 4 SAG tools without a prompt in <absolute path of settings.json>? [y/N]` | A tool rule of section 12.7 is absent from `permissions.allow`, and `answers.json` has no `allow_tools` value for that `settings.json`. |
 | pi shell profile | `--shell-profile yes\|no` | `Add "export NODE_EXTRA_CA_CERTS=<cfg>/ca.pem" to <absolute path of the profile>? [y/N]` | The line is absent, and `answers.json` has no `shell_profile` value for that profile. |
 | pi guard | `--guard yes\|no` | `Install <absolute path of sag-guard.ts> to block SAG secret commands in bash? [y/N]` | The guard file is absent, and `answers.json` has no `guard` value for that guard file. |
 
@@ -1081,6 +1083,21 @@ Bash(script:*)
 ```
 
 - Agent setup adds only absent rules. It uses the JSON write rule of section 12.4.
+
+Claude Code allow tools:
+
+- With the answer `yes`, agent setup adds these four rules to `permissions.allow` in `<dir>/settings.json`:
+
+```
+mcp__sag__list_resources
+mcp__sag__sql_list_tables
+mcp__sag__sql_describe_table
+mcp__sag__sql_query
+```
+
+- Agent setup adds only absent rules. It never adds a server-wide wildcard such as `mcp__sag`. It uses the JSON write rule of section 12.4.
+- With the answer `no`, agent setup does not change `permissions.allow`. It never removes rules that the operator added.
+- pi has no per-call permission gate for MCP tools. The allow-tools answer applies only to Claude Code.
 
 pi guard:
 
@@ -1260,6 +1277,7 @@ Each criterion has one e2e test, except DX-AC44, which is a Node test, and DX-AC
 | DX-AC55 | The daemon `check` operation: a failure answers the stage and the detail and writes one `credential check failed` line with `resource`, `stage`, `sqlstate` and `error`. A check `via` a ready dependency dials through it. An absent dependency and a dependency that is not ready give stage `dependency`. A pass writes `credential check passed`. The password appears in no answer and no log line. | None | A, B |
 | DX-AC56 | `credential list` with one resource and one dependency prints the resource block and a `dependencies` table. The table has columns `NAME KIND REGION PROFILE STATE USED-BY SECRET-EXISTS`. The `target` field (the bastion instance ID) is absent from text and JSON output. With no resources and no dependencies, `credential list` prints `no credentials`. With a dependency and no resources, `credential list` prints only the `dependencies` section. When the container is not running, `STATE` is `unknown` and a `warn dep-status` line appears on standard error; exit code is 0. `credential list --json` has sibling keys `credentials` and `dependencies`; the dependency object has exactly the fields of PRD-deps 7.6 with no `target` field. `credential inspect <dep-name>` prints the dependency block; `--json` returns the dependency object. `credential inspect <name>` where `<name>` is neither a resource nor a dependency gives exit 1. DX-AC17 must still hold for resource entries. | None | A, B |
 | DX-AC73 | `sag resource test --all` runs preflight for every resource in sorted name order. A passing resource prints `ok resource <name>`. A refused resource prints each failed check line then `fail resource <name>: refused by preflight`. An open or preflight failure prints `fail resource <name>: <cause>`. After all resources, the command prints `result: <p> passed, <f> failed of <n> resources`. It exits 0 when all pass and 1 when any fail. With zero resources it prints `result: 0 resources` and exits 0. One resource failure does not stop the others. `sag resource test --all name` and `sag resource test` exit 2. The host form `sag resource test --all` runs `podman exec sag sag resource test --all`. | Go unit tests | A, B |
+| DX-AC74 | With a `settings.json` that holds other keys and existing allow rules, `agent setup claude-code --deny-rules no --allow-tools yes` adds exactly `mcp__sag__list_resources`, `mcp__sag__sql_list_tables`, `mcp__sag__sql_describe_table`, and `mcp__sag__sql_query` to `permissions.allow` and keeps all other keys and existing allow rules. A second run adds no duplicate. `--allow-tools no` leaves `permissions.allow` unchanged. Without a terminal and without `--allow-tools`, `agent setup claude-code` exits 3 and names `--allow-tools` (after a stored answer or `--deny-rules` resolves). `--allow-tools` is not valid for `agent setup pi`. `bootstrap --allow-tools yes` passes the answer to `agent setup claude-code`. The stored answer in `answers.json` is keyed by the absolute path of `settings.json` under `allow_tools`. A second run with no flag reuses the stored answer. | Harness stubs | A, B |
 
 ### 17.1 Test environment
 

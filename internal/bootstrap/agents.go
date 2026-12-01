@@ -160,11 +160,12 @@ func (d Deps) runAgentSetup(ctx context.Context, s *State, as *agentRunState) er
 }
 
 func (d Deps) buildAgentOptions(det harnessDet, s *State, environ map[string]string) agentsetup.Options {
-	var denyRules, shellProfile, guard string
+	var denyRules, allowTools, shellProfile, guard string
 	loginHook := s.Flags.LoginHook
 	switch det.harness {
 	case agentsetup.HarnessClaudeCode:
 		denyRules = s.Flags.DenyRules
+		allowTools = s.Flags.AllowTools
 	case agentsetup.HarnessPi:
 		shellProfile = s.Flags.ShellProfile
 		guard = s.Flags.Guard
@@ -173,6 +174,9 @@ func (d Deps) buildAgentOptions(det harnessDet, s *State, environ map[string]str
 		if ra, ok := s.AgentSetupAnswers[agentsetup.AgentSetupKey(det.harness, det.cfgDir)]; ok {
 			if denyRules == "" {
 				denyRules = ra.DenyRules
+			}
+			if allowTools == "" {
+				allowTools = ra.AllowTools
 			}
 			if shellProfile == "" {
 				shellProfile = ra.ShellProfile
@@ -195,6 +199,7 @@ func (d Deps) buildAgentOptions(det harnessDet, s *State, environ map[string]str
 		Home:         s.Home,
 		GOOS:         d.GOOS(),
 		DenyRules:    denyRules,
+		AllowTools:   allowTools,
 		ShellProfile: shellProfile,
 		Guard:        guard,
 		LoginHook:    loginHook,

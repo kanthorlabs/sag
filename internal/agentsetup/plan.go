@@ -132,6 +132,10 @@ func run(ctx context.Context, opts Options) error {
 		return err
 	}
 
+	if err := applyAllowTools(ctx, opts, harnessPathsFromOpts(opts).Dir); err != nil {
+		return err
+	}
+
 	if err := applyShellProfile(ctx, opts); err != nil {
 		return err
 	}
@@ -269,6 +273,25 @@ func resolveAnswers(opts Options, asker prompt.Asker) (ResolvedAnswers, error) {
 		} else {
 			answers.DenyRules = opts.DenyRules
 		}
+
+		currentAllow, _ := readAllowTools(paths.SettingsFile)
+		if len(appendMissingRules(currentAllow, sagAllowTools)) > len(currentAllow) {
+			storedAllowVal := ""
+			if stored.AllowTools != nil {
+				storedAllowVal = stored.AllowTools[paths.SettingsFile]
+			}
+			question := fmt.Sprintf("Allow the 4 SAG tools without a prompt in %s? [y/N] ", paths.SettingsFile)
+			val, err := prompt.ResolveYesNo(asker, opts.AllowTools, storedAllowVal, question, "--allow-tools")
+			if err != nil {
+				return ResolvedAnswers{}, err
+			}
+			answers.AllowTools = val
+			if opts.AnswersPath != "" && val != storedAllowVal {
+				answers.pending = append(answers.pending, func() { saveAnswerAllowTools(opts.AnswersPath, paths.SettingsFile, val) })
+			}
+		} else {
+			answers.AllowTools = opts.AllowTools
+		}
 	case HarnessPi:
 		shell := opts.Env["SHELL"]
 		zdotdir := opts.Env["ZDOTDIR"]
@@ -383,6 +406,9 @@ func resolveAnswers(opts Options, asker prompt.Asker) (ResolvedAnswers, error) {
 func applyAnswers(opts *Options, answers ResolvedAnswers) {
 	if answers.DenyRules != "" && opts.DenyRules == "" {
 		opts.DenyRules = answers.DenyRules
+	}
+	if answers.AllowTools != "" && opts.AllowTools == "" {
+		opts.AllowTools = answers.AllowTools
 	}
 	if answers.ShellProfile != "" && opts.ShellProfile == "" {
 		opts.ShellProfile = answers.ShellProfile
