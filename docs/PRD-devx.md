@@ -1290,13 +1290,18 @@ Each criterion has one e2e test, except DX-AC44, which is a Node test, and DX-AC
 | DX-AC75 | With a test pin and an installed Podman older than the pin, `bootstrap` without `--accept-podman-version` exits 1. The step output has the `fail` line. The print output has the hint `run sag bootstrap --accept-podman-version`. No `<cfg>` exists after the run. | Test pins | A, B |
 | DX-AC76 | With a test pin and an installed Podman older than the pin, `bootstrap --accept-podman-version --autostart no` exits 0. The step output has the `warn` line. No install of Podman runs. The installed version does not change. | Test pins | A, B |
 | DX-AC77 | Phase B: With a test apt pin and a candidate older than the pin, `bootstrap` without `--accept-podman-version` exits 1 before any change. With `--accept-podman-version` and the candidate older than the pin, the `warn` line appears and bootstrap continues. With `--accept-podman-version` and no apt candidate, `bootstrap` exits 1. | Test pins, apt | B |
+| DX-AC78 | A live `sag` instance and a `sag-e2e` instance run at the same time on the same host. Each instance uses its own config dir, container name, volume, secrets, port, and log dir. No command of one instance touches an object of the other. After both run, `podman container ls` shows two containers. | Go unit tests, two instances | A |
+| DX-AC79 | `sag.yaml` with no `instance` section gives names byte-identical to today's fixed values: container `sag`, volume `sag-state`, secret prefix `sag-`, LaunchAgent `net.kanthorlabs.sag`, Quadlet `sag.container`, log subdir `sag`, MCP server key `sag`, allow pattern `mcp__sag__.*`. All existing golden files and tests pass without change. | Go unit tests | A, B |
+| DX-AC80 | Each host command (`bootstrap`, `service`, `credential`, `logs`, `agent setup`) targets only the objects of the current instance. A `credential list` on instance `sag-e2e` does not show secrets of instance `sag`. `podman exec` calls use the container name of the current instance. | Go unit tests | A |
+| DX-AC81 | `bootstrap` and `sag service start` exit 1 before any change when another instance holds the container name, the volume, or the port. The fail line names the conflicting object. No file, secret, or container changes after the conflict is detected. | Go unit tests | A, B |
+| DX-AC82 | When the instance name is not `sag`, each host command prints `instance <name> (<config dir>)` as its first output line. When the name is `sag`, no such line appears. | Go unit tests | A, B |
 
 ### 17.1 Test environment
 
 Both phases:
 
 - The tests drive terminals with `github.com/creack/pty`.
-- The DX tests use the real `HOME` of the test user, because Podman and the start at login read it. They run in series, because the container name `sag`, port 8443, and the start at login are global.
+- The DX tests use the real `HOME` of the test user, because Podman and the start at login read it. They run in series, because the container name `sag`, port 8443, and the start at login are global. DX-AC78 through DX-AC82 set `SAG_CONFIG_DIR` to a temporary dir and use instance name `sag-e2e` with a free port.
 - The section 15 teardown runs between test groups. DX-AC1 to DX-AC4 run first, in this order.
 - An agent setup test sets `CLAUDE_CONFIG_DIR` or `PI_CODING_AGENT_DIR` to a test directory, except the default path case of DX-AC39.
 - A test that changes a shell profile copies it first. After the test, it removes the lines of section 12.5 and compares the file with the copy.
@@ -1389,3 +1394,55 @@ Phase B, on the Linux machine:
 | Step | Content | Criteria |
 |---|---|---|
 | 10 | Apply the ruling of section 1.4: Debian 13, amd64 and arm64. Linux parts: `apt` install, user Quadlet file and systemd start at login, port check with `ss`, Tailscale operator step. Confirm the secret list of `podman container inspect`. Confirm that `apt-get install -y podman` installs `uidmap`. | DX-AC5, and each criterion with the run `A, B` in its phase B form |
+
+## 20. Instance names
+
+### 20.1 Decisions
+
+One host runs several SAG instances. Each instance uses a separate config dir and a separate name. The name drives every host-visible identifier for that instance.
+
+**Config dir resolution.** The host resolves the config dir in this order: `SAG_CONFIG_DIR` env var, then `$XDG_CONFIG_HOME/sag`, then `~/.config/sag`. Every host command uses the resolved dir. `answers.json`, `ca.pem`, and `sag.yaml` live there.
+
+**Instance section.** `sag.yaml` accepts an optional `instance` section:
+
+```yaml
+instance:
+  name: sag         # ^[a-z][a-z0-9-]{0,30}$; default: sag
+  port: 8443        # 1-65535; default: 8443
+  image: docker.io/kanthorlabs/sag:main
+```
+
+Absent fields take their default values. An absent `instance` section gives all defaults. The live install needs no migration.
+
+**Name derivation.** `internal/instance` derives every host-visible identifier from `instance.name`:
+
+| Identifier | Value |
+|---|---|
+| Container | `<name>` |
+| Volume | `<name>-state` |
+| Master key secret | `<name>-master-key` |
+| TLS cert secret | `<name>-tls-cert` |
+| TLS key secret | `<name>-tls-key` |
+| Resource conn secret | `<name>-res-<resource>.conn` |
+| Resource CA secret | `<name>-res-<resource>.ca` |
+| Dep SSO secret | `<name>-dep-<dep>.sso` |
+| LaunchAgent label | `net.kanthorlabs.<name>` |
+| Quadlet file | `<name>.container` |
+| systemd unit | `<name>` |
+| Log subdir | `<name>` |
+| MCP server key | `<name>` |
+| Allow pattern | `mcp__<name>__.*` |
+
+With name `sag`, every output is byte-identical to the values used before this section.
+
+**Ownership label.** New secrets carry the label `sag.instance=<name>`. Secret operations (list, delete, update, inspect) see only secrets with that label. A secret without the label belongs to instance `sag`.
+
+**Collision check.** `bootstrap` and `sag service start` fail before any change when another instance holds the container name, the volume, or the port. The fail line uses the existing fail-line style.
+
+**Tailscale.** `tailscale serve` uses `instance.port`.
+
+**Agent setup.** `agent setup` writes the skill text and the allow rules with the MCP server key of the instance.
+
+**Instance line.** When the instance name is not `sag`, each host command prints `instance <name> (<config dir>)` as its first line.
+
+**devx suite.** The devx suite runs as a separate instance: `SAG_CONFIG_DIR` is a temporary dir, the name is `sag-e2e`, and the port is a free port. Preconditions and teardown check and remove only that instance's objects. The suite runs next to a live `sag` instance.
