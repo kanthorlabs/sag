@@ -284,3 +284,27 @@ func TestApplyUsesInstancePort(t *testing.T) {
 		t.Fatalf("Apply did not call serve with port 9443; calls: %v", cmd.recorded)
 	}
 }
+
+func TestFunnelConflictOnInstancePortOnly(t *testing.T) {
+	inst := instance.Names{Name: "sag-e2e", Port: 9443, Image: instance.DefaultImage}
+	detect := func(funnel string) State {
+		t.Helper()
+		cmd := &testCmd{responses: map[string]func() ([]byte, error){
+			"ip -4": func() ([]byte, error) { return []byte("100.64.1.1\n"), nil },
+			"serve status --json": func() ([]byte, error) {
+				return []byte(`{"AllowFunnel":{"` + funnel + `":true}}`), nil
+			},
+		}}
+		state, err := Detect(context.Background(), cmd, inst)
+		if err != nil {
+			t.Fatalf("Detect: %v", err)
+		}
+		return state
+	}
+	if !detect("ts-node:9443").FunnelActive {
+		t.Error("funnel on port 9443 for instance port 9443: FunnelActive = false; want true")
+	}
+	if detect("ts-node:8443").FunnelActive {
+		t.Error("funnel on port 8443 for instance port 9443: FunnelActive = true; want false")
+	}
+}
