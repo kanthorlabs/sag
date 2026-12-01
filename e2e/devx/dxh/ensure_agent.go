@@ -98,7 +98,7 @@ func defaultAgentRun(t *testing.T) error {
 	}
 
 	claudeOut, err := runAgentSetup(t, ctx, bin, binDir, claudeDir, piDir, "claude-code",
-		"--deny-rules", "yes")
+		"--deny-rules", "yes", "--allow-tools", "no")
 	if err != nil {
 		return fmt.Errorf("agent setup claude-code: %w\n%s", err, claudeOut)
 	}

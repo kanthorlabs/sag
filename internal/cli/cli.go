@@ -31,6 +31,7 @@ const usage = `usage:
   sag credential list [--json]
   sag credential inspect <name> [--json]
   sag credential delete <name>
+  sag storage login [--static]
   sag logs daemon [--follow] [--since <duration>] [--tail <n>]
   sag logs audit [--date <YYYY-MM-DD>]
   sag agent setup <claude-code|pi>
@@ -84,6 +85,7 @@ var commands = []command{
 	{path: []string{"credential", "list"}, run: credentialList, kind: kindHostOnly},
 	{path: []string{"credential", "inspect"}, run: credentialInspect, kind: kindHostOnly},
 	{path: []string{"credential", "delete"}, run: credentialDelete, kind: kindHostOnly},
+	{path: []string{"storage", "login"}, run: storageLogin, kind: kindHostOnly},
 	{path: []string{"logs", "daemon"}, run: logsDaemon, kind: kindHostOnly},
 	{path: []string{"logs", "audit"}, run: logsAudit, kind: kindHostOnly},
 	{path: []string{"agent", "setup"}, run: agentSetup, kind: kindHostOnly},
@@ -91,6 +93,7 @@ var commands = []command{
 	{path: []string{"jwt", "generate"}, run: jwtGenerate, kind: kindHostOnly},
 	{path: []string{"extension", "approve"}, run: extensionApprove, kind: kindHostOnly},
 	{path: []string{"extension", "revoke"}, run: extensionRevoke, kind: kindHostOnly},
+	{path: []string{"storage", "check"}, run: storageCheck, kind: kindInternal},
 	{path: []string{"credential", "check"}, run: credentialCheck, kind: kindInternal},
 	{path: []string{"audit", "read"}, run: auditRead, kind: kindInternal},
 	{path: []string{"agent", "issue"}, run: agentIssue, kind: kindInternal},
@@ -115,6 +118,9 @@ func RunWith(args []string, std IO, wrap func(sql.Dialect) sql.Dialect) int {
 			if code, refused := commandGuard(std.Mode, command{path: tc.path, kind: tc.kind}, std); refused {
 				return code
 			}
+			if std.Mode == ModeHost && tc.kind == kindHostOnly {
+				printInstanceHeader(std)
+			}
 			return dispatchTree(tc, args[len(tc.path):], std)
 		}
 	}
@@ -122,6 +128,9 @@ func RunWith(args []string, std IO, wrap func(sql.Dialect) sql.Dialect) int {
 		if len(args) >= len(c.path) && slices.Equal(args[:len(c.path)], c.path) {
 			if code, refused := commandGuard(std.Mode, c, std); refused {
 				return code
+			}
+			if std.Mode == ModeHost && c.kind == kindHostOnly {
+				printInstanceHeader(std)
 			}
 			return c.run(args[len(c.path):], std)
 		}

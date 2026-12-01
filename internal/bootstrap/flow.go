@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/agentsetup"
+	"github.com/kanthorlabs/sag/internal/config"
+	"github.com/kanthorlabs/sag/internal/credential"
 	"github.com/kanthorlabs/sag/internal/endpointcert"
 	"github.com/kanthorlabs/sag/internal/hoststate"
 	"github.com/kanthorlabs/sag/internal/image"
@@ -24,8 +26,10 @@ import (
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/portcheck"
 	"github.com/kanthorlabs/sag/internal/prompt"
+	secretpodman "github.com/kanthorlabs/sag/internal/secret/podman"
 	"github.com/kanthorlabs/sag/internal/service"
 	"github.com/kanthorlabs/sag/internal/stepline"
+	"github.com/kanthorlabs/sag/internal/storagesecret"
 	"github.com/kanthorlabs/sag/internal/tailscale"
 )
 
@@ -212,6 +216,7 @@ func (d Deps) BuildSteps() []Step {
 		{Name: "master-key", Run: d.stepMasterKey},
 		{Name: "cert", Run: d.stepCert},
 		{Name: "sag-yaml", Run: d.stepSAGYAML},
+		{Name: "storage-login", Run: d.stepStorageLogin},
 		{Name: "autostart", Run: d.stepAutostart},
 		{Name: "service-start", Run: d.stepServiceStart},
 		{Name: "tailscale", Run: d.stepTailscale},
@@ -347,6 +352,59 @@ func (d Deps) stepSAGYAML(_ context.Context, s *State) error {
 		return nil
 	}
 	s.Out.Line(stepline.StatusOK, "sag-yaml", "")
+	return nil
+}
+
+func (d Deps) stepStorageLogin(ctx context.Context, s *State) error {
+	sagYAML := filepath.Join(s.Paths.Cfg, "sag.yaml")
+	cfg, err := config.Load(sagYAML)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	if cfg.Storage.AWS.Profile == "" {
+		return nil
+	}
+
+	pm := d.PodmanCmd(s.PodmanPath)
+	runner, ok := pm.(podman.Runner)
+	if !ok {
+		return nil
+	}
+	backend := secretpodman.New(runner)
+	_, err = backend.Metadata(ctx, storagesecret.SecretName)
+	if err == nil {
+		s.Out.Line(stepline.StatusOK, "storage-login", "")
+		return nil
+	}
+
+	if !d.HasTerminal() {
+		return credential.ErrStorageNoTerminal
+	}
+
+	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	if err != nil {
+		return credential.ErrStorageNoTerminal
+	}
+	defer tty.Close()
+
+	opts := credential.StorageLoginOptions{
+		CfgDir:  s.Paths.Cfg,
+		HomeDir: s.Home,
+		Backend: backend,
+		RunSSOLogin: func(ctx context.Context, profile string, t *os.File) error {
+			return credential.RunSSOLogin(ctx, profile, t)
+		},
+		Out: io.Discard,
+		Err: io.Discard,
+	}
+	if err := credential.StorageLoginProfile(ctx, tty, opts); err != nil {
+		return err
+	}
+	s.Changed = true
+	s.Out.Line(stepline.StatusInstall, "storage-login", "")
 	return nil
 }
 

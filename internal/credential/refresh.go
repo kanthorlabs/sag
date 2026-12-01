@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/kanthorlabs/sag/internal/depsecret"
 	"github.com/kanthorlabs/sag/internal/depstatus"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
 )
@@ -24,8 +24,16 @@ type RefreshDepOptions struct {
 	Backend     secret.SecureStorage
 	RunSSOLogin func(ctx context.Context, profile string, tty *os.File) error
 	DepReloadFn func(ctx context.Context, name string, sec []byte) error
+	Instance    instance.Names
 	Out         io.Writer
 	Err         io.Writer
+}
+
+func resolveRefreshDepInstance(opts RefreshDepOptions) instance.Names {
+	if opts.Instance.Name == "" {
+		return instance.Default()
+	}
+	return opts.Instance
 }
 
 func RefreshDependency(ctx context.Context, name string, tty *os.File, opts RefreshDepOptions) error {
@@ -90,7 +98,8 @@ func storeDependencySecret(ctx context.Context, name string, profile map[string]
 		return fmt.Errorf("marshal sso secret: %w", err)
 	}
 
-	secName := depsecret.SecretName(name)
+	inst := resolveRefreshDepInstance(opts)
+	secName := inst.DepSecret(name)
 	cred := secret.NewCredential(secName, data)
 
 	if err := opts.Backend.Put(ctx, secName, cred, map[string]string{"sag.dep": name}); err != nil {

@@ -158,7 +158,7 @@ storage:
       backend: aws-sm
       item: sag/groups/team
 `,
-			wantErr: "region and credentials are required when an aws-sm group is declared",
+			wantErr: "region and credentials or profile are required when an aws-sm group is declared",
 		},
 		{
 			name: "default_group unknown",

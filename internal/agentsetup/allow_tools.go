@@ -16,11 +16,13 @@ import (
 )
 
 func instanceAllowTools(inst instance.Names) []string {
-	prefix := "mcp__" + inst.MCPServerKey() + "__"
-	names := mcpserver.ToolNames()
-	rules := make([]string, len(names))
-	for i, n := range names {
-		rules[i] = prefix + n
+	return mcpToolRules(inst.MCPServerKey(), mcpserver.ToolNames())
+}
+
+func mcpToolRules(serverKey string, tools []string) []string {
+	rules := make([]string, 0, len(tools))
+	for _, tool := range tools {
+		rules = append(rules, "mcp__"+serverKey+"__"+tool)
 	}
 	return rules
 }

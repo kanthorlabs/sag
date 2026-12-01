@@ -116,6 +116,30 @@ resources:
       columns: ["*email*", "*revenue*"]
 ```
 
+Profile mode: run `sag storage login` to create the SSO secret.
+
+```yaml
+storage:
+  aws:
+    region: eu-central-1
+    profile: my-sso-profile
+  groups:
+    acme-staging:
+      backend: aws-sm
+      item: sag/groups/acme-staging
+    acme-prod:
+      backend: aws-sm
+      item: sag/groups/acme-prod
+      writable: false
+    globex-staging:
+      backend: aws-sm
+      item: sag/groups/globex-staging
+    globex-prod:
+      backend: aws-sm
+      item: sag/groups/globex-prod
+      writable: false
+```
+
 ### 2.2 Dependency setup
 
 Log in to each SSO profile first, then register the bastions.
@@ -229,6 +253,20 @@ storage:
   aws:
     region: eu-central-1
     credentials: secret:sag-aws-credentials
+  groups:
+    partner-prod:
+      backend: aws-sm
+      item: arn:aws:secretsmanager:eu-central-1:210987654321:secret:partner/sag-shared
+      writable: false
+```
+
+Profile mode: run `sag storage login` to create the SSO secret.
+
+```yaml
+storage:
+  aws:
+    region: eu-central-1
+    profile: my-sso-profile
   groups:
     partner-prod:
       backend: aws-sm

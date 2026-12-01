@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"os/exec"
 
 	"github.com/kanthorlabs/sag/internal/config"
@@ -24,19 +26,22 @@ var loadHostPodmanPath = func() (string, error) {
 	return hoststate.FindPodman(answers.PodmanPath)
 }
 
-var loadHostInstance = func() instance.Names {
+var loadHostInstance = func() (instance.Names, error) {
 	p, err := hoststate.ResolvePaths()
 	if err != nil {
-		return instance.Default()
+		return instance.Names{}, err
+	}
+	if _, err := os.Stat(p.SAGYaml); errors.Is(err, fs.ErrNotExist) {
+		return instance.Default(), nil
 	}
 	cfg, err := config.Load(p.SAGYaml)
 	if err != nil {
-		return instance.Default()
+		return instance.Names{}, err
 	}
 	if cfg.Instance.Name == "" {
-		return instance.Default()
+		return instance.Default(), nil
 	}
-	return cfg.Instance
+	return cfg.Instance, nil
 }
 
 var execHostTTY = func(ctx context.Context, podmanPath string, args []string) error {
@@ -88,7 +93,10 @@ func hostJWTGenerate(args []string, std IO) int {
 	if err != nil {
 		return fail(std, err)
 	}
-	inst := loadHostInstance()
+	inst, err := loadHostInstance()
+	if err != nil {
+		return fail(std, err)
+	}
 	return ttyExit(execHostTTY(context.Background(), podmanPath, append([]string{inst.Container(), "sag", "jwt", "generate"}, args...)))
 }
 
@@ -107,7 +115,10 @@ func hostExtensionApprove(args []string, std IO) int {
 	if err != nil {
 		return fail(std, err)
 	}
-	inst := loadHostInstance()
+	inst, err := loadHostInstance()
+	if err != nil {
+		return fail(std, err)
+	}
 	return ttyExit(execHostTTY(context.Background(), podmanPath, append([]string{inst.Container(), "sag", "extension", "approve"}, args...)))
 }
 
@@ -116,7 +127,11 @@ func hostExtensionRevoke(args []string, std IO) int {
 	if err != nil {
 		return fail(std, err)
 	}
-	return execHostForward(context.Background(), podmanPath, std, append([]string{"exec", loadHostInstance().Container(), "sag", "extension", "revoke"}, args...))
+	inst, err := loadHostInstance()
+	if err != nil {
+		return fail(std, err)
+	}
+	return execHostForward(context.Background(), podmanPath, std, append([]string{"exec", inst.Container(), "sag", "extension", "revoke"}, args...))
 }
 
 func hostResourceTest(args []string, std IO) int {
@@ -124,5 +139,21 @@ func hostResourceTest(args []string, std IO) int {
 	if err != nil {
 		return fail(std, err)
 	}
-	return execHostForward(context.Background(), podmanPath, std, append([]string{"exec", loadHostInstance().Container(), "sag", "resource", "test"}, args...))
+	inst, err := loadHostInstance()
+	if err != nil {
+		return fail(std, err)
+	}
+	return execHostForward(context.Background(), podmanPath, std, append([]string{"exec", inst.Container(), "sag", "resource", "test"}, args...))
+}
+
+func printInstanceHeader(std IO) {
+	inst, err := loadHostInstance()
+	if err != nil || inst.IsDefault() {
+		return
+	}
+	p, err := hoststate.ResolvePaths()
+	if err != nil {
+		return
+	}
+	fmt.Fprintf(std.Out, "instance %s (%s)\n", inst.Name, p.Cfg)
 }

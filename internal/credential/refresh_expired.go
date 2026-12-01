@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/config"
-	"github.com/kanthorlabs/sag/internal/depsecret"
 	"github.com/kanthorlabs/sag/internal/depstatus"
 	"github.com/kanthorlabs/sag/internal/hoststate"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
 )
@@ -38,8 +38,16 @@ type RefreshExpiredOptions struct {
 	RunLogin       func(ctx context.Context, argv []string, tty *os.File) error
 	DepReloadFn    func(ctx context.Context, name string, sec []byte) error
 	DaemonStatusFn func(ctx context.Context) (*DaemonStatusResult, error)
+	Instance       instance.Names
 	Out            io.Writer
 	Err            io.Writer
+}
+
+func resolveRefreshExpiredInstance(opts RefreshExpiredOptions) instance.Names {
+	if opts.Instance.Name == "" {
+		return instance.Default()
+	}
+	return opts.Instance
 }
 
 func RefreshExpired(ctx context.Context, tty *os.File, opts RefreshExpiredOptions) error {
@@ -120,7 +128,7 @@ func writeSecretsAndReload(ctx context.Context, configPath string, depNames []st
 			return fmt.Errorf("marshal sso secret: %w", err)
 		}
 
-		secName := depsecret.SecretName(name)
+		secName := resolveRefreshExpiredInstance(opts).DepSecret(name)
 		cred := secret.NewCredential(secName, data)
 
 		if err := opts.Backend.Put(ctx, secName, cred, map[string]string{"sag.dep": name}); err != nil {

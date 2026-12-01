@@ -5,6 +5,8 @@ package portcheck
 import (
 	"context"
 	"testing"
+
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 func TestSSParse(t *testing.T) {
@@ -64,7 +66,8 @@ func TestCheckLinuxSSUsedWhenNoContainer(t *testing.T) {
 
 	h, err := check(context.Background(),
 		func(_ context.Context) ([]byte, error) { return []byte(`[]`), nil },
-		func(_ context.Context) ([]byte, error) { return []byte(ssOut), nil })
+		func(_ context.Context) ([]byte, error) { return []byte(ssOut), nil },
+		instance.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +87,8 @@ func TestCheckLinuxContainerSagBeforeSS(t *testing.T) {
 		func(_ context.Context) ([]byte, error) {
 			ssCalled = true
 			return nil, nil
-		})
+		},
+		instance.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +103,8 @@ func TestCheckLinuxContainerSagBeforeSS(t *testing.T) {
 func TestCheckLinuxNoHolderFreePort(t *testing.T) {
 	h, err := check(context.Background(),
 		func(_ context.Context) ([]byte, error) { return []byte(`[]`), nil },
-		func(_ context.Context) ([]byte, error) { return []byte(""), nil })
+		func(_ context.Context) ([]byte, error) { return []byte(""), nil },
+		instance.Default())
 	if err != nil {
 		t.Fatal(err)
 	}

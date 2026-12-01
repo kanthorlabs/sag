@@ -9,6 +9,7 @@ type Storage struct {
 type StorageAWS struct {
 	Region      string
 	Credentials SecretRef
+	Profile     string
 }
 
 type Group struct {

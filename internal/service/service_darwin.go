@@ -24,19 +24,20 @@ import (
 )
 
 const (
-	launchAgentLabel = "net.kanthorlabs.sag"
-	logTailLines     = 50
-	healthzDeadline  = 30 * time.Second
+	logTailLines    = 50
+	healthzDeadline = 30 * time.Second
 )
 
 type deps struct {
-	launchctlRun  func(ctx context.Context, args ...string) ([]byte, error)
-	healthzCheck  func(ctx context.Context, caPath string) error
-	logTail       func(ctx context.Context, n int) ([]byte, error)
-	portCheck     func(ctx context.Context, pm podman.Command, out stepline.Writer, names instance.Names) error
-	configVisible func(ctx context.Context, pm podman.Command, path string) error
-	interval      time.Duration
-	timeout       time.Duration
+	launchctlRun   func(ctx context.Context, args ...string) ([]byte, error)
+	healthzCheck   func(ctx context.Context, caPath string) error
+	logTail        func(ctx context.Context, n int) ([]byte, error)
+	portCheck      func(ctx context.Context, pm podman.Command, out stepline.Writer, names instance.Names) error
+	containerCheck func(ctx context.Context, pm podman.Command, out stepline.Writer, names instance.Names) error
+	volumeCheck    func(ctx context.Context, pm podman.Command, out stepline.Writer, names instance.Names) error
+	configVisible  func(ctx context.Context, pm podman.Command, path string) error
+	interval       time.Duration
+	timeout        time.Duration
 }
 
 func defaultDeps(cfg Config) deps {
@@ -47,8 +48,10 @@ func defaultDeps(cfg Config) deps {
 		healthzCheck: func(ctx context.Context, caPath string) error {
 			return realHealthzCheck(ctx, caPath, healthzURL)
 		},
-		logTail:   makeLogTail(cfg),
-		portCheck: checkPort,
+		logTail:        makeLogTail(cfg),
+		portCheck:      checkPort,
+		containerCheck: checkContainer,
+		volumeCheck:    checkVolume,
 		configVisible: func(ctx context.Context, pm podman.Command, path string) error {
 			return waitMachineSees(ctx, pm, path, machineSyncTimeout, machineSyncInterval)
 		},
@@ -138,6 +141,16 @@ func start(ctx context.Context, cfg Config, d deps, out stepline.Writer) error {
 	}
 	if d.portCheck != nil {
 		if err := d.portCheck(ctx, cfg.Podman, out, names); err != nil {
+			return err
+		}
+	}
+	if d.containerCheck != nil {
+		if err := d.containerCheck(ctx, cfg.Podman, out, names); err != nil {
+			return err
+		}
+	}
+	if d.volumeCheck != nil {
+		if err := d.volumeCheck(ctx, cfg.Podman, out, names); err != nil {
 			return err
 		}
 	}

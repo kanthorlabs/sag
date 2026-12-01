@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	_ "github.com/kanthorlabs/sag/internal/adapter/postgres"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -265,4 +266,26 @@ func mustReadAllowTools(t *testing.T, path string) []string {
 		t.Fatalf("readAllowTools: %v", err)
 	}
 	return rules
+}
+
+func TestAllowToolsRulesMatchPRD(t *testing.T) {
+	dir := t.TempDir()
+	restore := testWriteJSON(t)
+	defer restore()
+
+	opts := Options{Harness: HarnessClaudeCode, AllowTools: "yes"}
+	if err := applyAllowTools(context.Background(), opts, dir); err != nil {
+		t.Fatalf("applyAllowTools: %v", err)
+	}
+
+	want := []string{
+		"mcp__sag__list_resources",
+		"mcp__sag__sql_list_tables",
+		"mcp__sag__sql_describe_table",
+		"mcp__sag__sql_query",
+	}
+	got := mustReadAllowTools(t, filepath.Join(dir, "settings.json"))
+	if !slices.Equal(got, want) {
+		t.Fatalf("permissions.allow = %q; want %q", got, want)
+	}
 }

@@ -29,12 +29,14 @@ const (
 )
 
 type linuxDeps struct {
-	systemctlRun func(ctx context.Context, args ...string) ([]byte, error)
-	healthzCheck func(ctx context.Context, caPath string) error
-	logTail      func(ctx context.Context, n int) ([]byte, error)
-	portCheck    func(ctx context.Context, pm podman.Command, out stepline.Writer, names instance.Names) error
-	interval     time.Duration
-	timeout      time.Duration
+	systemctlRun   func(ctx context.Context, args ...string) ([]byte, error)
+	healthzCheck   func(ctx context.Context, caPath string) error
+	logTail        func(ctx context.Context, n int) ([]byte, error)
+	portCheck      func(ctx context.Context, pm podman.Command, out stepline.Writer, names instance.Names) error
+	containerCheck func(ctx context.Context, pm podman.Command, out stepline.Writer, names instance.Names) error
+	volumeCheck    func(ctx context.Context, pm podman.Command, out stepline.Writer, names instance.Names) error
+	interval       time.Duration
+	timeout        time.Duration
 }
 
 func defaultLinuxDeps(cfg Config) linuxDeps {
@@ -45,10 +47,12 @@ func defaultLinuxDeps(cfg Config) linuxDeps {
 		healthzCheck: func(ctx context.Context, caPath string) error {
 			return realHealthzCheck(ctx, caPath, healthzURL)
 		},
-		logTail:   makeLinuxLogTail(names),
-		portCheck: checkPort,
-		interval:  time.Second,
-		timeout:   healthzDeadline,
+		logTail:        makeLinuxLogTail(names),
+		portCheck:      checkPort,
+		containerCheck: checkContainer,
+		volumeCheck:    checkVolume,
+		interval:       time.Second,
+		timeout:        healthzDeadline,
 	}
 }
 
@@ -123,6 +127,16 @@ func start(ctx context.Context, cfg Config, d linuxDeps, out stepline.Writer) er
 	names := cfg.resolveInstance()
 	if d.portCheck != nil {
 		if err := d.portCheck(ctx, cfg.Podman, out, names); err != nil {
+			return err
+		}
+	}
+	if d.containerCheck != nil {
+		if err := d.containerCheck(ctx, cfg.Podman, out, names); err != nil {
+			return err
+		}
+	}
+	if d.volumeCheck != nil {
+		if err := d.volumeCheck(ctx, cfg.Podman, out, names); err != nil {
 			return err
 		}
 	}
