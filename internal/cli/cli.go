@@ -36,7 +36,7 @@ const usage = `usage:
   sag agent setup <claude-code|pi>
   sag serve
   sag config check [--config <path>]
-  sag resource test <name>
+  sag resource test <name>|--all
   sag jwt generate <sub> [--name <display>]
   sag extension approve <resource>
   sag extension revoke <resource>
