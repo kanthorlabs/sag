@@ -261,22 +261,105 @@ func TestGolden(t *testing.T) {
 		// credential list: flag parse errors are before config load → safe
 		{name: "credential_list_unknown_flag_container", args: []string{"credential", "list", "--nope"}, mode: ModeContainer},
 		{name: "credential_list_extra_arg_container", args: []string{"credential", "list", "extra"}, mode: ModeContainer},
+
+		// --help rows: current behavior before PR1 (exit 2 to stderr for all commands below)
+
+		// logs daemon: fs.SetOutput(std.Err) then fs.Parse → flag writes usage to stderr → ExitUsage
+		{name: "logs_daemon_help_flag", args: []string{"logs", "daemon", "--help"}, mode: ModeHost},
+		{name: "logs_daemon_h_flag", args: []string{"logs", "daemon", "-h"}, mode: ModeHost},
+		{name: "logs_audit_help_flag", args: []string{"logs", "audit", "--help"}, mode: ModeHost},
+
+		// service start/stop: no flag.Parse; --help is treated as an extra arg → ExitUsage
+		{name: "service_start_help_flag", args: []string{"service", "start", "--help"}, mode: ModeHost},
+		{name: "service_stop_help_flag", args: []string{"service", "stop", "--help"}, mode: ModeHost},
+
+		// agent setup: "--help" treated as unknown harness name → ExitUsage
+		{name: "agent_setup_help_flag", args: []string{"agent", "setup", "--help"}, mode: ModeHost},
+		// agent setup claude-code: harness valid, then fs.Parse(["--help"]) → flag writes to stderr → ExitUsage
+		{name: "agent_setup_claudecode_help_flag", args: []string{"agent", "setup", "claude-code", "--help"}, mode: ModeHost},
+
+		// bootstrap: fs.SetOutput(std.Err) then fs.Parse → flag writes usage to stderr → ExitUsage
+		{name: "bootstrap_help_flag", args: []string{"bootstrap", "--help"}, mode: ModeHost},
+
+		// credential check (kindInternal, runs in container): fs.SetOutput(std.Err) → ExitUsage
+		{name: "credential_check_help_flag", args: []string{"credential", "check", "--help"}, mode: ModeContainer},
+
+		// audit read: fs.SetOutput(std.Err) then fs.Parse → flag writes to stderr → ExitUsage
+		{name: "audit_read_help_flag", args: []string{"audit", "read", "--help"}, mode: ModeContainer},
+
+		// credential refresh: flag writes to stderr → ExitUsage (--quiet check: not in args → ExitUsage)
+		{name: "credential_refresh_help_flag", args: []string{"credential", "refresh", "--help"}, mode: ModeHost},
+
+		// credential list: flag writes to stderr → ExitUsage (before buildCfgNoLockFn)
+		{name: "credential_list_help_flag", args: []string{"credential", "list", "--help"}, mode: ModeHost},
+
+		// credential inspect x --help: name="x", then fs.Parse(["--help"]) → ExitUsage (before buildCfgNoLockFn)
+		{name: "credential_inspect_x_help_flag", args: []string{"credential", "inspect", "x", "--help"}, mode: ModeHost},
+
+		// credential create x --help: flag writes to stderr → ExitUsage (before buildCfgFn)
+		{name: "credential_create_x_help_flag", args: []string{"credential", "create", "x", "--help"}, mode: ModeHost},
+
+		// credential delete --help: ParseDeleteArgs returns ErrDeleteFlagRejected → ExitUsage (before openTTY)
+		{name: "credential_delete_help_flag", args: []string{"credential", "delete", "--help"}, mode: ModeHost},
+
+		// logs: bad flag and extra arg (all before buildCfgNoLockFn)
+		{name: "logs_daemon_bad_flag", args: []string{"logs", "daemon", "--bogus"}, mode: ModeHost},
+		{name: "logs_daemon_extra_arg", args: []string{"logs", "daemon", "extra"}, mode: ModeHost},
+		{name: "logs_audit_bad_flag", args: []string{"logs", "audit", "--bogus"}, mode: ModeHost},
+		{name: "logs_audit_extra_arg", args: []string{"logs", "audit", "extra"}, mode: ModeHost},
+		{name: "logs_audit_bad_date", args: []string{"logs", "audit", "--date", "not-a-date"}, mode: ModeHost},
+
+		// service start/stop: extra arg and bad flag (treated as extra arg; no flag parsing)
+		{name: "service_start_extra_arg", args: []string{"service", "start", "extra"}, mode: ModeHost},
+		{name: "service_start_bad_flag", args: []string{"service", "start", "--bogus"}, mode: ModeHost},
+		{name: "service_stop_extra_arg", args: []string{"service", "stop", "extra"}, mode: ModeHost},
+		{name: "service_stop_bad_flag", args: []string{"service", "stop", "--bogus"}, mode: ModeHost},
+
+		// agent setup: each failure point before hoststate.ResolvePaths
+		{name: "agent_setup_no_harness_host", args: []string{"agent", "setup"}, mode: ModeHost},
+		{name: "agent_setup_unknown_harness_host", args: []string{"agent", "setup", "badharness"}, mode: ModeHost},
+		{name: "agent_setup_bad_flag_host", args: []string{"agent", "setup", "claude-code", "--bogus"}, mode: ModeHost},
+		// token.ValidSub("Bad") fails before hoststate.ResolvePaths
+		{name: "agent_setup_invalid_sub_host", args: []string{"agent", "setup", "claude-code", "--sub", "Bad"}, mode: ModeHost},
+		// container mode: "runs only on the host" → ExitFailure
+		{name: "agent_setup_container", args: []string{"agent", "setup", "claude-code"}, mode: ModeContainer},
+
+		// bootstrap: flag errors before runBootstrap
+		{name: "bootstrap_bad_flag", args: []string{"bootstrap", "--bogus"}, mode: ModeHost},
+		{name: "bootstrap_extra_arg", args: []string{"bootstrap", "extra"}, mode: ModeHost},
+		{name: "bootstrap_bad_autostart", args: []string{"bootstrap", "--autostart", "maybe"}, mode: ModeHost},
+
+		// resource test: len!=1 check before loadResourceNames/runPreflight
+		{name: "resource_test_all_with_name", args: []string{"resource", "test", "--all", "extra"}, mode: ModeContainer},
+		{name: "resource_test_two_names", args: []string{"resource", "test", "name1", "name2"}, mode: ModeContainer},
+
+		// flags-after-name: current behavior before interspersed parsing
+		// credential create x --kind postgres --bogus: flag error before buildCfgFn
+		{name: "credential_create_name_bad_flag", args: []string{"credential", "create", "x", "--kind", "postgres", "--bogus"}, mode: ModeContainer},
+		// credential inspect x --bogus: flag error before buildCfgNoLockFn
+		{name: "credential_inspect_name_bad_flag", args: []string{"credential", "inspect", "x", "--bogus"}, mode: ModeContainer},
+		// credential inspect --json x: "--json" treated as name, "x" is extra arg → ExitUsage (before buildCfgNoLockFn)
+		{name: "credential_inspect_flag_before_name", args: []string{"credential", "inspect", "--json", "x"}, mode: ModeContainer},
 	}
 
 	// Dropped cases (would reach real Podman, config lock, or network calls):
-	//   agent_issue_one_arg       — agentIssue("sub") calls loadAgentIssuer → config.Load
-	//   credential_refresh_expired — --expired flag causes config load before error
-	//   credential_delete_name    — credentialDelete("res") calls openTTY → /dev/tty
-	//   credential_list_ok        — credentialList() calls buildCfgNoLockFn → config/podman
-	//   credential_inspect_name   — credentialInspect("res") calls buildCfgNoLockFn → config
-	//   dep_status                — depStatus() dials reload socket immediately
-	//   dep_reload_dep            — depReload("dep") dials reload socket
-	//   service_start/stop        — reach systemctl
-	//   logs_daemon/audit         — reach log files or systemd
-	//   agent_setup               — reaches network/podman
-	//   bootstrap                 — reaches podman
-	//   extension_revoke          — loadHostPodmanPath → host state
-	//   resource_test_name        — runPreflight → config load
+	//   agent_issue_one_arg           — agentIssue("sub") calls loadAgentIssuer → config.Load
+	//   agent_issue_help_flag         — agentIssue("--help") reaches loadAgentIssuer → config.Load
+	//   credential_refresh_expired    — --expired flag causes config load before error
+	//   credential_delete_name        — credentialDelete("res") calls openTTY → /dev/tty
+	//   credential_list_ok            — credentialList() calls buildCfgNoLockFn → config/podman
+	//   credential_inspect_name       — credentialInspect("res") calls buildCfgNoLockFn → config
+	//   credential_inspect_name_json  — credentialInspect("res --json") calls buildCfgNoLockFn → config
+	//   dep_status                    — depStatus() dials reload socket immediately
+	//   dep_status_help_flag          — depStatus() dials socket before any arg check
+	//   dep_reload_dep                — depReload("dep") dials reload socket
+	//   dep_reload_help_flag          — depReload("--help") reaches socket dial
+	//   service_start/stop_ok         — reach systemctl via buildCfgFn
+	//   logs_daemon/audit_ok          — reach log files or systemd via buildCfgNoLockFn
+	//   extension_revoke              — loadHostPodmanPath → host state
+	//   extension_revoke_help_flag    — 1-arg case reaches loadApprovals
+	//   resource_test_name            — runPreflight → config load
+	//   resource_test_help_flag       — 1-arg "--help" reaches runPreflight → config load
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
