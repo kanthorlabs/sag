@@ -6,10 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/approval"
+	"github.com/kanthorlabs/sag/internal/prompt"
 )
 
 const (
@@ -92,8 +92,7 @@ func readConfirmation(in io.Reader) string {
 	if err != nil && !errors.Is(err, io.EOF) {
 		return ""
 	}
-	line = strings.TrimSuffix(line, "\n")
-	return strings.TrimSuffix(line, "\r")
+	return prompt.TrimAnswerLine(line)
 }
 
 func extensionRevoke(args []string, std IO) int {

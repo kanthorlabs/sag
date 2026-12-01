@@ -92,7 +92,7 @@ func TestOnlyYOrYesApproves(t *testing.T) {
 		{"YES\n", "no"},
 		{"\n", "no"},
 		{"maybe\n", "no"},
-		{"y ", "no"},
+		{"y ", "yes"},
 	}
 	for _, tc := range cases {
 		a := fakeAsker(tc.input)
@@ -134,6 +134,32 @@ func TestYesNoNoTerminal(t *testing.T) {
 	_, err := a.YesNo("q?")
 	if !errors.Is(err, ErrNoTerminal) {
 		t.Fatalf("YesNo no terminal = %v; want ErrNoTerminal", err)
+	}
+}
+
+func TestYesNoTrimsSurroundingWhitespace(t *testing.T) {
+	cases := []struct {
+		input string
+		want  bool
+	}{
+		{" y\n", true},
+		{"y \n", true},
+		{" yes\n", true},
+		{"yes \n", true},
+		{" y ", true},
+		{"\tyes\t", true},
+		{"  \n", false},
+		{" no\n", false},
+	}
+	for _, tc := range cases {
+		a := fakeAsker(tc.input)
+		got, err := a.YesNo("q?")
+		if err != nil {
+			t.Fatalf("YesNo(%q): %v", tc.input, err)
+		}
+		if got != tc.want {
+			t.Fatalf("YesNo(%q) = %v; want %v", tc.input, got, tc.want)
+		}
 	}
 }
 

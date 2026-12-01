@@ -214,9 +214,7 @@ func readConfirmLine(tty *os.File) (string, error) {
 	if err != nil && !errors.Is(err, io.EOF) {
 		return "", err
 	}
-	line = strings.TrimSuffix(line, "\n")
-	line = strings.TrimSuffix(line, "\r")
-	return line, nil
+	return prompt.TrimAnswerLine(line), nil
 }
 
 func isContainerRunning(ctx context.Context, pm podman.Command) bool {

@@ -16,5 +16,5 @@ func ReadHidden(tty *os.File, label string) (secret.Credential, error) {
 		return secret.Credential{}, err
 	}
 	fmt.Fprintln(tty)
-	return secret.NewCredential(label, value), nil
+	return secret.NewCredential(label, TrimSecretBytes(value)), nil
 }

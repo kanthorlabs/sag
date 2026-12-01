@@ -8,6 +8,7 @@ import (
 	"io"
 	"regexp"
 
+	"github.com/kanthorlabs/sag/internal/prompt"
 	"github.com/kanthorlabs/sag/internal/secret"
 )
 
@@ -84,11 +85,7 @@ func readStdin(r io.Reader, isTerminal bool) (secret.Credential, error) {
 	if bytes.ContainsRune(raw, 0) {
 		return secret.Credential{}, errors.New("--stdin: NUL byte in input")
 	}
-	if bytes.HasSuffix(raw, []byte("\r\n")) {
-		raw = raw[:len(raw)-2]
-	} else if bytes.HasSuffix(raw, []byte("\n")) {
-		raw = raw[:len(raw)-1]
-	}
+	raw = prompt.TrimSecretBytes(raw)
 	if bytes.ContainsRune(raw, '\n') {
 		return secret.Credential{}, errors.New("--stdin: inner line break in input")
 	}
