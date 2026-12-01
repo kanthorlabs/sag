@@ -8,6 +8,37 @@ import (
 	"testing"
 )
 
+func TestCfgDirSAGConfigDir(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("SAG_CONFIG_DIR", dir)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+
+	p, err := ResolvePaths()
+	if err != nil {
+		t.Fatalf("ResolvePaths: %v", err)
+	}
+	if p.Cfg != dir {
+		t.Fatalf("Cfg = %q; want %q", p.Cfg, dir)
+	}
+}
+
+func TestCfgDirSAGConfigDirBeatsXDG(t *testing.T) {
+	sagDir := t.TempDir()
+	xdgDir := t.TempDir()
+	t.Setenv("SAG_CONFIG_DIR", sagDir)
+	t.Setenv("XDG_CONFIG_HOME", xdgDir)
+	t.Setenv("HOME", t.TempDir())
+
+	p, err := ResolvePaths()
+	if err != nil {
+		t.Fatalf("ResolvePaths: %v", err)
+	}
+	if p.Cfg != sagDir {
+		t.Fatalf("Cfg = %q; want SAG_CONFIG_DIR %q", p.Cfg, sagDir)
+	}
+}
+
 func TestCfgDirXDG(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)

@@ -4,6 +4,7 @@ import "time"
 
 type rawConfig struct {
 	Version      *int                     `yaml:"version"`
+	Instance     rawInstance              `yaml:"instance"`
 	Server       rawServer                `yaml:"server"`
 	Auth         rawAuth                  `yaml:"auth"`
 	Preflight    rawPreflight             `yaml:"preflight"`
@@ -12,6 +13,12 @@ type rawConfig struct {
 	Dependencies map[string]rawDependency `yaml:"dependencies"`
 	Resources    map[string]rawResource   `yaml:"resources"`
 	Logins       interface{}              `yaml:"logins"`
+}
+
+type rawInstance struct {
+	Name  *string `yaml:"name"`
+	Port  *int    `yaml:"port"`
+	Image *string `yaml:"image"`
 }
 
 type rawDependency struct {
@@ -32,6 +39,7 @@ type rawStorage struct {
 type rawStorageAWS struct {
 	Region      string `yaml:"region"`
 	Credentials string `yaml:"credentials"`
+	Profile     string `yaml:"profile"`
 }
 
 type rawStorageGroup struct {

@@ -6,13 +6,16 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 func TestContainerSagIsOk(t *testing.T) {
 	psJSON := `[{"Names":["sag"],"Ports":[{"host_port":8443}]}]`
 	h, err := check(context.Background(),
 		func(_ context.Context) ([]byte, error) { return []byte(psJSON), nil },
-		func(_ context.Context) ([]byte, error) { return nil, nil })
+		func(_ context.Context) ([]byte, error) { return nil, nil },
+		instance.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +31,8 @@ func TestOtherContainerFails(t *testing.T) {
 	psJSON := `[{"Names":["foreign"],"Ports":[{"host_port":8443}]}]`
 	h, err := check(context.Background(),
 		func(_ context.Context) ([]byte, error) { return []byte(psJSON), nil },
-		func(_ context.Context) ([]byte, error) { return nil, nil })
+		func(_ context.Context) ([]byte, error) { return nil, nil },
+		instance.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +48,8 @@ func TestProcessFails(t *testing.T) {
 	lsofOut := "COMMAND  PID\nsomeproc 123\n"
 	h, err := check(context.Background(),
 		func(_ context.Context) ([]byte, error) { return []byte(`[]`), nil },
-		func(_ context.Context) ([]byte, error) { return []byte(lsofOut), nil })
+		func(_ context.Context) ([]byte, error) { return []byte(lsofOut), nil },
+		instance.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +64,8 @@ func TestProcessFails(t *testing.T) {
 func TestFreePortContinues(t *testing.T) {
 	h, err := check(context.Background(),
 		func(_ context.Context) ([]byte, error) { return []byte(`[]`), nil },
-		func(_ context.Context) ([]byte, error) { return nil, nil })
+		func(_ context.Context) ([]byte, error) { return nil, nil },
+		instance.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +97,8 @@ func TestGvproxyNotAHolderWhenPodmanPublishes(t *testing.T) {
 		func(_ context.Context) ([]byte, error) {
 			lsofCalled = true
 			return []byte(lsofOut), nil
-		})
+		},
+		instance.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +114,8 @@ func TestEmptyPodmanPathUsesLsof(t *testing.T) {
 	lsofOut := "COMMAND  PID\nsomeproc 123\n"
 	h, err := check(context.Background(),
 		nil,
-		func(_ context.Context) ([]byte, error) { return []byte(lsofOut), nil })
+		func(_ context.Context) ([]byte, error) { return []byte(lsofOut), nil },
+		instance.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +131,8 @@ func TestPodmanPsErrorUsesLsof(t *testing.T) {
 	lsofOut := "COMMAND  PID\nsomeproc 123\n"
 	h, err := check(context.Background(),
 		func(_ context.Context) ([]byte, error) { return nil, errors.New("podman ps failed") },
-		func(_ context.Context) ([]byte, error) { return []byte(lsofOut), nil })
+		func(_ context.Context) ([]byte, error) { return []byte(lsofOut), nil },
+		instance.Default())
 	if err != nil {
 		t.Fatal(err)
 	}

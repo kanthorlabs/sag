@@ -16,6 +16,7 @@ import (
 	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/endpointcert"
 	"github.com/kanthorlabs/sag/internal/hoststate"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/portcheck"
 	"github.com/kanthorlabs/sag/internal/prompt"
@@ -99,7 +100,7 @@ func baseDeps(dir string) Deps {
 		ImageEnsure: func(ctx context.Context, pm podman.Command, ref string, w stepline.Writer) (bool, error) {
 			return false, nil
 		},
-		MasterKey: func(ctx context.Context, pm podman.Command, w stepline.Writer) (bool, error) {
+		MasterKey: func(ctx context.Context, pm podman.Command, names instance.Names, w stepline.Writer) (bool, error) {
 			return false, nil
 		},
 		CertEnsure: func(ctx context.Context, pm podman.Command, cfg endpointcert.Config, now time.Time, w stepline.Writer) (bool, error) {
@@ -111,7 +112,7 @@ func baseDeps(dir string) Deps {
 		},
 		ServiceRunning: func(ctx context.Context, cfg service.Config) (bool, error) { return true, nil },
 		ServiceStart:   func(ctx context.Context, cfg service.Config, w stepline.Writer) error { return nil },
-		CheckHealthz:   func(ctx context.Context, cfgDir string) error { return nil },
+		CheckHealthz:   func(ctx context.Context, cfgDir string, names instance.Names) error { return nil },
 		Now:            func() time.Time { return time.Time{} },
 		Out:            out,
 		Print:          io.Discard,
@@ -127,7 +128,7 @@ func TestStepOrder(t *testing.T) {
 		ranSteps = append(ranSteps, "image")
 		return false, nil
 	}
-	deps.MasterKey = func(ctx context.Context, pm podman.Command, w stepline.Writer) (bool, error) {
+	deps.MasterKey = func(ctx context.Context, pm podman.Command, names instance.Names, w stepline.Writer) (bool, error) {
 		ranSteps = append(ranSteps, "master-key")
 		return false, nil
 	}
@@ -150,7 +151,7 @@ func TestStepOrder(t *testing.T) {
 
 	wantNames := []string{
 		"platform-check", "select-pins", "plan", "lock", "plan-again", "deps", "image",
-		"master-key", "cert", "sag-yaml", "autostart", "service-start", "tailscale",
+		"master-key", "cert", "sag-yaml", "storage-login", "autostart", "service-start", "tailscale",
 		"agent-setup", "print-endpoint",
 	}
 	built := deps.BuildSteps()
@@ -367,7 +368,7 @@ func TestStep12RunsHealthzWhenRunningAndUnchanged(t *testing.T) {
 	healthzCalled := false
 	startCalled := false
 	deps.ServiceRunning = func(_ context.Context, _ service.Config) (bool, error) { return true, nil }
-	deps.CheckHealthz = func(_ context.Context, _ string) error {
+	deps.CheckHealthz = func(_ context.Context, _ string, _ instance.Names) error {
 		healthzCalled = true
 		return nil
 	}
@@ -392,12 +393,12 @@ func TestStep12RunsStartWhenChanged(t *testing.T) {
 	deps := baseDeps(dir)
 
 	deps.ServiceRunning = func(_ context.Context, _ service.Config) (bool, error) { return true, nil }
-	deps.MasterKey = func(_ context.Context, _ podman.Command, _ stepline.Writer) (bool, error) {
+	deps.MasterKey = func(_ context.Context, _ podman.Command, _ instance.Names, _ stepline.Writer) (bool, error) {
 		return true, nil
 	}
 	healthzCalled := false
 	startCalled := false
-	deps.CheckHealthz = func(_ context.Context, _ string) error {
+	deps.CheckHealthz = func(_ context.Context, _ string, _ instance.Names) error {
 		healthzCalled = true
 		return nil
 	}
@@ -511,8 +512,8 @@ func TestPlanTailscaleOtherSkipClearsAddress(t *testing.T) {
 
 func TestPlanPortOneOkLineForTwoCalls(t *testing.T) {
 	var buf bytes.Buffer
-	s := &State{Out: stepline.New(&buf)}
-	plan := defaultPlanPort(func(_ context.Context, _ string) (portcheck.Holder, error) {
+	s := &State{Out: stepline.New(&buf), Instance: instance.Default()}
+	plan := defaultPlanPort(func(_ context.Context, _ string, _ instance.Names) (portcheck.Holder, error) {
 		return portcheck.Holder{Kind: portcheck.HolderSAG, Name: "sag"}, nil
 	})
 
@@ -532,8 +533,8 @@ func TestPlanPortOneOkLineForTwoCalls(t *testing.T) {
 
 func TestPlanPortContainerConflict(t *testing.T) {
 	var buf bytes.Buffer
-	s := &State{Out: stepline.New(&buf)}
-	plan := defaultPlanPort(func(_ context.Context, _ string) (portcheck.Holder, error) {
+	s := &State{Out: stepline.New(&buf), Instance: instance.Default()}
+	plan := defaultPlanPort(func(_ context.Context, _ string, _ instance.Names) (portcheck.Holder, error) {
 		return portcheck.Holder{Kind: portcheck.HolderContainer, Name: "other"}, nil
 	})
 
@@ -549,8 +550,8 @@ func TestPlanPortContainerConflict(t *testing.T) {
 
 func TestPlanPortProcessConflict(t *testing.T) {
 	var buf bytes.Buffer
-	s := &State{Out: stepline.New(&buf)}
-	plan := defaultPlanPort(func(_ context.Context, _ string) (portcheck.Holder, error) {
+	s := &State{Out: stepline.New(&buf), Instance: instance.Default()}
+	plan := defaultPlanPort(func(_ context.Context, _ string, _ instance.Names) (portcheck.Holder, error) {
 		return portcheck.Holder{Kind: portcheck.HolderProcess, Name: "httpd"}, nil
 	})
 

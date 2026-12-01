@@ -38,11 +38,16 @@ var (
 )
 
 func approvalsFromPaths() (*approval.Store, error) {
-	creds, err := secret.Load(paths.Secrets, paths.SecretUID, []string{secret.MasterKeyName})
+	cfg, err := config.Load(paths.Config)
 	if err != nil {
 		return nil, err
 	}
-	master, err := secret.DecodeMasterKey(creds[secret.MasterKeyName])
+	masterKeyName := cfg.Instance.MasterKeySecret()
+	creds, err := secret.Load(paths.Secrets, paths.SecretUID, []string{masterKeyName})
+	if err != nil {
+		return nil, err
+	}
+	master, err := secret.DecodeMasterKey(creds[masterKeyName])
 	if err != nil {
 		return nil, err
 	}
@@ -67,24 +72,25 @@ func resourceFromPaths(name string) (resourceTarget, error) {
 		return resourceTarget{}, fmt.Errorf("resource %q has unknown kind %q", name, r.Kind)
 	}
 
-	names := []string{secret.MasterKeyName}
+	masterKeyName := cfg.Instance.MasterKeySecret()
+	secretNames := []string{masterKeyName}
 	for _, ref := range []config.SecretRef{r.Connection, r.TLSCA} {
 		if ref == "" || slices.Contains(daemon.AWSRefs(r), ref) {
 			continue
 		}
 		s := string(ref)
 		if item, _, isGroup := strings.Cut(s, "#"); isGroup {
-			names = append(names, item)
+			secretNames = append(secretNames, item)
 		} else {
-			names = append(names, s)
+			secretNames = append(secretNames, s)
 		}
 	}
 	for _, depName := range r.Via {
 		if d, ok := cfg.Dependencies[depName]; ok && d.Kind == "aws-ssm" {
-			names = append(names, daemon.DependencySecretName(depName))
+			secretNames = append(secretNames, daemon.DependencySecretName(cfg.Instance, depName))
 		}
 	}
-	creds, err := secret.Load(paths.Secrets, paths.SecretUID, names)
+	creds, err := secret.Load(paths.Secrets, paths.SecretUID, secretNames)
 	if err != nil {
 		return resourceTarget{}, err
 	}
@@ -117,7 +123,7 @@ func resourceFromPaths(name string) (resourceTarget, error) {
 		}
 	}
 
-	master, err := secret.DecodeMasterKey(creds[secret.MasterKeyName])
+	master, err := secret.DecodeMasterKey(creds[masterKeyName])
 	if err != nil {
 		return resourceTarget{}, err
 	}
@@ -146,7 +152,7 @@ func resourceFromPaths(name string) (resourceTarget, error) {
 		if depKey, dkErr := keys.DepTokenKey(master); dkErr == nil {
 			depStore = depstore.New(filepath.Join(paths.State, "deps"), depKey)
 		}
-		dcfg, err := daemon.DependencyOpenConfig(depName, d, creds, depStore, scrub.New(nil), log)
+		dcfg, err := daemon.DependencyOpenConfig(depName, d, creds, depStore, scrub.New(nil), log, cfg.Instance)
 		if err != nil {
 			return resourceTarget{}, fmt.Errorf("dependency %s: %w", depName, err)
 		}

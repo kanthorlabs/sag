@@ -14,6 +14,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/kanthorlabs/sag/internal/config"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/prompt"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/testhook"
@@ -38,6 +39,7 @@ type UpdateOptions struct {
 	PipeCopy     func(ctx context.Context, catArgs []string, createArgs []string) error
 	OpenTTY      func() (*os.File, error)
 	Image        string
+	Instance     instance.Names
 	Out          io.Writer
 	Err          io.Writer
 
@@ -45,6 +47,9 @@ type UpdateOptions struct {
 }
 
 func Update(ctx context.Context, opts UpdateOptions) error {
+	if opts.Instance.Name == "" {
+		opts.Instance = instance.Default()
+	}
 	if opts.configCheckFn == nil {
 		opts.configCheckFn = func(data []byte) error {
 			_, err := config.Parse(data)
@@ -123,7 +128,7 @@ func updateNonRename(ctx context.Context, opts UpdateOptions) error {
 		return errors.New("test hook: fail at step 7")
 	}
 
-	if err := opts.PodmanExec(ctx, "exec", "sag", "sag", "resource", "test", opts.Name); err != nil {
+	if err := opts.PodmanExec(ctx, "exec", opts.Instance.Container(), "sag", "resource", "test", opts.Name); err != nil {
 		if rbErr := nonRenameRollback(ctx, opts, snapshot); rbErr != nil {
 			return rbErr
 		}
@@ -230,17 +235,18 @@ func updateRename(ctx context.Context, opts UpdateOptions) error {
 	podmanOwned, podmanUnowned, awsOwned, awsUnowned := splitByBackend(owned, unowned)
 
 	for _, s := range append(podmanOwned, podmanUnowned...) {
-		newSName := renameSecretName(s.Name, opts.Name, opts.Rename, secret.BackendPodman)
+		newSName := renameSecretName(s.Name, opts.Name, opts.Rename, secret.BackendPodman, opts.Instance)
 		labels := map[string]string{
 			"sag.resource": opts.Rename,
 			"sag.kind":     kind,
 			"sag.role":     s.Role,
+			"sag.instance": opts.Instance.Name,
 		}
 		var catArgs []string
 		if s.Adopted && opts.Image != "" {
-			catArgs = []string{"run", "--rm", "--secret", s.Name + ",target=" + s.Name, opts.Image, "sag", "secret", "cat", s.Name}
+			catArgs = []string{"run", "--rm", "--network=none", "--read-only", "--secret", s.Name + ",target=" + s.Name, opts.Image, "sag", "secret", "cat", s.Name}
 		} else {
-			catArgs = []string{"exec", "sag", "sag", "secret", "cat", s.Name}
+			catArgs = []string{"exec", opts.Instance.Container(), "sag", "secret", "cat", s.Name}
 		}
 		createArgs := buildPodmanSecretCreateArgs(newSName, labels)
 		if err := opts.PipeCopy(ctx, catArgs, createArgs); err != nil {
@@ -250,13 +256,14 @@ func updateRename(ctx context.Context, opts UpdateOptions) error {
 	}
 
 	for _, s := range append(awsOwned, awsUnowned...) {
-		newSName := renameSecretName(s.Name, opts.Name, opts.Rename, secret.BackendAWSSM)
+		newSName := renameSecretName(s.Name, opts.Name, opts.Rename, secret.BackendAWSSM, opts.Instance)
 		labels := map[string]string{
 			"sag.resource": opts.Rename,
 			"sag.kind":     kind,
 			"sag.role":     s.Role,
+			"sag.instance": opts.Instance.Name,
 		}
-		copyArgs := buildCopyAWSArgs(s.Name, newSName, labels)
+		copyArgs := buildCopyAWSArgs(opts.Instance.Container(), s.Name, newSName, labels)
 		if err := opts.PodmanExec(ctx, copyArgs...); err != nil {
 			return renameRollback(ctx, opts, snapshot, createdPodman, createdAWS, addedGroupKeys, err)
 		}
@@ -305,7 +312,7 @@ func updateRename(ctx context.Context, opts UpdateOptions) error {
 		return renameRollback(ctx, opts, snapshot, createdPodman, createdAWS, addedGroupKeys, errors.New("test hook: fail at step 10"))
 	}
 
-	if err := opts.PodmanExec(ctx, "exec", "sag", "sag", "resource", "test", opts.Rename); err != nil {
+	if err := opts.PodmanExec(ctx, "exec", opts.Instance.Container(), "sag", "resource", "test", opts.Rename); err != nil {
 		return renameRollback(ctx, opts, snapshot, createdPodman, createdAWS, addedGroupKeys, err)
 	}
 	fmt.Fprintf(opts.Out, "ok %s\n", opts.Rename)
@@ -485,7 +492,7 @@ func parseSecretRef(ref string) dedicatedSecret {
 }
 
 func checkNewDedicatedSecretAbsent(ctx context.Context, s dedicatedSecret, oldResource, newResource string, opts UpdateOptions) error {
-	newSName := renameSecretName(s.Name, oldResource, newResource, s.Backend)
+	newSName := renameSecretName(s.Name, oldResource, newResource, s.Backend, opts.Instance)
 	var backend secret.SecureStorage
 	if s.Backend == secret.BackendAWSSM {
 		backend = opts.AWSBackend
@@ -505,7 +512,7 @@ func checkNewDedicatedSecretAbsent(ctx context.Context, s dedicatedSecret, oldRe
 	return err
 }
 
-func renameSecretName(oldName, oldResource, newResource, backend string) string {
+func renameSecretName(oldName, oldResource, newResource, backend string, inst instance.Names) string {
 	if backend == secret.BackendAWSSM {
 		prefix := "sag/" + oldResource + "/"
 		if strings.HasPrefix(oldName, prefix) {
@@ -514,10 +521,10 @@ func renameSecretName(oldName, oldResource, newResource, backend string) string 
 		}
 		return oldName
 	}
-	prefix := "sag-res-" + oldResource + "."
+	prefix := inst.Name + "-res-" + oldResource + "."
 	if strings.HasPrefix(oldName, prefix) {
 		suffix := strings.TrimPrefix(oldName, prefix)
-		return "sag-res-" + newResource + "." + suffix
+		return inst.Name + "-res-" + newResource + "." + suffix
 	}
 	return oldName
 }
@@ -549,8 +556,8 @@ func buildPodmanSecretCreateArgs(newName string, labels map[string]string) []str
 	return args
 }
 
-func buildCopyAWSArgs(oldName, newName string, labels map[string]string) []string {
-	args := []string{"exec", "sag", "sag", "credential", "copy-aws", oldName, newName}
+func buildCopyAWSArgs(container, oldName, newName string, labels map[string]string) []string {
+	args := []string{"exec", container, "sag", "credential", "copy-aws", oldName, newName}
 	for k, v := range labels {
 		args = append(args, "--label", k+"="+v)
 	}

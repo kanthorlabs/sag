@@ -17,17 +17,18 @@ type Lock struct {
 }
 
 func ResolvePaths() (Paths, error) {
-	var base string
-	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-		base = xdg
+	var cfg string
+	if dir := os.Getenv("SAG_CONFIG_DIR"); dir != "" {
+		cfg = dir
+	} else if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
+		cfg = filepath.Join(xdg, "sag")
 	} else {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return Paths{}, err
 		}
-		base = filepath.Join(home, ".config")
+		cfg = filepath.Join(home, ".config", "sag")
 	}
-	cfg := filepath.Join(base, "sag")
 	return Paths{
 		Cfg:         cfg,
 		SAGYaml:     filepath.Join(cfg, "sag.yaml"),

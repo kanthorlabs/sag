@@ -62,24 +62,85 @@ func (e *executor) Execute(ctx context.Context, capability, operation string, in
 		return core.Result{}, core.NewError(core.CodeInvalidArgument, messageSQLTooLarge)
 	}
 	trace := core.Trace{Input: text, InputSHA256: sha256Hex(text)}
+	var timing core.Timing
+	tValidate := time.Now()
 	tree, rendered, err := e.validateStatic(text)
+	timing.ValidateMS = time.Since(tValidate).Milliseconds()
 	if rendered != "" {
 		trace.RenderedSHA256 = sha256Hex(rendered)
 	}
 	if err != nil {
 		return core.Result{}, withTrace(rejected(err), trace)
 	}
-	var result core.Result
-	err = runReadOnly(ctx, e.dialect, e.pool.Acquire, lim, func(ctx context.Context, c Conn) error {
-		var err error
-		result, err = e.run(ctx, c, tree, rendered, lim)
-		return err
-	})
+	result, timing, err := e.runTimed(ctx, tree, rendered, lim, timing)
 	if err != nil && !errors.Is(err, errTruncatedRead) {
 		return core.Result{}, withTrace(engineFailure(err), trace)
 	}
 	result.Trace = trace
+	result.Timing = timing
 	return result, nil
+}
+
+func (e *executor) runTimed(ctx context.Context, tree Tree, rendered string, lim core.Limits, timing core.Timing) (core.Result, core.Timing, error) {
+	if lim.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, lim.Timeout+timeoutSlack)
+		defer cancel()
+	}
+	tAcquire := time.Now()
+	conn, err := e.pool.Acquire(ctx)
+	if err != nil {
+		return core.Result{}, timing, err
+	}
+	timing.AcquireMS = time.Since(tAcquire).Milliseconds()
+	connNew := conn.IsNew()
+	finished := false
+	defer func() {
+		if !finished {
+			_ = conn.Close()
+		}
+	}()
+	err = requestBegin(ctx, conn, e.dialect.RequestBegin(lim))
+	timing.AcquireMS = time.Since(tAcquire).Milliseconds()
+	var result core.Result
+	if err == nil {
+		tValidate := time.Now()
+		if verr := e.dialect.ValidateCatalog(ctx, conn, tree); verr != nil {
+			timing.ValidateMS += time.Since(tValidate).Milliseconds()
+			err = rejected(verr)
+		} else {
+			plan, perr := e.dialect.PlanRowCap(tree, rendered, lim.MaxRows)
+			timing.ValidateMS += time.Since(tValidate).Milliseconds()
+			if perr != nil {
+				err = rejected(perr)
+			} else {
+				tExecute := time.Now()
+				rows, rerr := openRows(ctx, conn, plan)
+				if rerr != nil {
+					timing.ExecuteMS = time.Since(tExecute).Milliseconds()
+					err = rerr
+				} else {
+					result, err = readRows(rows, lim, plan.Fetch == "")
+					timing.ExecuteMS = time.Since(tExecute).Milliseconds()
+				}
+			}
+		}
+	}
+	if rollbackErr := rollback(ctx, conn); rollbackErr != nil && (err == nil || errors.Is(err, errTruncatedRead)) {
+		err = rollbackErr
+	}
+	finished = true
+	if err != nil {
+		_ = conn.Close()
+		if errors.Is(err, errTruncatedRead) {
+			result.ConnNew = connNew
+			return result, timing, err
+		}
+		return core.Result{}, timing, err
+	}
+	conn.Release()
+	result.ConnNew = connNew
+	return result, timing, nil
 }
 
 func (e *executor) Close() error {
@@ -107,21 +168,6 @@ func (e *executor) validateStatic(text string) (Tree, string, error) {
 		return nil, rendered, err
 	}
 	return tree, rendered, nil
-}
-
-func (e *executor) run(ctx context.Context, c Conn, tree Tree, rendered string, lim core.Limits) (core.Result, error) {
-	if err := e.dialect.ValidateCatalog(ctx, c, tree); err != nil {
-		return core.Result{}, rejected(err)
-	}
-	plan, err := e.dialect.PlanRowCap(tree, rendered, lim.MaxRows)
-	if err != nil {
-		return core.Result{}, rejected(err)
-	}
-	rows, err := openRows(ctx, c, plan)
-	if err != nil {
-		return core.Result{}, err
-	}
-	return readRows(rows, lim, plan.Fetch == "")
 }
 
 func openRows(ctx context.Context, c Conn, plan RowCapPlan) (Rows, error) {

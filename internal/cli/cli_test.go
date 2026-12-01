@@ -77,6 +77,7 @@ func TestInternalCommandOnHostExit2(t *testing.T) {
 		{"agent", "issue", "a"},
 		{"secret", "cat", "x"},
 		{"credential", "copy-aws", "a", "b"},
+		{"storage", "check"},
 	} {
 		std, errOut := hostIO()
 		if code := Run(args, std); code != ExitUsage {

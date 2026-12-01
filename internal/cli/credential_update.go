@@ -145,6 +145,7 @@ func credentialUpdate(args []string, std IO) int {
 		AWSBackend:   awsBackend,
 		GroupStorage: groupStorageFn,
 		Image:        imageRef,
+		Instance:     cfg.ResolveInstance(),
 		ServiceStart: func(ctx context.Context, out io.Writer) error {
 			return startFn(ctx, cfg, stepline.New(out))
 		},

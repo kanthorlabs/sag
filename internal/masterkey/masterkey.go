@@ -6,13 +6,15 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/stepline"
 )
 
-func Ensure(ctx context.Context, pm podman.Command, out stepline.Writer) (changed bool, err error) {
-	_, err = pm.Run(ctx, nil, "secret", "inspect", secret.MasterKeyName)
+func Ensure(ctx context.Context, pm podman.Command, names instance.Names, out stepline.Writer) (changed bool, err error) {
+	secretName := names.MasterKeySecret()
+	_, err = pm.Run(ctx, nil, "secret", "inspect", secretName)
 	if err == nil {
 		out.Line(stepline.StatusOK, "master-key", "")
 		return false, nil
@@ -27,7 +29,7 @@ func Ensure(ctx context.Context, pm podman.Command, out stepline.Writer) (change
 	}
 	value := base64.StdEncoding.EncodeToString(raw)
 
-	if _, err := pm.Run(ctx, bytes.NewReader([]byte(value)), "secret", "create", secret.MasterKeyName, "-"); err != nil {
+	if _, err := pm.Run(ctx, bytes.NewReader([]byte(value)), "secret", "create", secretName, "-"); err != nil {
 		return false, err
 	}
 	out.Line(stepline.StatusInstall, "master-key", "")

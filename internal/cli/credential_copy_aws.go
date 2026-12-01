@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/kanthorlabs/sag/internal/config"
-	"github.com/kanthorlabs/sag/internal/credential"
+	"github.com/kanthorlabs/sag/internal/scrub"
 	"github.com/kanthorlabs/sag/internal/secret"
 )
 
@@ -41,7 +41,7 @@ func credentialCopyAWS(args []string, std IO) int {
 		return ExitFailure
 	}
 
-	backend, err := credential.BackendFor(cfg, secret.BackendAWSSM)
+	backend, err := containerAWSBackend(context.Background(), cfg, scrub.New(nil))
 	if err != nil {
 		return fail(std, err)
 	}

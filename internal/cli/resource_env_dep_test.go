@@ -12,6 +12,7 @@ import (
 
 	"github.com/kanthorlabs/sag/internal/core"
 	"github.com/kanthorlabs/sag/internal/daemon"
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 const testDepDialKind = "cli-b2-test-dep"
@@ -98,7 +99,7 @@ func TestLoadResourceLoadsDependencySSOSecret(t *testing.T) {
 	if err == nil {
 		t.Fatal("loadResource without the dependency sso secret succeeded")
 	}
-	if !strings.Contains(err.Error(), daemon.DependencySecretName("bastion")) {
+	if !strings.Contains(err.Error(), daemon.DependencySecretName(instance.Default(), "bastion")) {
 		t.Fatalf("err = %v; want an error that names the dependency sso secret", err)
 	}
 }

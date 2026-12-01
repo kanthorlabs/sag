@@ -174,6 +174,8 @@ func (c *fakeConn) Close() error {
 	return nil
 }
 
+func (c *fakeConn) IsNew() bool { return false }
+
 type fakeRows struct {
 	ev      *events
 	columns []core.Column

@@ -7,8 +7,8 @@ import (
 
 	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/core"
-	"github.com/kanthorlabs/sag/internal/depsecret"
 	"github.com/kanthorlabs/sag/internal/depstore"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/scrub"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
@@ -19,11 +19,11 @@ var (
 	errDependencySecretParse     = errors.New("dependency sso secret parse failed")
 )
 
-func DependencySecretName(name string) string {
-	return depsecret.SecretName(name)
+func DependencySecretName(names instance.Names, name string) string {
+	return names.DepSecret(name)
 }
 
-func DependencyOpenConfig(name string, d config.Dependency, creds map[string]secret.Credential, store *depstore.Store, scrubber scrub.Scrubber, log *slog.Logger) (core.DependencyConfig, error) {
+func DependencyOpenConfig(name string, d config.Dependency, creds map[string]secret.Credential, store *depstore.Store, scrubber scrub.Scrubber, log *slog.Logger, names instance.Names) (core.DependencyConfig, error) {
 	dcfg := core.DependencyConfig{
 		"name":     name,
 		"target":   d.Target,
@@ -34,7 +34,7 @@ func DependencyOpenConfig(name string, d config.Dependency, creds map[string]sec
 	if d.Kind != "aws-ssm" {
 		return dcfg, nil
 	}
-	cred, ok := creds[DependencySecretName(name)]
+	cred, ok := creds[DependencySecretName(names, name)]
 	if !ok {
 		return nil, errDependencySecretNotLoaded
 	}
@@ -45,7 +45,7 @@ func DependencyOpenConfig(name string, d config.Dependency, creds map[string]sec
 	if store != nil {
 		ssoSec = selectDependencySecret(log, store, name, ssoSec)
 	}
-	ssoSec = selectSharedIdentitySecret(log, store, name, creds, ssoSec)
+	ssoSec = selectSharedIdentitySecret(log, store, name, creds, ssoSec, names)
 	if ssoSec.AccessToken != "" {
 		scrubber.Add(secret.NewCredential(name+"-sso-access", []byte(ssoSec.AccessToken)))
 	}
@@ -71,10 +71,10 @@ func selectDependencySecret(log *slog.Logger, store *depstore.Store, name string
 	return depstore.Select(fromSecret, stored, found)
 }
 
-func selectSharedIdentitySecret(log *slog.Logger, store *depstore.Store, name string, creds map[string]secret.Credential, candidate awssso.SSOSecret) awssso.SSOSecret {
+func selectSharedIdentitySecret(log *slog.Logger, store *depstore.Store, name string, creds map[string]secret.Credential, candidate awssso.SSOSecret, names instance.Names) awssso.SSOSecret {
 	var peers []awssso.SSOSecret
 	for key, cred := range creds {
-		peerName, ok := depsecret.ParseName(key)
+		peerName, ok := names.ParseDepSecret(key)
 		if !ok || peerName == name {
 			continue
 		}

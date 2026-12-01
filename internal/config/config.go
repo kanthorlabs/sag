@@ -20,8 +20,9 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/kanthorlabs/sag/internal/core"
-	"github.com/kanthorlabs/sag/internal/depsecret"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/postexec"
+	"github.com/kanthorlabs/sag/internal/storagesecret"
 )
 
 var unknownFieldPattern = regexp.MustCompile(`field (\S+) not found in type`)
@@ -34,6 +35,7 @@ type SecretRef string
 
 type Config struct {
 	Version      int
+	Instance     instance.Names
 	Server       Server
 	Auth         Auth
 	Preflight    Preflight
@@ -299,9 +301,36 @@ func yamlProblem(msg, class string) string {
 	return class
 }
 
+func buildInstance(raw rawInstance, p *problems) instance.Names {
+	n := instance.Default()
+	if raw.Name != nil {
+		if err := instance.ValidateName(*raw.Name); err != nil {
+			p.add("instance.name", `must match ^[a-z][a-z0-9-]{0,30}$`)
+		} else {
+			n.Name = *raw.Name
+		}
+	}
+	if raw.Port != nil {
+		if *raw.Port < 1 || *raw.Port > 65535 {
+			p.add("instance.port", "must be from 1 to 65535")
+		} else {
+			n.Port = *raw.Port
+		}
+	}
+	if raw.Image != nil {
+		if *raw.Image == "" {
+			p.add("instance.image", "must not be empty")
+		} else {
+			n.Image = *raw.Image
+		}
+	}
+	return n
+}
+
 func build(raw rawConfig, p *problems) *Config {
 	cfg := &Config{
 		Version:      valueOr(raw.Version, 0),
+		Instance:     buildInstance(raw.Instance, p),
 		Server:       buildServer(raw.Server, p),
 		Auth:         buildAuth(raw.Auth, p),
 		Preflight:    buildPreflight(raw.Preflight, p),
@@ -332,14 +361,14 @@ func build(raw rawConfig, p *problems) *Config {
 		cfg.Resources[name] = buildResource(name, raw.Resources[name], raw.Defaults.Limits, cfg.Defaults.RedactColumns, cfg.Dependencies, p)
 	}
 
-	if cfg.Storage.AWS.Region != "" || cfg.Storage.AWS.Credentials != "" {
+	if cfg.Storage.AWS.Region != "" || cfg.Storage.AWS.Credentials != "" || cfg.Storage.AWS.Profile != "" {
 		for resName, r := range cfg.Resources {
 			if hasAWSSMRef(r.Connection) || hasAWSSMRef(r.TLSCA) {
 				if cfg.Storage.AWS.Region == "" {
 					p.add("storage.aws.region", "is required when an aws-sm: reference is present (resource "+resName+")")
 				}
-				if cfg.Storage.AWS.Credentials == "" {
-					p.add("storage.aws.credentials", "is required when an aws-sm: reference is present (resource "+resName+")")
+				if cfg.Storage.AWS.Credentials == "" && cfg.Storage.AWS.Profile == "" {
+					p.add("storage.aws", "credentials or profile is required when an aws-sm: reference is present (resource "+resName+")")
 				}
 				break
 			}
@@ -347,11 +376,11 @@ func build(raw rawConfig, p *problems) *Config {
 	} else {
 		for resName, r := range cfg.Resources {
 			if hasAWSSMRef(r.Connection) && !isGroupedRef(r.Connection) {
-				p.add("storage.aws", "region and credentials are required when an aws-sm: reference is present (resource "+resName+")")
+				p.add("storage.aws", "region and credentials or profile are required when an aws-sm: reference is present (resource "+resName+")")
 				break
 			}
 			if hasAWSSMRef(r.TLSCA) && !isGroupedRef(r.TLSCA) {
-				p.add("storage.aws", "region and credentials are required when an aws-sm: reference is present (resource "+resName+")")
+				p.add("storage.aws", "region and credentials or profile are required when an aws-sm: reference is present (resource "+resName+")")
 				break
 			}
 		}
@@ -440,9 +469,16 @@ func buildStorage(raw rawStorage, p *problems) Storage {
 	s := Storage{
 		Groups: map[string]Group{},
 	}
-	if raw.AWS.Region != "" || raw.AWS.Credentials != "" {
+	if raw.AWS.Profile != "" && raw.AWS.Credentials != "" {
+		p.add("storage.aws.profile", "cannot be set together with storage.aws.credentials")
+	}
+	if raw.AWS.Region != "" || raw.AWS.Credentials != "" || raw.AWS.Profile != "" {
 		s.AWS.Region = raw.AWS.Region
-		s.AWS.Credentials = secretRef(p, "storage.aws.credentials", raw.AWS.Credentials, false)
+		if raw.AWS.Profile != "" {
+			s.AWS.Profile = raw.AWS.Profile
+		} else {
+			s.AWS.Credentials = secretRef(p, "storage.aws.credentials", raw.AWS.Credentials, false)
+		}
 	}
 
 	type itemKey struct {
@@ -505,8 +541,8 @@ func buildStorage(raw rawStorage, p *problems) Storage {
 				}
 			}
 		}
-		if g.Backend == "aws-sm" && s.AWS.Region == "" && s.AWS.Credentials == "" {
-			p.add("storage.aws", "region and credentials are required when an aws-sm group is declared (group "+gname+")")
+		if g.Backend == "aws-sm" && s.AWS.Region == "" && s.AWS.Credentials == "" && s.AWS.Profile == "" {
+			p.add("storage.aws", "region and credentials or profile are required when an aws-sm group is declared (group "+gname+")")
 		}
 		writable := true
 		if g.Writable != nil {
@@ -873,8 +909,11 @@ func (c *Config) SecretNames() []string {
 	}
 	for depName, d := range c.Dependencies {
 		if d.Kind == "aws-ssm" {
-			names = append(names, depsecret.SecretName(depName))
+			names = append(names, c.Instance.DepSecret(depName))
 		}
+	}
+	if c.Storage.AWS.Profile != "" {
+		names = append(names, storagesecret.SecretName)
 	}
 	slices.Sort(names)
 	return slices.Compact(names)

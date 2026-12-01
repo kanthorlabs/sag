@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/masterkey"
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/stepline"
@@ -40,7 +41,7 @@ func TestValueOnStdinOnly(t *testing.T) {
 		return nil, nil
 	}}
 	out := stepline.New(&lineBuf)
-	changed, err := masterkey.Ensure(context.Background(), fr, out)
+	changed, err := masterkey.Ensure(context.Background(), fr, instance.Default(), out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +92,7 @@ func TestNeverReplaced(t *testing.T) {
 		return []byte(`[{"ID":"abc"}]`), nil
 	}}
 	out := stepline.New(io.Discard)
-	changed, err := masterkey.Ensure(context.Background(), fr, out)
+	changed, err := masterkey.Ensure(context.Background(), fr, instance.Default(), out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +110,7 @@ func TestPodmanFailureCreatesNothing(t *testing.T) {
 	fr := &fake{fn: func(args []string, stdin []byte) ([]byte, error) {
 		return nil, &podman.RunError{ExitCode: 125, Stderr: "Error: unable to connect to Podman socket"}
 	}}
-	changed, err := masterkey.Ensure(context.Background(), fr, stepline.New(io.Discard))
+	changed, err := masterkey.Ensure(context.Background(), fr, instance.Default(), stepline.New(io.Discard))
 	if err == nil || changed {
 		t.Fatalf("Ensure = %v, %v; want an error and no change", changed, err)
 	}

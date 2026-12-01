@@ -16,6 +16,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/kanthorlabs/sag/internal/config"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/prompt"
 	"github.com/kanthorlabs/sag/internal/secret"
@@ -37,6 +38,14 @@ type DeleteOptions struct {
 	Out           io.Writer
 	Err           io.Writer
 	Image         string
+	Instance      instance.Names
+}
+
+func resolveDeleteInstance(opts DeleteOptions) instance.Names {
+	if opts.Instance.Name == "" {
+		return instance.Default()
+	}
+	return opts.Instance
 }
 
 func ParseDeleteArgs(args []string) (string, error) {
@@ -168,6 +177,7 @@ func collectDeleteState(ctx context.Context, name, cfgDir string, opts DeleteOpt
 		}
 	}
 
+	inst := resolveDeleteInstance(opts)
 	ownedSet := make(map[string]bool)
 	for _, bp := range backendsFromOpts(opts) {
 		metas, err := bp.backend.List(ctx, map[string]string{"sag.resource": name})
@@ -178,6 +188,9 @@ func collectDeleteState(ctx context.Context, name, cfgDir string, opts DeleteOpt
 			return info, err
 		}
 		for _, m := range metas {
+			if !ownsSecret(m.Labels, inst) {
+				continue
+			}
 			ref := secretRef(bp.name, m.Name)
 			ownedSet[ref] = true
 			if otherRefs[ref] {
@@ -217,8 +230,8 @@ func readConfirmLine(tty *os.File) (string, error) {
 	return prompt.TrimAnswerLine(line), nil
 }
 
-func isContainerRunning(ctx context.Context, pm podman.Command) bool {
-	out, err := pm.Run(ctx, nil, "container", "inspect", "sag", "--format", "{{.State.Running}}")
+func isContainerRunning(ctx context.Context, pm podman.Command, names instance.Names) bool {
+	out, err := pm.Run(ctx, nil, "container", "inspect", names.Container(), "--format", "{{.State.Running}}")
 	if err != nil {
 		return false
 	}
@@ -392,15 +405,16 @@ func Delete(ctx context.Context, name string, tty *os.File, opts DeleteOptions) 
 		return ErrDeleteWrongName
 	}
 
-	wasRunning := isContainerRunning(ctx, opts.Podman)
+	inst := resolveDeleteInstance(opts)
+	wasRunning := isContainerRunning(ctx, opts.Podman, inst)
 
 	if wasRunning {
-		revokeErr := tolerateNoApproval(revokeWithExec(ctx, name, opts.Podman))
+		revokeErr := tolerateNoApproval(revokeWithExec(ctx, name, opts.Podman, inst))
 		if revokeErr != nil {
 			return fmt.Errorf("revoke approval: %w", revokeErr)
 		}
 	} else {
-		revokeErr := tolerateNoApproval(revokeOneShot(ctx, name, opts.Podman, opts.Image))
+		revokeErr := tolerateNoApproval(revokeOneShot(ctx, name, opts.Podman, opts.Image, inst))
 		if revokeErr != nil {
 			return fmt.Errorf("revoke approval (one-shot): %w", revokeErr)
 		}
@@ -467,7 +481,7 @@ func Delete(ctx context.Context, name string, tty *os.File, opts DeleteOptions) 
 	return nil
 }
 
-func revokeWithExec(ctx context.Context, name string, pm podman.Command) error {
-	_, err := pm.Run(ctx, nil, "exec", "sag", "sag", "extension", "revoke", name)
+func revokeWithExec(ctx context.Context, name string, pm podman.Command, names instance.Names) error {
+	_, err := pm.Run(ctx, nil, "exec", names.Container(), "sag", "extension", "revoke", name)
 	return err
 }
