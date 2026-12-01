@@ -40,18 +40,18 @@ type UpdateOptions struct {
 	Out          io.Writer
 	Err          io.Writer
 
-	configCheckFn func(cfgDir string) error
+	configCheckFn func(data []byte) error
 }
 
 func Update(ctx context.Context, opts UpdateOptions) error {
 	if opts.configCheckFn == nil {
-		opts.configCheckFn = func(cfgDir string) error {
-			path := filepath.Join(cfgDir, "sag.yaml")
-			data, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			_, err = config.Parse(data)
+		opts.configCheckFn = func(data []byte) error {
+			_, err := config.Parse(data)
+			return err
+		}
+	}
+	if opts.HasAgents {
+		if err := ValidateAgents(opts.Agents); err != nil {
 			return err
 		}
 	}
@@ -97,7 +97,7 @@ func updateNonRename(ctx context.Context, opts UpdateOptions) error {
 		return err
 	}
 
-	if _, err := config.Parse(newData); err != nil {
+	if err := opts.configCheckFn(newData); err != nil {
 		return err
 	}
 
@@ -182,7 +182,7 @@ func updateRename(ctx context.Context, opts UpdateOptions) error {
 		return err
 	}
 
-	if _, err := config.Parse(newData); err != nil {
+	if err := opts.configCheckFn(newData); err != nil {
 		return err
 	}
 
@@ -376,10 +376,10 @@ func collectDedicatedSecrets(ctx context.Context, name string, cfg *config.Confi
 			continue
 		}
 		if otherRes.Connection != "" {
-			otherRefs[string(otherRes.Connection)] = true
+			otherRefs[secretPlainName(string(otherRes.Connection))] = true
 		}
 		if otherRes.TLSCA != "" {
-			otherRefs[string(otherRes.TLSCA)] = true
+			otherRefs[secretPlainName(string(otherRes.TLSCA))] = true
 		}
 	}
 
@@ -407,10 +407,9 @@ func collectDedicatedSecrets(ctx context.Context, name string, cfg *config.Confi
 			if role == "" {
 				role = "connection"
 			}
-			refKey := backendSecretRef(bp.backendKey, m.Name)
-			ownedSet[refKey] = true
+			ownedSet[m.Name] = true
 			ds := dedicatedSecret{Name: m.Name, Backend: bp.backendKey, Role: role}
-			if otherRefs[refKey] {
+			if otherRefs[m.Name] {
 				unowned = append(unowned, ds)
 			} else {
 				owned = append(owned, ds)
@@ -419,7 +418,7 @@ func collectDedicatedSecrets(ctx context.Context, name string, cfg *config.Confi
 	}
 
 	for _, ref := range referenced {
-		if !ownedSet[ref] {
+		if !ownedSet[secretPlainName(ref)] {
 			parsed := parseSecretRef(ref)
 			if parsed.Name != "" {
 				unowned = append(unowned, dedicatedSecret{Name: parsed.Name, Backend: parsed.Backend, Role: "connection"})
@@ -430,11 +429,14 @@ func collectDedicatedSecrets(ctx context.Context, name string, cfg *config.Confi
 	return owned, unowned, nil
 }
 
-func backendSecretRef(backend, name string) string {
-	if backend == secret.BackendAWSSM {
-		return secret.BackendAWSSM + ":" + name
+func secretPlainName(ref string) string {
+	if after, ok := strings.CutPrefix(ref, secret.BackendAWSSM+":"); ok {
+		return after
 	}
-	return secret.BackendPodman + ":" + name
+	if after, ok := strings.CutPrefix(ref, secret.BackendPodman+":"); ok {
+		return after
+	}
+	return ref
 }
 
 func parseSecretRef(ref string) dedicatedSecret {

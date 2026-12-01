@@ -344,13 +344,17 @@ func TestUpdateRenameWithDescription(t *testing.T) {
 	opts.Agents = []string{"other-sub"}
 	opts.HasAgents = true
 	opts.OpenTTY = func() (*os.File, error) { return ttyR, nil }
-	opts.configCheckFn = func(_ string) error {
+	opts.configCheckFn = func(_ []byte) error {
 		configCheckCount++
 		return nil
 	}
 
 	if err := Update(context.Background(), opts); err != nil {
 		t.Fatalf("Update: %v", err)
+	}
+
+	if configCheckCount != 1 {
+		t.Errorf("configCheckFn called %d times; want exactly 1", configCheckCount)
 	}
 
 	data, _ := os.ReadFile(filepath.Join(dir, "sag.yaml"))
@@ -436,5 +440,117 @@ func TestUpdateRenameRollbackDeletesNewSecrets(t *testing.T) {
 
 	if _, exists := store.entries["sag-res-mydb-new.conn"]; exists {
 		t.Error("rollback did not delete new secret sag-res-mydb-new.conn")
+	}
+}
+
+func TestUpdateAgentValidation(t *testing.T) {
+	dir := t.TempDir()
+	writeSAGYAML(t, dir, updateBaseYAML)
+
+	store := makeListStorage([]secret.Metadata{
+		{Name: "sag-res-mydb.conn", Labels: map[string]string{"sag.resource": "mydb", "sag.kind": "fakedb", "sag.role": "connection"}},
+	})
+	opts := baseUpdateOpts(t, dir)
+	opts.Backend = store
+	opts.Agents = []string{"INVALID_AGENT"}
+	opts.HasAgents = true
+
+	err := Update(context.Background(), opts)
+	if err == nil || !strings.Contains(err.Error(), "invalid agent") {
+		t.Fatalf("expected invalid agent error, got %v", err)
+	}
+}
+
+func TestUpdateRenameWarnUnownedPodman(t *testing.T) {
+	dir := t.TempDir()
+	writeSAGYAML(t, dir, updateBaseYAML)
+
+	store := makeListStorage([]secret.Metadata{
+		{Name: "sag-res-mydb.conn", Labels: map[string]string{"sag.resource": "mydb", "sag.kind": "fakedb", "sag.role": "connection"}},
+		{Name: "sag-res-mydb.tls", Labels: map[string]string{"sag.resource": "mydb", "sag.kind": "fakedb", "sag.role": "tls"}},
+	})
+
+	otherResYAML := updateBaseYAML + `  otherdb:
+    kind: fakedb
+    connection: secret:sag-res-mydb.tls
+    tls: disable
+    agents: [agent-b]
+`
+	writeSAGYAML(t, dir, otherResYAML)
+
+	ttyR, ttyW, _ := os.Pipe()
+	_, _ = ttyW.WriteString("mydb-new\n")
+	_ = ttyW.Close()
+
+	var out bytes.Buffer
+	opts := baseUpdateOpts(t, dir)
+	opts.Backend = store
+	opts.Rename = "mydb-new"
+	opts.OpenTTY = func() (*os.File, error) { return ttyR, nil }
+	opts.Out = &out
+
+	_ = Update(context.Background(), opts)
+
+	wantSubstr := "warn secret sag-res-mydb.tls is not owned; remove it with: podman secret rm sag-res-mydb.tls"
+	if !strings.Contains(out.String(), wantSubstr) {
+		t.Errorf("output missing unowned warn line; got:\n%s", out.String())
+	}
+}
+
+func TestUpdateRenameWarnUnownedAWS(t *testing.T) {
+	dir := t.TempDir()
+	awsYAML := `version: 1
+server:
+  tls_cert: secret:sag-tls-cert
+  tls_key: secret:sag-tls-key
+storage:
+  aws:
+    region: us-east-1
+    credentials: secret:sag-aws-creds
+resources:
+  mydb:
+    kind: fakedb
+    connection: aws-sm:sag/mydb/conn
+    tls: disable
+    agents: [agent-a]
+  otherdb:
+    kind: fakedb
+    connection: aws-sm:sag/mydb/extra
+    tls: disable
+    agents: [agent-b]
+`
+	writeSAGYAML(t, dir, awsYAML)
+
+	podmanStore := makeListStorage(nil)
+	awsStore := makeListStorage([]secret.Metadata{
+		{Name: "sag/mydb/conn", Labels: map[string]string{"sag.resource": "mydb", "sag.kind": "fakedb", "sag.role": "connection"}},
+		{Name: "sag/mydb/extra", Labels: map[string]string{"sag.resource": "mydb", "sag.kind": "fakedb", "sag.role": "extra"}},
+	})
+
+	otherResStore := makeListStorage([]secret.Metadata{
+		{Name: "sag/mydb/conn", Labels: map[string]string{"sag.resource": "mydb", "sag.kind": "fakedb", "sag.role": "connection"}},
+		{Name: "sag/mydb/extra", Labels: map[string]string{"sag.resource": "mydb", "sag.kind": "fakedb", "sag.role": "extra"}},
+	})
+	otherResStore.entries["sag/otherdb/ref"] = secret.NewCredential("sag/otherdb/ref", []byte("v"))
+
+	ttyR, ttyW, _ := os.Pipe()
+	_, _ = ttyW.WriteString("mydb-new\n")
+	_ = ttyW.Close()
+
+	var out bytes.Buffer
+	opts := baseUpdateOpts(t, dir)
+	opts.Backend = podmanStore
+	opts.AWSBackend = otherResStore
+	opts.Rename = "mydb-new"
+	opts.OpenTTY = func() (*os.File, error) { return ttyR, nil }
+	opts.Out = &out
+	opts.PodmanExec = func(_ context.Context, _ ...string) error { return nil }
+
+	_ = awsStore
+	_ = Update(context.Background(), opts)
+
+	wantSubstr := "warn secret sag/mydb/extra is not owned; remove it with: aws secretsmanager delete-secret"
+	if !strings.Contains(out.String(), wantSubstr) {
+		t.Errorf("output missing unowned aws warn line; got:\n%s", out.String())
 	}
 }

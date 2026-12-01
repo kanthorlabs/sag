@@ -86,7 +86,7 @@ func Create(ctx context.Context, opts CreateOptions) error {
 	if !ok {
 		return fmt.Errorf("unknown kind %q", opts.Kind)
 	}
-	if err := validateAgents(opts.Agents); err != nil {
+	if err := ValidateAgents(opts.Agents); err != nil {
 		return err
 	}
 	if err := validateDescription(opts.Description); err != nil {

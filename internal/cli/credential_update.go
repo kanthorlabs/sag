@@ -76,6 +76,12 @@ func credentialUpdate(args []string, std IO) int {
 		fmt.Fprintln(std.Err, credentialUpdateUsage)
 		return ExitUsage
 	}
+	if hasAgents {
+		if err := credential.ValidateAgents([]string(agents)); err != nil {
+			fmt.Fprintf(std.Err, "sag: credential update: %v\n", err)
+			return ExitUsage
+		}
+	}
 	if hasRename {
 		if err := credential.ValidateUpdateName(rename); err != nil {
 			fmt.Fprintf(std.Err, "sag: credential update: %v\n", err)
