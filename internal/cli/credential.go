@@ -426,7 +426,16 @@ func credentialList(args []string, std IO) int {
 		return ExitOK
 	}
 
-	printListTable(std.Out, entries)
+	if len(entries) == 0 {
+		fmt.Fprintln(std.Out, "no credentials")
+		return ExitOK
+	}
+	for i, e := range entries {
+		if i > 0 {
+			fmt.Fprintln(std.Out)
+		}
+		printResourceBlock(std.Out, e, false)
+	}
 	return ExitOK
 }
 
@@ -491,39 +500,11 @@ func credentialInspect(args []string, std IO) int {
 		return ExitOK
 	}
 
-	printInspectBlock(std.Out, entry)
+	printResourceBlock(std.Out, entry, true)
 	return ExitOK
 }
 
-func printListTable(w io.Writer, entries []credential.Entry) {
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tKIND\tTLS\tAGENTS\tSECRETS\tSTATUS")
-	for _, e := range entries {
-		agents := strings.Join(e.Agents, ",")
-		if agents == "" {
-			agents = "-"
-		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\n",
-			e.Name, e.Kind, e.TLS, agents, len(e.Secrets), secretsStatus(e.Secrets))
-	}
-	tw.Flush()
-}
-
-func secretsStatus(secrets []credential.SecretEntry) string {
-	for _, s := range secrets {
-		if s.Exists != nil && !*s.Exists {
-			return "missing"
-		}
-	}
-	for _, s := range secrets {
-		if s.Exists == nil {
-			return "unknown"
-		}
-	}
-	return "ok"
-}
-
-func printInspectBlock(w io.Writer, e credential.Entry) {
+func printResourceBlock(w io.Writer, e credential.Entry, showContainerRunning bool) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	agents := strings.Join(e.Agents, ",")
 	if agents == "" {
@@ -534,7 +515,7 @@ func printInspectBlock(w io.Writer, e credential.Entry) {
 	fmt.Fprintf(tw, "description:\t%s\n", e.Description)
 	fmt.Fprintf(tw, "tls:\t%s\n", e.TLS)
 	fmt.Fprintf(tw, "agents:\t%s\n", agents)
-	if e.ContainerRunning != nil {
+	if showContainerRunning && e.ContainerRunning != nil {
 		fmt.Fprintf(tw, "container_running:\t%v\n", *e.ContainerRunning)
 	}
 	tw.Flush()

@@ -132,22 +132,19 @@ func assertNoCanaryPart(t *testing.T, label, text string, canary dxh.CanaryParts
 
 func assertSection8FieldsInText(t *testing.T, label, text string, isInspect bool) {
 	t.Helper()
+	for _, lbl := range []string{"name:", "kind:", "description:", "tls:", "agents:"} {
+		if !strings.Contains(text, lbl) {
+			t.Errorf("%s: resource block missing field %q", label, lbl)
+		}
+	}
+	for _, col := range []string{"NAME", "BACKEND", "ROLE", "EXISTS", "OWNED", "MOUNTED", "CREATED"} {
+		if !strings.Contains(text, col) {
+			t.Errorf("%s: secrets table missing column %q", label, col)
+		}
+	}
 	if isInspect {
-		for _, lbl := range []string{"name:", "kind:", "description:", "tls:", "agents:", "container_running:"} {
-			if !strings.Contains(text, lbl) {
-				t.Errorf("%s: inspect block missing field %q", label, lbl)
-			}
-		}
-		for _, col := range []string{"NAME", "BACKEND", "ROLE", "EXISTS", "OWNED", "MOUNTED", "CREATED"} {
-			if !strings.Contains(text, col) {
-				t.Errorf("%s: inspect secrets table missing column %q", label, col)
-			}
-		}
-	} else {
-		for _, col := range []string{"NAME", "KIND", "TLS", "AGENTS", "SECRETS", "STATUS"} {
-			if !strings.Contains(text, col) {
-				t.Errorf("%s: list table missing column %q", label, col)
-			}
+		if !strings.Contains(text, "container_running:") {
+			t.Errorf("%s: inspect block missing field %q", label, "container_running")
 		}
 	}
 }

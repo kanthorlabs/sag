@@ -589,9 +589,11 @@ sag credential inspect <name> [--json]
 
 Without `--json`, both commands use `text/tabwriter` to align columns. A null pointer field appears as `-`.
 
-`sag credential list` prints one aligned table. The header row is: `NAME KIND TLS AGENTS SECRETS STATUS`. Each row has one resource. `AGENTS` is a comma-joined list, or `-` when empty. `SECRETS` is the count of secrets. `STATUS` is `ok` when all secrets exist, `missing` when any secret has `exists=false`, and `unknown` when any secret has `exists=null` and none has `exists=false`. An empty list prints the header row only.
+Each resource appears as a resource block followed by a secrets table. The resource block is an aligned two-column layout: field label (with colon) and value. Labels are: `name:`, `kind:`, `description:`, `tls:`, `agents:`. The `agents:` value is a comma-joined list, or `-` when empty. A blank line separates the resource block from the secrets table. The secrets table header row is: `NAME BACKEND ROLE EXISTS OWNED MOUNTED CREATED`. `CREATED` is RFC 3339 UTC, or `-` when null. `EXISTS` and `MOUNTED` are `true`, `false`, or `-` when null.
 
-`sag credential inspect <name>` prints a resource block and a secrets table. The resource block is an aligned two-column layout: field label (with colon) and value. Labels are: `name:`, `kind:`, `description:`, `tls:`, `agents:`, and (when present) `container_running:`. A blank line separates the resource block from the secrets table. The secrets table header row is: `NAME BACKEND ROLE EXISTS OWNED MOUNTED CREATED`. `CREATED` is RFC 3339 UTC, or `-` when null. `EXISTS` and `MOUNTED` are `true`, `false`, or `-` when null.
+`sag credential list` prints one block per resource. A blank line separates consecutive resources. An empty list prints `no credentials` and exits 0.
+
+`sag credential inspect <name>` prints the resource block for one resource. It adds `container_running:` as the last field of the resource block when the value is known.
 
 ## 9. `sag credential delete`
 

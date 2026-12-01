@@ -340,15 +340,23 @@ func TestCredentialListTextAllFields(t *testing.T) {
 	}
 
 	got := out.String()
-	for _, want := range []string{"NAME", "KIND", "TLS", "AGENTS", "SECRETS", "STATUS"} {
+	for _, want := range []string{"name:", "kind:", "description:", "tls:", "agents:"} {
 		if !strings.Contains(got, want) {
-			t.Errorf("list table header missing %q\nfull output:\n%s", want, got)
+			t.Errorf("list resource block missing field %q\nfull output:\n%s", want, got)
 		}
 	}
-	for _, want := range []string{"mydb", "postgres", "verify-full", "claude-code,pi", "ok"} {
+	for _, want := range []string{"NAME", "BACKEND", "ROLE", "EXISTS", "OWNED", "MOUNTED", "CREATED"} {
 		if !strings.Contains(got, want) {
-			t.Errorf("list table row missing %q\nfull output:\n%s", want, got)
+			t.Errorf("list secrets table missing column %q\nfull output:\n%s", want, got)
 		}
+	}
+	for _, want := range []string{"mydb", "my desc", "verify-full", "claude-code,pi", "sag-res-mydb.conn", "podman", "connection", "2024-01-15T10:30:00Z"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("list output missing value %q\nfull output:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "container_running:") {
+		t.Errorf("list output must not contain 'container_running:'\nfull output:\n%s", got)
 	}
 }
 
@@ -410,8 +418,9 @@ func TestCredentialListTextNullFields(t *testing.T) {
 	credentialList(nil, std)
 
 	got := out.String()
-	if !strings.Contains(got, "unknown") {
-		t.Errorf("list STATUS missing 'unknown' for nil exists\nfull output:\n%s", got)
+	nullCount := strings.Count(got, "-")
+	if nullCount < 3 {
+		t.Errorf("list secrets table: want at least 3 '-' for null exists/mounted/created; got %d\nfull output:\n%s", nullCount, got)
 	}
 }
 
@@ -443,7 +452,7 @@ func TestCredentialInspectTextNullSecretFields(t *testing.T) {
 	}
 }
 
-func TestCredentialListPrettyEmptyShowsHeader(t *testing.T) {
+func TestCredentialListEmptyPrintsNoCredentials(t *testing.T) {
 	withFakeNoLockCfg(t, fakeRunnerCfg())
 	withFakeList(t, nil, nil)
 
@@ -460,31 +469,8 @@ func TestCredentialListPrettyEmptyShowsHeader(t *testing.T) {
 		t.Fatalf("credentialList (empty) = %d; want 0", code)
 	}
 	got := out.String()
-	for _, col := range []string{"NAME", "KIND", "TLS", "AGENTS", "SECRETS", "STATUS"} {
-		if !strings.Contains(got, col) {
-			t.Errorf("empty list: header missing column %q\nfull output:\n%s", col, got)
-		}
-	}
-}
-
-func TestCredentialListSecretsStatusDerivation(t *testing.T) {
-	trueBool := true
-	falseBool := false
-	cases := []struct {
-		name    string
-		secrets []credential.SecretEntry
-		want    string
-	}{
-		{"ok", []credential.SecretEntry{{Exists: &trueBool}}, "ok"},
-		{"missing", []credential.SecretEntry{{Exists: &falseBool}}, "missing"},
-		{"unknown", []credential.SecretEntry{{Exists: nil}}, "unknown"},
-		{"missing-beats-unknown", []credential.SecretEntry{{Exists: &falseBool}, {Exists: nil}}, "missing"},
-	}
-	for _, tc := range cases {
-		got := secretsStatus(tc.secrets)
-		if got != tc.want {
-			t.Errorf("secretsStatus(%s) = %q; want %q", tc.name, got, tc.want)
-		}
+	if !strings.Contains(got, "no credentials") {
+		t.Errorf("empty list: want 'no credentials'; got %q", got)
 	}
 }
 
@@ -589,7 +575,10 @@ func TestCredentialListJSONUnchanged(t *testing.T) {
 		}
 	}
 	if _, extra := c["STATUS"]; extra {
-		t.Errorf("--json list entry must not have table column STATUS")
+		t.Errorf("--json list entry must not have text-only STATUS field")
+	}
+	if _, extra := c["CREATED"]; extra {
+		t.Errorf("--json list entry must not have text-only CREATED field")
 	}
 }
 
