@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/kanthorlabs/sag/internal/config"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/secret"
 )
 
@@ -36,10 +37,10 @@ func TestAWSSecretNames(t *testing.T) {
 		},
 	}
 	for _, c := range cases {
-		if got := secretConnName(c.backend, c.name); got != c.wantConn {
+		if got := secretConnName(instance.Default(), c.backend, c.name); got != c.wantConn {
 			t.Errorf("secretConnName(%q,%q) = %q, want %q", c.backend, c.name, got, c.wantConn)
 		}
-		if got := secretCAName(c.backend, c.name); got != c.wantCA {
+		if got := secretCAName(instance.Default(), c.backend, c.name); got != c.wantCA {
 			t.Errorf("secretCAName(%q,%q) = %q, want %q", c.backend, c.name, got, c.wantCA)
 		}
 	}

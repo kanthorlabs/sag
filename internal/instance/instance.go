@@ -130,3 +130,18 @@ func (n Names) IsDefault() bool {
 func (n Names) Label() string {
 	return "sag.instance=" + n.Name
 }
+
+func (n Names) ParseDepSecret(secretName string) (dep string, ok bool) {
+	prefix := n.Name + "-dep-"
+	const suffix = ".sso"
+	if len(secretName) <= len(prefix)+len(suffix) {
+		return "", false
+	}
+	if secretName[:len(prefix)] != prefix {
+		return "", false
+	}
+	if secretName[len(secretName)-len(suffix):] != suffix {
+		return "", false
+	}
+	return secretName[len(prefix) : len(secretName)-len(suffix)], true
+}

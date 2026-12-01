@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/core"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/rdsca"
 	"github.com/kanthorlabs/sag/internal/secret"
 )
@@ -625,7 +626,7 @@ func TestGroupedCreateStoresCA(t *testing.T) {
 			t.Fatalf("Create: %v", err)
 		}
 
-		caName := secretCAName("podman", "orders")
+		caName := secretCAName(instance.Default(), "podman", "orders")
 		var found bool
 		for _, p := range gs.puts {
 			if p.name == caName {
@@ -690,7 +691,7 @@ func TestGroupedCreateStoresCA(t *testing.T) {
 		}
 
 		wantRoots, _ := rdsca.RootsForRegion("eu-west-1", time.Now())
-		caName := secretCAName("podman", "orders")
+		caName := secretCAName(instance.Default(), "podman", "orders")
 		var found bool
 		for _, p := range gs.puts {
 			if p.name == caName {
@@ -756,7 +757,7 @@ func TestGroupedCreateStoresCA(t *testing.T) {
 			t.Fatal("Create: want error, got nil")
 		}
 
-		caName := secretCAName("podman", "orders")
+		caName := secretCAName(instance.Default(), "podman", "orders")
 		var caDeleted bool
 		for _, d := range gs.deletes {
 			if d == caName {
@@ -787,7 +788,7 @@ func TestGroupedCreateStoresCA(t *testing.T) {
 		writeSAGYAML(t, dir, groupedCAYAML)
 		gs := newFakeGroupStorage()
 
-		caName := secretCAName("podman", "orders")
+		caName := secretCAName(instance.Default(), "podman", "orders")
 		gs.mu.Lock()
 		gs.items[caName] = fakeGroupItem{blob: []byte("existing"), token: "t0"}
 		gs.mu.Unlock()

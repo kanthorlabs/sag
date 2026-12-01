@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/kanthorlabs/sag/internal/deploy"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/service"
@@ -247,7 +248,7 @@ func TestDeleteChildProcessArgLists(t *testing.T) {
 
 			p := deploy.DefaultFlags.Product
 			masterKeySpec := p.Secret(secret.MasterKeyName, secret.MasterKeyName, "")
-			stateVol := p.StateVolume(deploy.StateVolumeName)
+			stateVol := p.StateVolume(instance.Default().Volume())
 
 			if tc.running == "true" {
 				c, ok := findCallByVerb(calls, "exec", "sag")

@@ -6,8 +6,8 @@ import (
 	"errors"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/kanthorlabs/sag/internal/depsecret"
 	"github.com/kanthorlabs/sag/internal/depstore"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/scrub"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/secret/awssm"
@@ -42,7 +42,7 @@ func NewSSOBackend(region string, provider *awssso.Provider) *awssm.Backend {
 	return awssm.NewDaemonSSO(region, creds)
 }
 
-func buildStorageProvider(creds map[string]secret.Credential, store *depstore.Store, scrubber scrub.Scrubber) (*awssso.Provider, error) {
+func buildStorageProvider(creds map[string]secret.Credential, store *depstore.Store, scrubber scrub.Scrubber, names instance.Names) (*awssso.Provider, error) {
 	cred, ok := creds[storagesecret.SecretName]
 	if !ok {
 		return nil, errStorageSSOMissing
@@ -51,7 +51,7 @@ func buildStorageProvider(creds map[string]secret.Credential, store *depstore.St
 	if err := json.Unmarshal(cred.Reveal(), &ssoSec); err != nil {
 		return nil, errStorageSSOMalformed
 	}
-	ssoSec = selectStorageIdentitySecret(store, creds, ssoSec)
+	ssoSec = selectStorageIdentitySecret(store, creds, ssoSec, names)
 	provider := awssso.NewProvider(ssoSec, func(v string) {
 		scrubber.Add(secret.NewCredential(storagesecret.SecretName+"-tok", []byte(v)))
 	}, awssso.SSOEndpointOptions{})
@@ -67,10 +67,10 @@ func buildStorageProvider(creds map[string]secret.Credential, store *depstore.St
 	return provider, nil
 }
 
-func selectStorageIdentitySecret(store *depstore.Store, creds map[string]secret.Credential, candidate awssso.SSOSecret) awssso.SSOSecret {
+func selectStorageIdentitySecret(store *depstore.Store, creds map[string]secret.Credential, candidate awssso.SSOSecret, names instance.Names) awssso.SSOSecret {
 	var peers []awssso.SSOSecret
 	for key, cred := range creds {
-		peerName, ok := depsecret.ParseName(key)
+		peerName, ok := names.ParseDepSecret(key)
 		if !ok {
 			continue
 		}

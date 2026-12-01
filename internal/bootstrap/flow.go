@@ -21,6 +21,7 @@ import (
 	"github.com/kanthorlabs/sag/internal/endpointcert"
 	"github.com/kanthorlabs/sag/internal/hoststate"
 	"github.com/kanthorlabs/sag/internal/image"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/masterkey"
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/portcheck"
@@ -61,13 +62,13 @@ type Deps struct {
 	PodmanCmd      func(path string) podman.Command
 	ImageRef       func() string
 	ImageEnsure    func(context.Context, podman.Command, string, stepline.Writer) (bool, error)
-	MasterKey      func(context.Context, podman.Command, stepline.Writer) (bool, error)
+	MasterKey      func(context.Context, podman.Command, instance.Names, stepline.Writer) (bool, error)
 	CertEnsure     func(context.Context, podman.Command, endpointcert.Config, time.Time, stepline.Writer) (bool, error)
 	SAGYAMLCreate  func(cfgDir string) (bool, error)
 	ApplyAutostart func(context.Context, service.Config, bool, stepline.Writer) (bool, error)
 	ServiceRunning func(context.Context, service.Config) (bool, error)
 	ServiceStart   func(context.Context, service.Config, stepline.Writer) error
-	CheckHealthz   func(ctx context.Context, cfgDir string) error
+	CheckHealthz   func(ctx context.Context, cfgDir string, names instance.Names) error
 
 	Environ       func() map[string]string
 	HarnessInPATH func(agentsetup.Harness, map[string]string) bool
@@ -123,7 +124,9 @@ func DefaultDeps(asker prompt.Asker, out stepline.Writer, print io.Writer) Deps 
 
 		PlanDeps:      defaultPlanDeps(hoststate.FindPodman),
 		PlanTailscale: defaultPlanTailscale(tailscale.LookupCommand, tailscale.Detect),
-		PlanPort:      defaultPlanPort(portcheck.Check),
+		PlanPort: defaultPlanPort(func(ctx context.Context, path string, names instance.Names) (portcheck.Holder, error) {
+			return portcheck.Check(ctx, path, names)
+		}),
 
 		ResolveYesNo: prompt.ResolveYesNo,
 		Asker:        asker,
@@ -133,8 +136,8 @@ func DefaultDeps(asker prompt.Asker, out stepline.Writer, print io.Writer) Deps 
 		ImageEnsure: func(ctx context.Context, pm podman.Command, ref string, w stepline.Writer) (bool, error) {
 			return image.Ensure(ctx, pm, ref, w)
 		},
-		MasterKey: func(ctx context.Context, pm podman.Command, w stepline.Writer) (bool, error) {
-			return masterkey.Ensure(ctx, pm, w)
+		MasterKey: func(ctx context.Context, pm podman.Command, names instance.Names, w stepline.Writer) (bool, error) {
+			return masterkey.Ensure(ctx, pm, names, w)
 		},
 		CertEnsure: func(ctx context.Context, pm podman.Command, cfg endpointcert.Config, now time.Time, w stepline.Writer) (bool, error) {
 			return endpointcert.Ensure(ctx, pm, cfg, now, w)
@@ -143,7 +146,9 @@ func DefaultDeps(asker prompt.Asker, out stepline.Writer, print io.Writer) Deps 
 		ApplyAutostart: service.ApplyAutostart,
 		ServiceRunning: service.Running,
 		ServiceStart:   service.Start,
-		CheckHealthz:   defaultCheckHealthz,
+		CheckHealthz: func(ctx context.Context, cfgDir string, names instance.Names) error {
+			return defaultCheckHealthz(ctx, cfgDir, names)
+		},
 
 		Environ:       defaultEnvMap,
 		HarnessInPATH: defaultHarnessInPATH,
@@ -173,7 +178,7 @@ func newHealthzClient(caData []byte) (*http.Client, error) {
 	}, nil
 }
 
-func defaultCheckHealthz(ctx context.Context, cfgDir string) error {
+func defaultCheckHealthz(ctx context.Context, cfgDir string, names instance.Names) error {
 	caPath := filepath.Join(cfgDir, "ca.pem")
 	caData, err := os.ReadFile(caPath)
 	if err != nil {
@@ -183,7 +188,7 @@ func defaultCheckHealthz(ctx context.Context, cfgDir string) error {
 	if err != nil {
 		return fmt.Errorf("bootstrap: no valid CA certificate in %s", caPath)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://localhost:8443/healthz", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, names.HealthzURL(), nil)
 	if err != nil {
 		return err
 	}
@@ -226,9 +231,10 @@ func (d Deps) BuildSteps() []Step {
 
 func Run(ctx context.Context, flags Flags, deps Deps) error {
 	s := &State{
-		Flags: flags,
-		Asker: deps.Asker,
-		Out:   deps.Out,
+		Flags:    flags,
+		Asker:    deps.Asker,
+		Out:      deps.Out,
+		Instance: instance.Default(),
 	}
 	for _, step := range deps.BuildSteps() {
 		if err := step.Run(ctx, s); err != nil {
@@ -309,7 +315,7 @@ func (d Deps) stepImage(ctx context.Context, s *State) error {
 
 func (d Deps) stepMasterKey(ctx context.Context, s *State) error {
 	pm := d.PodmanCmd(s.PodmanPath)
-	changed, err := d.MasterKey(ctx, pm, s.Out)
+	changed, err := d.MasterKey(ctx, pm, s.Instance, s.Out)
 	if err != nil {
 		return err
 	}
@@ -424,7 +430,7 @@ func (d Deps) stepServiceStart(ctx context.Context, s *State) error {
 	if !running || s.Changed {
 		return d.ServiceStart(ctx, cfg, s.Out)
 	}
-	if err := d.CheckHealthz(ctx, s.Paths.Cfg); err != nil {
+	if err := d.CheckHealthz(ctx, s.Paths.Cfg, s.Instance); err != nil {
 		return err
 	}
 	s.Out.Line(stepline.StatusOK, "sag", "")
@@ -493,11 +499,12 @@ func (d Deps) planOnce(ctx context.Context, s *State) error {
 
 func (d Deps) svcConfig(s *State) service.Config {
 	return service.Config{
-		Podman:  d.PodmanCmd(s.PodmanPath),
-		CfgDir:  s.Paths.Cfg,
-		UID:     s.UID,
-		Home:    s.Home,
-		BinPath: s.SAGPath,
-		Image:   d.ImageRef(),
+		Instance: s.Instance,
+		Podman:   d.PodmanCmd(s.PodmanPath),
+		CfgDir:   s.Paths.Cfg,
+		UID:      s.UID,
+		Home:     s.Home,
+		BinPath:  s.SAGPath,
+		Image:    d.ImageRef(),
 	}
 }

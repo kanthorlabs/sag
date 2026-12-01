@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/kanthorlabs/sag/internal/deploy"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/secret"
 )
@@ -15,7 +16,7 @@ func TestOneShotRunsCorrectArgs(t *testing.T) {
 	const image = "sag:test"
 	const resName = "myres"
 
-	err := revokeOneShot(context.Background(), resName, cmd, image)
+	err := revokeOneShot(context.Background(), resName, cmd, image, instance.Default())
 	if err != nil {
 		t.Fatalf("revokeOneShot: %v", err)
 	}
@@ -25,7 +26,7 @@ func TestOneShotRunsCorrectArgs(t *testing.T) {
 
 	p := deploy.DefaultFlags.Product
 	masterKeySecret := p.Secret(secret.MasterKeyName, secret.MasterKeyName, "")
-	stateVol := p.StateVolume(deploy.StateVolumeName)
+	stateVol := p.StateVolume(instance.Default().Volume())
 
 	var want []string
 	want = append(want, "run", "--rm")
@@ -48,7 +49,7 @@ func TestOneShotRunsCorrectArgs(t *testing.T) {
 
 func TestOneShotPropagatesError(t *testing.T) {
 	cmd := &fakePodmanCmd{execErr: &podman.RunError{ExitCode: 1, Stderr: "some error"}}
-	err := revokeOneShot(context.Background(), "myres", cmd, "sag:test")
+	err := revokeOneShot(context.Background(), "myres", cmd, "sag:test", instance.Default())
 	if err == nil {
 		t.Fatal("want error, got nil")
 	}

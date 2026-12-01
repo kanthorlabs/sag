@@ -834,11 +834,11 @@ func (s *DepSupervisor) startDeps(ctx context.Context, cfg *config.Config, creds
 			)
 			continue
 		}
-		dcfg, err := DependencyOpenConfig(name, d, creds, s.store, scrubber, log)
+		dcfg, err := DependencyOpenConfig(name, d, creds, s.store, scrubber, log, cfg.Instance)
 		if err != nil {
 			attrs := []any{"dep_name", name, "dep_kind", d.Kind, "dep_event", "start_failed"}
 			if errors.Is(err, errDependencySecretNotLoaded) {
-				attrs = append(attrs, "secret", DependencySecretName(name))
+				attrs = append(attrs, "secret", DependencySecretName(cfg.Instance, name))
 			}
 			log.Error(err.Error(), attrs...)
 			continue

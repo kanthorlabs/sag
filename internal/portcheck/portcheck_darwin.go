@@ -9,6 +9,8 @@ import (
 	"errors"
 	"os/exec"
 	"strings"
+
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 type portMap struct {
@@ -20,18 +22,18 @@ type portEntry struct {
 	Ports []portMap `json:"Ports"`
 }
 
-func parsePodmanPS(data []byte) (Holder, error) {
+func parsePodmanPS(data []byte, port uint16, containerName string) (Holder, error) {
 	var entries []portEntry
 	if err := json.Unmarshal(data, &entries); err != nil {
 		return Holder{}, err
 	}
 	for _, e := range entries {
 		for _, p := range e.Ports {
-			if p.HostPort != 8443 {
+			if p.HostPort != port {
 				continue
 			}
 			for _, n := range e.Names {
-				if n == "sag" {
+				if n == containerName {
 					return Holder{Kind: HolderSAG, Name: n}, nil
 				}
 			}
@@ -58,10 +60,10 @@ func parseLsof(data []byte) (Holder, error) {
 	return Holder{}, nil
 }
 
-func check(ctx context.Context, podmanPS, lsof func(context.Context) ([]byte, error)) (Holder, error) {
+func check(ctx context.Context, podmanPS, lsof func(context.Context) ([]byte, error), names instance.Names) (Holder, error) {
 	if podmanPS != nil {
 		if psOut, psErr := podmanPS(ctx); psErr == nil {
-			if h, parseErr := parsePodmanPS(psOut); parseErr == nil && h.Kind != HolderNone {
+			if h, parseErr := parsePodmanPS(psOut, uint16(names.Port), names.Container()); parseErr == nil && h.Kind != HolderNone {
 				return h, nil
 			}
 		}
@@ -82,22 +84,24 @@ func realPodmanPS(podmanPath string) func(context.Context) ([]byte, error) {
 	}
 }
 
-func realLsof(ctx context.Context) ([]byte, error) {
-	out, err := exec.CommandContext(ctx, "lsof", "-nP", "-iTCP:8443", "-sTCP:LISTEN").Output()
-	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
-			return nil, nil
+func realLsof(port string) func(context.Context) ([]byte, error) {
+	return func(ctx context.Context) ([]byte, error) {
+		out, err := exec.CommandContext(ctx, "lsof", "-nP", "-iTCP:"+port, "-sTCP:LISTEN").Output()
+		if err != nil {
+			var exitErr *exec.ExitError
+			if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
+				return nil, nil
+			}
+			return nil, err
 		}
-		return nil, err
+		return out, nil
 	}
-	return out, nil
 }
 
-func Check(ctx context.Context, podmanPath string) (Holder, error) {
+func Check(ctx context.Context, podmanPath string, names instance.Names) (Holder, error) {
 	var psFunc func(context.Context) ([]byte, error)
 	if podmanPath != "" {
 		psFunc = realPodmanPS(podmanPath)
 	}
-	return check(ctx, psFunc, realLsof)
+	return check(ctx, psFunc, realLsof(names.PortStr()), names)
 }
