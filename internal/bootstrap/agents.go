@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/kanthorlabs/sag/internal/agentsetup"
@@ -23,10 +22,6 @@ type agentRunState struct {
 	detected   []harnessDet
 	completed  []harnessDet
 	caConflict bool
-}
-
-func agentSetupKey(harness agentsetup.Harness, cfgDir string) string {
-	return string(harness) + ":" + cfgDir
 }
 
 func defaultEnvMap() map[string]string {
@@ -70,27 +65,13 @@ func convertAgentRunError(err error) error {
 	return err
 }
 
-func harnessConfigDir(harness agentsetup.Harness, environ map[string]string, home string) string {
-	var dir string
-	switch harness {
-	case agentsetup.HarnessPi:
-		dir = agentsetup.PiPaths(environ["PI_CODING_AGENT_DIR"], home).Dir
-	default:
-		dir = agentsetup.ClaudeCodePaths(environ["CLAUDE_CONFIG_DIR"], home).Dir
-	}
-	if abs, err := filepath.Abs(dir); err == nil {
-		return abs
-	}
-	return dir
-}
-
 func (d Deps) detectHarnesses(environ map[string]string, home string) []harnessDet {
 	var result []harnessDet
 	for _, h := range []agentsetup.Harness{agentsetup.HarnessClaudeCode, agentsetup.HarnessPi} {
 		if !d.HarnessInPATH(h, environ) {
 			continue
 		}
-		cfgDir := harnessConfigDir(h, environ, home)
+		cfgDir := agentsetup.HarnessConfigDir(h, environ, home)
 		result = append(result, harnessDet{harness: h, cfgDir: cfgDir, sub: string(h)})
 	}
 	return result
@@ -108,7 +89,7 @@ func (d Deps) planAgentSetup(ctx context.Context, s *State, fresh agentSetupFres
 		s.Answers.AgentSetup = make(map[string]string)
 	}
 	for _, det := range detected {
-		key := agentSetupKey(det.harness, det.cfgDir)
+		key := agentsetup.AgentSetupKey(det.harness, det.cfgDir)
 		flag := s.Flags.AgentSetup[string(det.harness)]
 		stored := s.Answers.AgentSetup[key]
 		if stored == "" {
@@ -126,7 +107,7 @@ func (d Deps) planAgentSetup(ctx context.Context, s *State, fresh agentSetupFres
 		return nil
 	}
 	for _, det := range detected {
-		key := agentSetupKey(det.harness, det.cfgDir)
+		key := agentsetup.AgentSetupKey(det.harness, det.cfgDir)
 		if s.Answers.AgentSetup[key] != "yes" {
 			continue
 		}
@@ -158,7 +139,7 @@ func (d Deps) runAgentSetup(ctx context.Context, s *State, as *agentRunState) er
 	as.detected = detected
 
 	for _, det := range detected {
-		key := agentSetupKey(det.harness, det.cfgDir)
+		key := agentsetup.AgentSetupKey(det.harness, det.cfgDir)
 		if s.Answers.AgentSetup[key] != "yes" {
 			continue
 		}
@@ -189,7 +170,7 @@ func (d Deps) buildAgentOptions(det harnessDet, s *State, environ map[string]str
 		guard = s.Flags.Guard
 	}
 	if s.AgentSetupAnswers != nil {
-		if ra, ok := s.AgentSetupAnswers[agentSetupKey(det.harness, det.cfgDir)]; ok {
+		if ra, ok := s.AgentSetupAnswers[agentsetup.AgentSetupKey(det.harness, det.cfgDir)]; ok {
 			if denyRules == "" {
 				denyRules = ra.DenyRules
 			}
