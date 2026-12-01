@@ -31,6 +31,7 @@ const usage = `usage:
   sag credential list [--json]
   sag credential inspect <name> [--json]
   sag credential delete <name>
+  sag credential update <name> [--via <dep> | --no-via] [--agent <sub>]... [--description <text>] [--rename <new>]
   sag logs daemon [--follow] [--since <duration>] [--tail <n>]
   sag logs audit [--date <YYYY-MM-DD>]
   sag agent setup <claude-code|pi>
@@ -84,6 +85,7 @@ var commands = []command{
 	{path: []string{"credential", "list"}, run: credentialList, kind: kindHostOnly},
 	{path: []string{"credential", "inspect"}, run: credentialInspect, kind: kindHostOnly},
 	{path: []string{"credential", "delete"}, run: credentialDelete, kind: kindHostOnly},
+	{path: []string{"credential", "update"}, run: credentialUpdate, kind: kindHostOnly},
 	{path: []string{"logs", "daemon"}, run: logsDaemon, kind: kindHostOnly},
 	{path: []string{"logs", "audit"}, run: logsAudit, kind: kindHostOnly},
 	{path: []string{"agent", "setup"}, run: agentSetup, kind: kindHostOnly},
@@ -99,6 +101,8 @@ var commands = []command{
 	{path: []string{"agent", "issue"}, run: agentIssue, kind: kindInternal},
 	{path: []string{"dep", "reload"}, run: depReload, kind: kindInternal},
 	{path: []string{"dep", "status"}, run: depStatus, kind: kindInternal},
+	{path: []string{"secret", "cat"}, run: secretCat, kind: kindInternal},
+	{path: []string{"credential", "copy-aws"}, run: credentialCopyAWS, kind: kindInternal},
 }
 
 func Run(args []string, std IO) int {
