@@ -191,7 +191,7 @@ func List(ctx context.Context, opts ListOptions) ([]Entry, error) {
 	entries := make([]Entry, 0, len(names))
 	for _, name := range names {
 		r := cfg.Resources[name]
-		e, err := buildEntry(ctx, name, r, cfg.Storage.Groups, opts.Backend, opts.AWSBackend, mountedSecrets, opts.Stderr)
+		e, err := buildEntry(ctx, name, r, cfg.Storage.Groups, opts.Backend, opts.AWSBackend, mountedSecrets, opts.Stderr, inst)
 		if err != nil {
 			return nil, err
 		}
@@ -216,7 +216,7 @@ func Inspect(ctx context.Context, name string, opts InspectOptions) (Entry, erro
 	inst := resolveInspectInstance(opts)
 	mountedSecrets, _ := getMountedSecrets(ctx, opts.Podman, inst)
 
-	e, err := buildEntry(ctx, name, r, cfg.Storage.Groups, opts.Backend, opts.AWSBackend, mountedSecrets, opts.Stderr)
+	e, err := buildEntry(ctx, name, r, cfg.Storage.Groups, opts.Backend, opts.AWSBackend, mountedSecrets, opts.Stderr, inst)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -295,6 +295,7 @@ func buildEntry(
 	awsBackend secret.SecureStorage,
 	mountedSecrets map[string]bool,
 	stderr io.Writer,
+	inst instance.Names,
 ) (Entry, error) {
 	agents := r.Agents
 	if agents == nil {
@@ -321,7 +322,7 @@ func buildEntry(
 
 	unreachableWarned := false
 	for _, sp := range specs {
-		se, warnedBackend, err := buildSecretEntry(ctx, sp.name, sp.role, name, groups, backend, awsBackend, mountedSecrets)
+		se, warnedBackend, err := buildSecretEntry(ctx, sp.name, sp.role, name, groups, backend, awsBackend, mountedSecrets, inst)
 		if err != nil {
 			return Entry{}, err
 		}
@@ -344,6 +345,7 @@ func buildSecretEntry(
 	backend secret.SecureStorage,
 	awsBackend secret.SecureStorage,
 	mountedSecrets map[string]bool,
+	inst instance.Names,
 ) (SecretEntry, string, error) {
 	var secretName, b, metaName string
 	var chosenBackend secret.SecureStorage
@@ -403,7 +405,7 @@ func buildSecretEntry(
 			se.Exists = &exists
 			se.CreatedAt = &meta.CreatedAt
 			if !isGrouped {
-				se.Owned = meta.Labels["sag.resource"] == resourceName
+				se.Owned = meta.Labels["sag.resource"] == resourceName && ownsSecret(meta.Labels, inst)
 			}
 		}
 	}

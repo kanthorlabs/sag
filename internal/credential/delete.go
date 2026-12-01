@@ -177,6 +177,7 @@ func collectDeleteState(ctx context.Context, name, cfgDir string, opts DeleteOpt
 		}
 	}
 
+	inst := resolveDeleteInstance(opts)
 	ownedSet := make(map[string]bool)
 	for _, bp := range backendsFromOpts(opts) {
 		metas, err := bp.backend.List(ctx, map[string]string{"sag.resource": name})
@@ -187,6 +188,9 @@ func collectDeleteState(ctx context.Context, name, cfgDir string, opts DeleteOpt
 			return info, err
 		}
 		for _, m := range metas {
+			if !ownsSecret(m.Labels, inst) {
+				continue
+			}
 			ref := secretRef(bp.name, m.Name)
 			ownedSet[ref] = true
 			if otherRefs[ref] {
