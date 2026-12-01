@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/instance"
+	"github.com/kanthorlabs/sag/internal/scrub"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
 )
@@ -122,5 +123,21 @@ func TestSelectStorageIdentitySecret_PeerOfOwnInstanceOnly(t *testing.T) {
 	got := selectStorageIdentitySecret(nil, creds, candidate, e2e)
 	if got.ExpiresAt != ownPeer.ExpiresAt {
 		t.Fatalf("ExpiresAt = %s; want the peer of instance sag-e2e (%s)", got.ExpiresAt, ownPeer.ExpiresAt)
+	}
+}
+
+func TestBuildStorageProviderReadsInstanceSecret(t *testing.T) {
+	e2e := instance.Default()
+	e2e.Name = "sag-e2e"
+	sso := awssso.SSOSecret{AccountId: "111111111111", RoleName: "RoleA", Region: "us-east-1"}
+
+	liveOnly := map[string]secret.Credential{"sag-storage-aws.sso": ssoCredential(t, sso)}
+	if _, err := buildStorageProvider(liveOnly, nil, scrub.New(nil), e2e); err == nil {
+		t.Fatal("instance sag-e2e built a provider from sag-storage-aws.sso; want errStorageSSOMissing")
+	}
+
+	own := map[string]secret.Credential{"sag-e2e-storage-aws.sso": ssoCredential(t, sso)}
+	if _, err := buildStorageProvider(own, nil, scrub.New(nil), e2e); err != nil {
+		t.Fatalf("instance sag-e2e with sag-e2e-storage-aws.sso: %v", err)
 	}
 }

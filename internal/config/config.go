@@ -22,7 +22,6 @@ import (
 	"github.com/kanthorlabs/sag/internal/core"
 	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/postexec"
-	"github.com/kanthorlabs/sag/internal/storagesecret"
 )
 
 var unknownFieldPattern = regexp.MustCompile(`field (\S+) not found in type`)
@@ -913,7 +912,7 @@ func (c *Config) SecretNames() []string {
 		}
 	}
 	if c.Storage.AWS.Profile != "" {
-		names = append(names, storagesecret.SecretName)
+		names = append(names, c.Instance.StorageSSOSecret())
 	}
 	slices.Sort(names)
 	return slices.Compact(names)

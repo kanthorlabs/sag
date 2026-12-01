@@ -60,6 +60,10 @@ func (n Names) ResCASecret(resource string) string {
 	return n.Name + "-res-" + resource + ".ca"
 }
 
+func (n Names) StorageSSOSecret() string {
+	return n.Name + "-storage-aws.sso"
+}
+
 func (n Names) DepSecret(dep string) string {
 	return n.Name + "-dep-" + dep + ".sso"
 }
