@@ -1,0 +1,10 @@
+exit:2
+--- stdout ---
+--- stderr ---
+Usage of logs daemon:
+  -follow
+    	
+  -since string
+    	
+  -tail string
+    	

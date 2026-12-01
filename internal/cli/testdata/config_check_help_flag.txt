@@ -1,0 +1,7 @@
+exit:0
+--- stdout ---
+usage: sag config check [--config <path>]
+
+flags:
+  --config <path>                path to the config file (default "/etc/sag/sag.yaml")
+--- stderr ---

@@ -1,0 +1,20 @@
+exit:2
+--- stdout ---
+--- stderr ---
+Usage of bootstrap:
+  -agent-setup value
+    	<harness>=yes|no
+  -allow-tools string
+    	yes|no
+  -auto-approve value
+    	approve install of <name>@<version>
+  -autostart string
+    	yes|no
+  -deny-rules string
+    	yes|no
+  -guard string
+    	yes|no
+  -login-hook string
+    	yes|no
+  -shell-profile string
+    	yes|no
