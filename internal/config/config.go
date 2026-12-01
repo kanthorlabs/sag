@@ -20,6 +20,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/kanthorlabs/sag/internal/core"
+	"github.com/kanthorlabs/sag/internal/depsecret"
 	"github.com/kanthorlabs/sag/internal/postexec"
 )
 
@@ -872,7 +873,7 @@ func (c *Config) SecretNames() []string {
 	}
 	for depName, d := range c.Dependencies {
 		if d.Kind == "aws-ssm" {
-			names = append(names, "sag-dep-"+depName+".sso")
+			names = append(names, depsecret.SecretName(depName))
 		}
 	}
 	slices.Sort(names)
