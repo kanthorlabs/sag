@@ -65,6 +65,7 @@ devx v1 targets developer machines only:
 
 - The host forms of `jwt generate` and `extension approve` exit 3 unless standard input and standard output are both terminals. A redirect of standard output to a file thus gives exit 3.
 - These two host forms have no `--json`. They give their terminal to `podman exec -it`.
+- `--help` or `-h` on a host form prints its synopsis to standard output on the host and exits 0. It does not start `podman exec`.
 
 ### 1.3 Exit codes and output
 
@@ -75,6 +76,9 @@ devx v1 targets developer machines only:
 | 2 | Usage error. An unknown flag gives code 2. |
 | 3 | Refusal: a required human answer is absent. Examples: no terminal and no flag for a prompt, no approval for an install, a wrong typed confirmation, a refusal by `sudo`. |
 
+- `--help` or `-h` on any command prints its synopsis and flags (when present) to standard output and exits 0.
+- A usage error prints the synopsis to standard error and exits 2.
+- Flags appear before or after positional arguments. `--` stops flag parsing; all arguments after it are positional.
 - A prompt goes to `/dev/tty`, never to standard output.
 - For a prompt, "a terminal" means that the process can open `/dev/tty`. Section 1.2 has a stricter rule for two host forms.
 - Human output of `bootstrap`, `service`, `credential`, and `agent setup` commands is one line per step: `<status> <item> <detail>`. The status is `ok`, `warn`, `install`, `skip`, or `fail`.

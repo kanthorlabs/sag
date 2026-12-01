@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"flag"
 	"fmt"
 
 	"github.com/kanthorlabs/sag/internal/image"
@@ -8,8 +9,8 @@ import (
 
 const versionUsage = "usage: sag version"
 
-func version(args []string, std IO) int {
-	if len(args) != 0 {
+func versionRun(_ *flag.FlagSet, positionals []string, std IO) int {
+	if len(positionals) != 0 {
 		fmt.Fprintln(std.Err, versionUsage)
 		return ExitUsage
 	}
