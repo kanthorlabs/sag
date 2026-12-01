@@ -12,6 +12,7 @@ import (
 
 	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/depstore"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/scrub"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
@@ -34,7 +35,7 @@ func ssoCreds(t *testing.T, name string, sec awssso.SSOSecret) map[string]secret
 	if err != nil {
 		t.Fatal(err)
 	}
-	return map[string]secret.Credential{DependencySecretName(name): secret.NewCredential(DependencySecretName(name), raw)}
+	return map[string]secret.Credential{DependencySecretName(instance.Default(), name): secret.NewCredential(DependencySecretName(instance.Default(), name), raw)}
 }
 
 func TestDependencyOpenConfigReadsSSOSecret(t *testing.T) {
@@ -43,7 +44,7 @@ func TestDependencyOpenConfigReadsSSOSecret(t *testing.T) {
 	scrubber := scrub.New(nil)
 	d := config.Dependency{Kind: "aws-ssm", Target: "i-test", Region: "eu-west-1"}
 
-	dcfg, err := DependencyOpenConfig("bastion", d, ssoCreds(t, "bastion", sec), nil, scrubber, log)
+	dcfg, err := DependencyOpenConfig("bastion", d, ssoCreds(t, "bastion", sec), nil, scrubber, log, instance.Default())
 	if err != nil {
 		t.Fatalf("DependencyOpenConfig: %v", err)
 	}
@@ -69,7 +70,7 @@ func TestDependencyOpenConfigPrefersNewerStoredToken(t *testing.T) {
 	sec := fakeSSOSecret("fake-access-from-secret", time.Now().Add(-time.Hour))
 	d := config.Dependency{Kind: "aws-ssm"}
 
-	dcfg, err := DependencyOpenConfig("bastion", d, ssoCreds(t, "bastion", sec), store, scrub.New(nil), log)
+	dcfg, err := DependencyOpenConfig("bastion", d, ssoCreds(t, "bastion", sec), store, scrub.New(nil), log, instance.Default())
 	if err != nil {
 		t.Fatalf("DependencyOpenConfig: %v", err)
 	}
@@ -81,7 +82,7 @@ func TestDependencyOpenConfigPrefersNewerStoredToken(t *testing.T) {
 func TestDependencyOpenConfigMissingSecret(t *testing.T) {
 	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	d := config.Dependency{Kind: "aws-ssm"}
-	_, err := DependencyOpenConfig("bastion", d, map[string]secret.Credential{}, nil, scrub.New(nil), log)
+	_, err := DependencyOpenConfig("bastion", d, map[string]secret.Credential{}, nil, scrub.New(nil), log, instance.Default())
 	if !errors.Is(err, errDependencySecretNotLoaded) {
 		t.Fatalf("err = %v; want errDependencySecretNotLoaded", err)
 	}
@@ -95,7 +96,7 @@ func ssoCredsMulti(t *testing.T, entries map[string]awssso.SSOSecret) map[string
 		if err != nil {
 			t.Fatal(err)
 		}
-		key := DependencySecretName(name)
+		key := DependencySecretName(instance.Default(), name)
 		creds[key] = secret.NewCredential(key, raw)
 	}
 	return creds
@@ -119,7 +120,7 @@ func TestDependencyOpenConfigPrefersNewerPeerSecret(t *testing.T) {
 		"beta":  betaNewer,
 	})
 
-	dcfg, err := DependencyOpenConfig("alpha", d, creds, nil, scrub.New(nil), log)
+	dcfg, err := DependencyOpenConfig("alpha", d, creds, nil, scrub.New(nil), log, instance.Default())
 	if err != nil {
 		t.Fatalf("DependencyOpenConfig: %v", err)
 	}
@@ -141,7 +142,7 @@ func TestDependencyOpenConfigDoesNotCrossIdentity(t *testing.T) {
 		"beta":  otherAccount,
 	})
 
-	dcfg, err := DependencyOpenConfig("alpha", d, creds, nil, scrub.New(nil), log)
+	dcfg, err := DependencyOpenConfig("alpha", d, creds, nil, scrub.New(nil), log, instance.Default())
 	if err != nil {
 		t.Fatalf("DependencyOpenConfig: %v", err)
 	}

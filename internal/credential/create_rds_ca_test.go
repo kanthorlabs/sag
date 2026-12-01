@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/core"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/rdsca"
 	"github.com/kanthorlabs/sag/internal/secret"
 )
@@ -53,7 +54,7 @@ func createAddsRegionRootsForRDSHost(t *testing.T) {
 	if !bytes.Equal(capture.pem, want) {
 		t.Fatal("check did not get the eu-west-1 RDS roots")
 	}
-	stored, err := opts.Storage.Load(context.Background(), secretCAName(opts.Backend, opts.Name))
+	stored, err := opts.Storage.Load(context.Background(), secretCAName(instance.Default(), opts.Backend, opts.Name))
 	if err != nil {
 		t.Fatalf("CA secret not stored: %v", err)
 	}
@@ -103,7 +104,7 @@ func createAddsNoRootsOutsideVerifyFullOrRDS(t *testing.T) {
 			if !capture.called || len(capture.pem) != 0 {
 				t.Fatalf("check called = %v with %d CA bytes; want a call with none", capture.called, len(capture.pem))
 			}
-			if _, err := opts.Storage.Load(context.Background(), secretCAName(opts.Backend, opts.Name)); err == nil {
+			if _, err := opts.Storage.Load(context.Background(), secretCAName(instance.Default(), opts.Backend, opts.Name)); err == nil {
 				t.Fatal("CA secret stored; want none")
 			}
 		})

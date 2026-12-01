@@ -18,6 +18,7 @@ import (
 
 	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/deploy"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/stepline"
 )
@@ -32,18 +33,22 @@ type deps struct {
 	launchctlRun  func(ctx context.Context, args ...string) ([]byte, error)
 	healthzCheck  func(ctx context.Context, caPath string) error
 	logTail       func(ctx context.Context, n int) ([]byte, error)
-	portCheck     func(ctx context.Context, pm podman.Command, out stepline.Writer) error
+	portCheck     func(ctx context.Context, pm podman.Command, out stepline.Writer, names instance.Names) error
 	configVisible func(ctx context.Context, pm podman.Command, path string) error
 	interval      time.Duration
 	timeout       time.Duration
 }
 
 func defaultDeps(cfg Config) deps {
+	names := cfg.resolveInstance()
+	healthzURL := names.HealthzURL()
 	return deps{
 		launchctlRun: realLaunchctl,
-		healthzCheck: realHealthzCheck,
-		logTail:      makeLogTail(cfg),
-		portCheck:    checkPort,
+		healthzCheck: func(ctx context.Context, caPath string) error {
+			return realHealthzCheck(ctx, caPath, healthzURL)
+		},
+		logTail:   makeLogTail(cfg),
+		portCheck: checkPort,
 		configVisible: func(ctx context.Context, pm podman.Command, path string) error {
 			return waitMachineSees(ctx, pm, path, machineSyncTimeout, machineSyncInterval)
 		},
@@ -53,15 +58,16 @@ func defaultDeps(cfg Config) deps {
 }
 
 func makeLogTail(cfg Config) func(ctx context.Context, n int) ([]byte, error) {
+	containerName := cfg.resolveInstance().Container()
 	runner, ok := cfg.Podman.(podman.Runner)
 	if ok {
 		return func(ctx context.Context, n int) ([]byte, error) {
-			cmd := exec.CommandContext(ctx, runner.Path, "logs", "--tail", fmt.Sprintf("%d", n), "sag")
+			cmd := exec.CommandContext(ctx, runner.Path, "logs", "--tail", fmt.Sprintf("%d", n), containerName)
 			return cmd.CombinedOutput()
 		}
 	}
 	return func(ctx context.Context, n int) ([]byte, error) {
-		return cfg.Podman.Run(ctx, nil, "logs", "--tail", fmt.Sprintf("%d", n), "sag")
+		return cfg.Podman.Run(ctx, nil, "logs", "--tail", fmt.Sprintf("%d", n), containerName)
 	}
 }
 
@@ -86,7 +92,7 @@ func (e *launchctlError) Error() string {
 	return fmt.Sprintf("launchctl exit %d: %s", e.code, e.stderr)
 }
 
-func realHealthzCheck(ctx context.Context, caPath string) error {
+func realHealthzCheck(ctx context.Context, caPath, url string) error {
 	pem, err := os.ReadFile(caPath)
 	if err != nil {
 		return err
@@ -101,7 +107,7 @@ func realHealthzCheck(ctx context.Context, caPath string) error {
 		},
 		Timeout: 5 * time.Second,
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://localhost:8443/healthz", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
 	}
@@ -126,11 +132,12 @@ func Start(ctx context.Context, cfg Config, out stepline.Writer) error {
 }
 
 func start(ctx context.Context, cfg Config, d deps, out stepline.Writer) error {
+	names := cfg.resolveInstance()
 	if err := ensureMachineRunning(ctx, cfg); err != nil {
 		return err
 	}
 	if d.portCheck != nil {
-		if err := d.portCheck(ctx, cfg.Podman, out); err != nil {
+		if err := d.portCheck(ctx, cfg.Podman, out, names); err != nil {
 			return err
 		}
 	}
@@ -221,15 +228,17 @@ func ensureMachineRunning(ctx context.Context, cfg Config) error {
 }
 
 func Stop(ctx context.Context, cfg Config, out stepline.Writer) error {
-	if _, err := cfg.Podman.Run(ctx, nil, "stop", "sag"); err != nil {
-		return fmt.Errorf("podman stop sag: %w", err)
+	names := cfg.resolveInstance()
+	if _, err := cfg.Podman.Run(ctx, nil, "stop", names.Container()); err != nil {
+		return fmt.Errorf("podman stop %s: %w", names.Container(), err)
 	}
 	out.Line(stepline.StatusOK, "sag", "")
 	return nil
 }
 
 func Running(ctx context.Context, cfg Config) (bool, error) {
-	out, err := cfg.Podman.Run(ctx, nil, "container", "inspect", "sag", "--format", "{{.State.Running}}")
+	names := cfg.resolveInstance()
+	out, err := cfg.Podman.Run(ctx, nil, "container", "inspect", names.Container(), "--format", "{{.State.Running}}")
 	if err != nil {
 		var runErr *podman.RunError
 		if errors.As(err, &runErr) {
@@ -245,9 +254,11 @@ func ApplyAutostart(ctx context.Context, cfg Config, enable bool, out stepline.W
 }
 
 func applyAutostart(ctx context.Context, cfg Config, enable bool, d deps, out stepline.Writer) (bool, error) {
-	plistPath := filepath.Join(cfg.Home, "Library", "LaunchAgents", launchAgentLabel+".plist")
-	logDir := filepath.Join(cfg.Home, "Library", "Logs", "sag")
-	target := "gui/" + cfg.UID + "/" + launchAgentLabel
+	names := cfg.resolveInstance()
+	laLabel := names.LaunchAgent()
+	plistPath := filepath.Join(cfg.Home, "Library", "LaunchAgents", laLabel+".plist")
+	logDir := filepath.Join(cfg.Home, "Library", "Logs", names.LogSubdir())
+	target := "gui/" + cfg.UID + "/" + laLabel
 
 	if !enable {
 		_ = bootout(ctx, d, target)
@@ -263,7 +274,7 @@ func applyAutostart(ctx context.Context, cfg Config, enable bool, d deps, out st
 		return true, nil
 	}
 
-	newPlist := buildPlist(cfg.BinPath, logDir)
+	newPlist := buildPlist(laLabel, cfg.BinPath, logDir)
 
 	existing, err := os.ReadFile(plistPath)
 	if err == nil && string(existing) == newPlist {
@@ -301,7 +312,7 @@ func bootout(ctx context.Context, d deps, target string) error {
 	return err
 }
 
-func buildPlist(binPath, logDir string) string {
+func buildPlist(label, binPath, logDir string) string {
 	logPath := filepath.Join(logDir, "service.log")
 	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -323,5 +334,5 @@ func buildPlist(binPath, logDir string) string {
 	<string>%s</string>
 </dict>
 </plist>
-`, launchAgentLabel, binPath, logPath, logPath)
+`, label, binPath, logPath, logPath)
 }

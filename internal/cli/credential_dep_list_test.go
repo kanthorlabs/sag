@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/credential"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/service"
 )
@@ -44,7 +45,7 @@ func setupDepListTest(t *testing.T) (cfgDir string, cleanup func()) {
 		t.Fatal(err)
 	}
 	oldFetchFn := fetchDepStatesFn
-	fetchDepStatesFn = func(_ context.Context, _ podman.Runner, _ io.Writer) map[string]string {
+	fetchDepStatesFn = func(_ context.Context, _ podman.Runner, _ io.Writer, _ instance.Names) map[string]string {
 		return map[string]string{"bastion": "ready"}
 	}
 	oldListDeps := runListDeps
@@ -150,7 +151,7 @@ func TestCredentialListDepsStateUnknownWhenDaemonUnreachable(t *testing.T) {
 	cfgDir, cleanup := setupDepListTest(t)
 	defer cleanup()
 
-	fetchDepStatesFn = func(_ context.Context, _ podman.Runner, stderr io.Writer) map[string]string {
+	fetchDepStatesFn = func(_ context.Context, _ podman.Runner, stderr io.Writer, _ instance.Names) map[string]string {
 		return nil
 	}
 

@@ -6,6 +6,7 @@ import (
 	"github.com/kanthorlabs/sag/internal/agentsetup"
 	"github.com/kanthorlabs/sag/internal/deps"
 	"github.com/kanthorlabs/sag/internal/hoststate"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/pins"
 	"github.com/kanthorlabs/sag/internal/portcheck"
 	"github.com/kanthorlabs/sag/internal/prompt"
@@ -43,6 +44,7 @@ type State struct {
 	TailscaleState    tailscale.State
 	PortHolder        portcheck.Holder
 	AgentSetupAnswers map[string]agentsetup.ResolvedAnswers
+	Instance          instance.Names
 }
 
 type Step struct {

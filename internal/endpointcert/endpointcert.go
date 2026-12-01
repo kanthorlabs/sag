@@ -17,14 +17,13 @@ import (
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/hoststate"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/stepline"
 	"github.com/kanthorlabs/sag/internal/testhook"
 )
 
 const (
-	certSecretName   = "sag-tls-cert"
-	keySecretName    = "sag-tls-key"
 	defaultValidDays = 397
 	renewThreshold   = 30 * 24 * time.Hour
 	tailscaleCIDR    = "100.64.0.0/10"
@@ -37,6 +36,7 @@ func init() {
 }
 
 type Config struct {
+	Instance    instance.Names
 	CfgDir      string
 	TailscaleIP string
 }
@@ -64,7 +64,17 @@ func Ensure(ctx context.Context, pm podman.Command, cfg Config, now time.Time, o
 	return true, nil
 }
 
+func resolveInstance(cfg Config) instance.Names {
+	if cfg.Instance.Name == "" {
+		return instance.Default()
+	}
+	return cfg.Instance
+}
+
 func needsRenewal(ctx context.Context, pm podman.Command, cfg Config, now time.Time) (bool, error) {
+	names := resolveInstance(cfg)
+	certSecretName := names.TLSCertSecret()
+	keySecretName := names.TLSKeySecret()
 	_, errCert := pm.Run(ctx, nil, "secret", "inspect", certSecretName)
 	_, errKey := pm.Run(ctx, nil, "secret", "inspect", keySecretName)
 	if podman.SecretAbsent(errCert) || podman.SecretAbsent(errKey) {
@@ -202,6 +212,10 @@ func runSequence(ctx context.Context, pm podman.Command, cfg Config, now time.Ti
 	if err := os.WriteFile(newPath, caPEMBuf.Bytes(), 0644); err != nil {
 		return err
 	}
+
+	names := resolveInstance(cfg)
+	certSecretName := names.TLSCertSecret()
+	keySecretName := names.TLSKeySecret()
 
 	for _, name := range []string{certSecretName, keySecretName} {
 		if _, err := pm.Run(ctx, nil, "secret", "inspect", name); err == nil {

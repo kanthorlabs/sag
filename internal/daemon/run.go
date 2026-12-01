@@ -68,11 +68,12 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return stageError(errConfig, err)
 	}
-	names := cfg.SecretNames()
-	if !slices.Contains(names, secret.MasterKeyName) {
-		names = append(names, secret.MasterKeyName)
+	masterKeyName := cfg.Instance.MasterKeySecret()
+	secretNames := cfg.SecretNames()
+	if !slices.Contains(secretNames, masterKeyName) {
+		secretNames = append(secretNames, masterKeyName)
 	}
-	creds, err := secret.Load(opts.SecretsDir, opts.SecretUID, names)
+	creds, err := secret.Load(opts.SecretsDir, opts.SecretUID, secretNames)
 	if err != nil {
 		return stageError(errSecrets, err)
 	}
@@ -82,7 +83,7 @@ func Run(ctx context.Context, opts Options) error {
 	fatal := func(stage, err error) error {
 		return stageError(stage, scrubber.Error(err))
 	}
-	master, err := secret.DecodeMasterKey(creds[secret.MasterKeyName])
+	master, err := secret.DecodeMasterKey(creds[masterKeyName])
 	if err != nil {
 		return fatal(errMasterKey, err)
 	}

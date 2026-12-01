@@ -60,7 +60,7 @@ func logsDaemon(args []string, std IO) int {
 			logsArgs = append(logsArgs, "--tail", *tail)
 		}
 	})
-	logsArgs = append(logsArgs, "sag")
+	logsArgs = append(logsArgs, cfg.ResolveInstance().Container())
 
 	if err := runPodmanStream(context.Background(), std.Out, std.Err, runner.Path, logsArgs); err != nil {
 		return fail(std, err)
@@ -97,7 +97,7 @@ func logsAudit(args []string, std IO) int {
 		return fail(std, errNotImplemented)
 	}
 
-	execArgs := []string{"exec", "sag", "sag", "audit", "read", "--date", *date}
+	execArgs := []string{"exec", cfg.ResolveInstance().Container(), "sag", "audit", "read", "--date", *date}
 
 	if err := runPodmanStream(context.Background(), std.Out, std.Err, runner.Path, execArgs); err != nil {
 		return fail(std, err)

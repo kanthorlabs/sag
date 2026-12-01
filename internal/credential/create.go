@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/core"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/prompt"
 	"github.com/kanthorlabs/sag/internal/rdsca"
 	"github.com/kanthorlabs/sag/internal/secret"
@@ -36,7 +37,8 @@ type CreateOptions struct {
 	GroupStorage    secret.GroupStorage
 	BackendExplicit bool
 
-	CfgDir string
+	Instance instance.Names
+	CfgDir   string
 
 	Storage      secret.SecureStorage
 	StorageErr   error
@@ -68,16 +70,17 @@ func Create(ctx context.Context, opts CreateOptions) error {
 		return applyExistingKeyCreate(ctx, opts)
 	}
 
+	inst := resolveCreateInstance(opts)
 	if opts.StorageErr == nil && opts.Group == "" {
-		if err := checkSecretAbsent(ctx, opts.Storage, secretConnName(opts.Backend, opts.Name)); err != nil {
+		if err := checkSecretAbsent(ctx, opts.Storage, secretConnName(inst, opts.Backend, opts.Name)); err != nil {
 			return err
 		}
-		if err := checkSecretAbsent(ctx, opts.Storage, secretCAName(opts.Backend, opts.Name)); err != nil {
+		if err := checkSecretAbsent(ctx, opts.Storage, secretCAName(inst, opts.Backend, opts.Name)); err != nil {
 			return err
 		}
 	}
 	if opts.StorageErr == nil && opts.Group != "" && opts.ExistingKey == "" {
-		if err := checkSecretAbsent(ctx, opts.GroupStorage, secretCAName(opts.GroupBackend, opts.Name)); err != nil {
+		if err := checkSecretAbsent(ctx, opts.GroupStorage, secretCAName(inst, opts.GroupBackend, opts.Name)); err != nil {
 			return err
 		}
 	}
@@ -147,8 +150,9 @@ func applyCreate(ctx context.Context, opts CreateOptions, cred secret.Credential
 		return applyGroupedCreate(ctx, opts, cred)
 	}
 
-	connName := secretConnName(opts.Backend, opts.Name)
-	caName := secretCAName(opts.Backend, opts.Name)
+	inst := resolveCreateInstance(opts)
+	connName := secretConnName(inst, opts.Backend, opts.Name)
+	caName := secretCAName(inst, opts.Backend, opts.Name)
 
 	snapshot, err := snapshotYAML(opts.CfgDir)
 	if err != nil {
@@ -161,6 +165,7 @@ func applyCreate(ctx context.Context, opts CreateOptions, cred secret.Credential
 		"sag.resource": opts.Name,
 		"sag.kind":     opts.Kind,
 		"sag.role":     "connection",
+		"sag.instance": inst.Name,
 	}); err != nil {
 		return fmt.Errorf("put connection secret: %w", err)
 	}
@@ -176,6 +181,7 @@ func applyCreate(ctx context.Context, opts CreateOptions, cred secret.Credential
 			"sag.resource": opts.Name,
 			"sag.kind":     opts.Kind,
 			"sag.role":     "tls_ca",
+			"sag.instance": inst.Name,
 		}); err != nil {
 			return rollback(ctx, opts, snapshot, created, fmt.Errorf("put CA secret: %w", err))
 		}
@@ -234,7 +240,8 @@ func applyGroupedCreate(ctx context.Context, opts CreateOptions, cred secret.Cre
 		return rollback(ctx, opts, snapshot, nil, errors.New("test hook: fail at step 3"))
 	}
 
-	caName := secretCAName(opts.GroupBackend, opts.Name)
+	inst := resolveCreateInstance(opts)
+	caName := secretCAName(inst, opts.GroupBackend, opts.Name)
 	var caStored bool
 	if len(opts.TLSCAPem) > 0 {
 		caCred := secret.NewCredential(caName, opts.TLSCAPem)
@@ -242,6 +249,7 @@ func applyGroupedCreate(ctx context.Context, opts CreateOptions, cred secret.Cre
 			"sag.resource": opts.Name,
 			"sag.kind":     opts.Kind,
 			"sag.role":     "tls_ca",
+			"sag.instance": inst.Name,
 		}); putErr != nil {
 			_ = editor.RemoveKey(ctx, opts.GroupItem, key)
 			return rollback(ctx, opts, snapshot, nil, fmt.Errorf("put CA secret: %w", putErr))
@@ -360,18 +368,25 @@ func checkSecretAbsent(ctx context.Context, s secret.SecureStorage, name string)
 	return err
 }
 
-func secretConnName(backend, resourceName string) string {
+func secretConnName(inst instance.Names, backend, resourceName string) string {
 	if backend == secret.BackendAWSSM {
 		return "sag/" + resourceName + "/conn"
 	}
-	return "sag-res-" + resourceName + ".conn"
+	return inst.ResConnSecret(resourceName)
 }
 
-func secretCAName(backend, resourceName string) string {
+func secretCAName(inst instance.Names, backend, resourceName string) string {
 	if backend == secret.BackendAWSSM {
 		return "sag/" + resourceName + "/ca"
 	}
-	return "sag-res-" + resourceName + ".ca"
+	return inst.ResCASecret(resourceName)
+}
+
+func resolveCreateInstance(opts CreateOptions) instance.Names {
+	if opts.Instance.Name == "" {
+		return instance.Default()
+	}
+	return opts.Instance
 }
 
 func backendRefPrefix(backend string) string {

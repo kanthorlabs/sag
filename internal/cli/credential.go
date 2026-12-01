@@ -23,6 +23,7 @@ import (
 	"github.com/kanthorlabs/sag/internal/depstatus"
 	"github.com/kanthorlabs/sag/internal/hoststate"
 	sagimage "github.com/kanthorlabs/sag/internal/image"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/prompt"
 	"github.com/kanthorlabs/sag/internal/secret"
@@ -41,13 +42,14 @@ var (
 	runCredentialList    = credential.List
 	runCredentialInspect = credential.Inspect
 	runListDeps          = credential.ListDeps
-	fetchDepStatesFn     = fetchDepStates
 	buildCfgNoLockFn     = defaultBuildCfgNoLock
 	openTTY              = func() (*os.File, error) {
 		return os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	}
 	userHomeDir = os.UserHomeDir
 )
+
+var fetchDepStatesFn func(ctx context.Context, runner podman.Runner, stderr io.Writer, names instance.Names) map[string]string = fetchDepStates
 
 func defaultBuildCfgNoLock() (service.Config, func(), error) {
 	p, err := hoststate.ResolvePaths()
@@ -194,12 +196,14 @@ func credentialCreate(args []string, std IO) int {
 		ck, ok := a.(core.CredentialKind)
 		return ck, ok
 	}
+	names := cfg.ResolveInstance()
+	opts.Instance = names
 	opts.CheckCred = func(ctx context.Context, kind string, tls core.TLSMode, cred secret.Credential, caPem []byte, via string) error {
 		payload, err := buildCheckPayload(cred, tls, caPem)
 		if err != nil {
 			return err
 		}
-		execArgs := []string{"exec", "-i", "sag", "sag", "credential", "check", "--kind", kind, "--tls", string(tls), "--name", opts.Name}
+		execArgs := []string{"exec", "-i", names.Container(), "sag", "credential", "check", "--kind", kind, "--tls", string(tls), "--name", opts.Name}
 		if via != "" {
 			execArgs = append(execArgs, "--via", via)
 		}
@@ -214,7 +218,7 @@ func credentialCreate(args []string, std IO) int {
 		return nil
 	}
 	opts.ContainerRun = func(ctx context.Context) (bool, error) {
-		out, err := runner.Run(ctx, nil, "container", "inspect", "--format", "{{.State.Running}}", "sag")
+		out, err := runner.Run(ctx, nil, "container", "inspect", "--format", "{{.State.Running}}", names.Container())
 		if err != nil {
 			return false, nil
 		}
@@ -435,7 +439,7 @@ func credentialList(args []string, std IO) int {
 	}
 
 	if len(deps) > 0 {
-		states := fetchDepStatesFn(context.Background(), runner, std.Err)
+		states := fetchDepStatesFn(context.Background(), runner, std.Err, cfg.ResolveInstance())
 		for i, d := range deps {
 			if s, ok := states[d.Name]; ok {
 				deps[i].State = s
@@ -520,7 +524,7 @@ func credentialInspect(args []string, std IO) int {
 	entry, err := runCredentialInspect(context.Background(), name, opts)
 	if err != nil {
 		if errors.Is(err, credential.ErrResourceNotFound) {
-			depEntry, depErr := lookupDepEntry(context.Background(), name, cfg.CfgDir, secretpodman.New(runner), runner, std.Err)
+			depEntry, depErr := lookupDepEntry(context.Background(), name, cfg.CfgDir, secretpodman.New(runner), runner, std.Err, cfg.ResolveInstance())
 			if depErr != nil {
 				fmt.Fprintf(std.Err, "sag: resource %s not found\n", name)
 				return ExitFailure
@@ -581,15 +585,15 @@ func printResourceBlock(w io.Writer, e credential.Entry, showContainerRunning bo
 	}
 }
 
-func fetchDepStates(ctx context.Context, runner podman.Runner, stderr io.Writer) map[string]string {
+func fetchDepStates(ctx context.Context, runner podman.Runner, stderr io.Writer, names instance.Names) map[string]string {
 	statusCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	out, err := runner.Run(statusCtx, nil, "container", "inspect", "--format", "{{.State.Running}}", "sag")
+	out, err := runner.Run(statusCtx, nil, "container", "inspect", "--format", "{{.State.Running}}", names.Container())
 	if err != nil || strings.TrimSpace(string(out)) != "true" {
 		stepline.New(stderr).Line(stepline.StatusWarn, "dep-status", "unreachable; dependency state unknown")
 		return nil
 	}
-	out, err = runner.Exec(statusCtx, nil, "sag", "sag", "dep", "status", "--json")
+	out, err = runner.Exec(statusCtx, nil, names.Container(), "sag", "dep", "status", "--json")
 	if err != nil {
 		stepline.New(stderr).Line(stepline.StatusWarn, "dep-status", "unreachable; dependency state unknown")
 		return nil
@@ -606,10 +610,11 @@ func fetchDepStates(ctx context.Context, runner podman.Runner, stderr io.Writer)
 	return states
 }
 
-func lookupDepEntry(ctx context.Context, name, cfgDir string, backend secret.SecureStorage, runner podman.Runner, stderr io.Writer) (credential.DepEntry, error) {
+func lookupDepEntry(ctx context.Context, name, cfgDir string, backend secret.SecureStorage, runner podman.Runner, stderr io.Writer, names instance.Names) (credential.DepEntry, error) {
 	depOpts := credential.ListDepsOptions{
-		SAGYaml: filepath.Join(cfgDir, "sag.yaml"),
-		Backend: backend,
+		SAGYaml:  filepath.Join(cfgDir, "sag.yaml"),
+		Backend:  backend,
+		Instance: names,
 	}
 	deps, err := runListDeps(ctx, depOpts)
 	if err != nil {
@@ -617,7 +622,7 @@ func lookupDepEntry(ctx context.Context, name, cfgDir string, backend secret.Sec
 	}
 	for _, d := range deps {
 		if d.Name == name {
-			states := fetchDepStatesFn(ctx, runner, stderr)
+			states := fetchDepStatesFn(ctx, runner, stderr, names)
 			if s, ok := states[name]; ok {
 				d.State = s
 			}
@@ -887,8 +892,8 @@ func runCredentialRefresh(args []string, std IO) int {
 			HomeDir:        home,
 			Backend:        secretpodman.New(runner),
 			Quiet:          *quiet,
-			DepReloadFn:    makeDepReloadFn(runner),
-			DaemonStatusFn: makeDaemonStatusFn(runner),
+			DepReloadFn:    makeDepReloadFn(runner, cfg.ResolveInstance()),
+			DaemonStatusFn: makeDaemonStatusFn(runner, cfg.ResolveInstance()),
 			Out:            std.Out,
 			Err:            std.Err,
 		}
@@ -914,7 +919,7 @@ func runCredentialRefresh(args []string, std IO) int {
 		RunSSOLogin: func(ctx context.Context, profile string, t *os.File) error {
 			return runSSOLogin(ctx, profile, t)
 		},
-		DepReloadFn: makeDepReloadFn(runner),
+		DepReloadFn: makeDepReloadFn(runner, cfg.ResolveInstance()),
 		Out:         std.Out,
 		Err:         std.Err,
 	}
@@ -944,15 +949,15 @@ func runSSOLogin(ctx context.Context, profile string, tty *os.File) error {
 	return cmd.Run()
 }
 
-func makeDaemonStatusFn(r podman.Runner) func(ctx context.Context) (*credential.DaemonStatusResult, error) {
+func makeDaemonStatusFn(r podman.Runner, names instance.Names) func(ctx context.Context) (*credential.DaemonStatusResult, error) {
 	return func(ctx context.Context) (*credential.DaemonStatusResult, error) {
 		statusCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		out, err := r.Run(statusCtx, nil, "container", "inspect", "--format", "{{.State.Running}}", "sag")
+		out, err := r.Run(statusCtx, nil, "container", "inspect", "--format", "{{.State.Running}}", names.Container())
 		if err != nil || strings.TrimSpace(string(out)) != "true" {
-			return nil, errors.New("container sag not running")
+			return nil, fmt.Errorf("container %s not running", names.Container())
 		}
-		out, err = r.Exec(statusCtx, nil, "sag", "sag", "dep", "status", "--json")
+		out, err = r.Exec(statusCtx, nil, names.Container(), "sag", "dep", "status", "--json")
 		if err != nil {
 			return nil, fmt.Errorf("dep status: %w", err)
 		}
@@ -964,9 +969,9 @@ func makeDaemonStatusFn(r podman.Runner) func(ctx context.Context) (*credential.
 	}
 }
 
-func makeDepReloadFn(r podman.Runner) func(ctx context.Context, name string, sec []byte) error {
+func makeDepReloadFn(r podman.Runner, names instance.Names) func(ctx context.Context, name string, sec []byte) error {
 	return func(ctx context.Context, name string, sec []byte) error {
-		_, err := r.Exec(ctx, bytes.NewReader(sec), "sag", "sag", "dep", "reload", name)
+		_, err := r.Exec(ctx, bytes.NewReader(sec), names.Container(), "sag", "dep", "reload", name)
 		if err != nil {
 			var re *podman.RunError
 			if errors.As(err, &re) && (re.ExitCode == 125 || strings.Contains(re.Stderr, "no such container") || strings.Contains(re.Stderr, "container not found")) {
@@ -1050,7 +1055,7 @@ func credentialCreateDep(args []string, std IO) int {
 			return nil
 		},
 		ContainerRun: func(ctx context.Context) (bool, error) {
-			out, err := runner.Run(ctx, nil, "container", "inspect", "--format", "{{.State.Running}}", "sag")
+			out, err := runner.Run(ctx, nil, "container", "inspect", "--format", "{{.State.Running}}", cfg.ResolveInstance().Container())
 			if err != nil {
 				return false, nil
 			}

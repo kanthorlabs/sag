@@ -173,7 +173,7 @@ func TestHealthzTimeoutTailsLog(t *testing.T) {
 func TestLaunchAgentPlist(t *testing.T) {
 	binPath := "/usr/local/bin/sag"
 	logDir := "/Users/test/Library/Logs/sag"
-	plist := buildPlist(binPath, logDir)
+	plist := buildPlist(launchAgentLabel, binPath, logDir)
 
 	if !strings.Contains(plist, "net.kanthorlabs.sag") {
 		t.Error("plist missing label")
@@ -262,7 +262,7 @@ func TestUnchangedPlistNoReload(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	plist := buildPlist("/usr/local/bin/sag", logDir)
+	plist := buildPlist(launchAgentLabel, "/usr/local/bin/sag", logDir)
 	plistPath := filepath.Join(laDir, launchAgentLabel+".plist")
 	if err := os.WriteFile(plistPath, []byte(plist), 0o644); err != nil {
 		t.Fatal(err)
@@ -352,7 +352,7 @@ func TestAutostartDisableRemovesPlist(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	plist := buildPlist("/usr/local/bin/sag", logDir)
+	plist := buildPlist(launchAgentLabel, "/usr/local/bin/sag", logDir)
 	plistPath := filepath.Join(laDir, launchAgentLabel+".plist")
 	if err := os.WriteFile(plistPath, []byte(plist), 0o644); err != nil {
 		t.Fatal(err)

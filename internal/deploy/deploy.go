@@ -6,13 +6,19 @@ import (
 	"strings"
 
 	"github.com/kanthorlabs/sag/internal/config"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/testhook"
 )
 
 var ImageDigest = ""
 
-const StateVolumeName = "sag-state"
+func resolveInstance(cfg *config.Config) instance.Names {
+	if cfg == nil || cfg.Instance.Name == "" {
+		return instance.Default()
+	}
+	return cfg.Instance
+}
 
 type ProductFlags struct {
 	ReadOnly        bool
@@ -118,14 +124,15 @@ func (f ProductFlags) DepSecret(name string) string {
 func RunArgs(cfg *config.Config, opts RunOpts) []string {
 	p := DefaultFlags.Product
 	l := DefaultFlags.LogFlags
+	names := resolveInstance(cfg)
 
-	args := []string{"run", "-d", "--replace", "--pull=never", "--name", "sag"}
+	args := []string{"run", "-d", "--replace", "--pull=never", "--name", names.Container()}
 	args = append(args, "--log-driver", l.Driver)
 	args = append(args, "--log-opt", "max-size="+l.MaxSize)
 	args = append(args, p.SecurityArgs()...)
-	args = append(args, "-p", p.Publish(p.ContainerPort))
+	args = append(args, "-p", p.Publish(names.Port))
 	args = append(args, "-v", p.ConfigVolume(opts.ConfigSource))
-	args = append(args, "-v", p.StateVolume(StateVolumeName))
+	args = append(args, "-v", p.StateVolume(names.Volume()))
 	if opts.RestartPolicy != "" {
 		args = append(args, "--restart="+opts.RestartPolicy)
 	}
@@ -154,6 +161,7 @@ func RunArgs(cfg *config.Config, opts RunOpts) []string {
 func Quadlet(cfg *config.Config, opts RunOpts) string {
 	p := DefaultFlags.Product
 	l := DefaultFlags.LogFlags
+	names := resolveInstance(cfg)
 
 	var b strings.Builder
 
@@ -163,7 +171,7 @@ func Quadlet(cfg *config.Config, opts RunOpts) string {
 	fmt.Fprintln(&b, "After=network-online.target")
 	fmt.Fprintln(&b)
 	fmt.Fprintln(&b, "[Container]")
-	fmt.Fprintln(&b, "ContainerName=sag")
+	fmt.Fprintln(&b, "ContainerName="+names.Container())
 	fmt.Fprintln(&b, "Image="+opts.Image)
 	fmt.Fprintln(&b, "Pull=never")
 	fmt.Fprintln(&b, "Exec=serve")
@@ -173,11 +181,11 @@ func Quadlet(cfg *config.Config, opts RunOpts) string {
 	fmt.Fprintln(&b, "Group="+strconv.Itoa(p.GID))
 	fmt.Fprintln(&b, "DropCapability="+p.CapDrop)
 	fmt.Fprintln(&b, "NoNewPrivileges="+strconv.FormatBool(p.NoNewPrivileges))
-	fmt.Fprintln(&b, "PublishPort="+p.Publish(p.ContainerPort))
+	fmt.Fprintln(&b, "PublishPort="+p.Publish(names.Port))
 	fmt.Fprintln(&b, "LogDriver="+l.Driver)
 	fmt.Fprintln(&b, "PodmanArgs=--log-opt=max-size="+l.MaxSize)
 	fmt.Fprintln(&b, "Volume="+p.ConfigVolume(opts.ConfigSource))
-	fmt.Fprintln(&b, "Volume="+p.StateVolume(StateVolumeName))
+	fmt.Fprintln(&b, "Volume="+p.StateVolume(names.Volume()))
 	for _, name := range SecretMounts(cfg) {
 		fmt.Fprintln(&b, "Secret="+p.Secret(name, name, ""))
 	}

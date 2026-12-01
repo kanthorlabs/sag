@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/kanthorlabs/sag/internal/config"
-	"github.com/kanthorlabs/sag/internal/depsecret"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/stepline"
@@ -67,12 +67,20 @@ type DepEntry struct {
 }
 
 type ListDepsOptions struct {
-	SAGYaml string
-	Backend secret.SecureStorage
+	SAGYaml  string
+	Backend  secret.SecureStorage
+	Instance instance.Names
 }
 
 func DepSecretName(name string) string {
-	return depsecret.SecretName(name)
+	return instance.Default().DepSecret(name)
+}
+
+func resolveListDepsInstance(opts ListDepsOptions) instance.Names {
+	if opts.Instance.Name == "" {
+		return instance.Default()
+	}
+	return opts.Instance
 }
 
 func ListDeps(ctx context.Context, opts ListDepsOptions) ([]DepEntry, error) {
@@ -81,6 +89,7 @@ func ListDeps(ctx context.Context, opts ListDepsOptions) ([]DepEntry, error) {
 		return nil, err
 	}
 
+	inst := resolveListDepsInstance(opts)
 	usedBy := map[string][]string{}
 	for rname, r := range cfg.Resources {
 		for _, via := range r.Via {
@@ -95,7 +104,7 @@ func ListDeps(ctx context.Context, opts ListDepsOptions) ([]DepEntry, error) {
 	entries := make([]DepEntry, 0, len(names))
 	for _, name := range names {
 		d := cfg.Dependencies[name]
-		secName := DepSecretName(name)
+		secName := inst.DepSecret(name)
 		sec := DepSecretEntry{
 			Name:    secName,
 			Backend: backendPodman,
@@ -140,6 +149,7 @@ type ListOptions struct {
 	AWSBackend secret.SecureStorage
 	Podman     podmanInspector
 	Stderr     io.Writer
+	Instance   instance.Names
 }
 
 type InspectOptions struct {
@@ -149,6 +159,21 @@ type InspectOptions struct {
 	AWSBackend secret.SecureStorage
 	Podman     podmanInspector
 	Stderr     io.Writer
+	Instance   instance.Names
+}
+
+func resolveListInstance(opts ListOptions) instance.Names {
+	if opts.Instance.Name == "" {
+		return instance.Default()
+	}
+	return opts.Instance
+}
+
+func resolveInspectInstance(opts InspectOptions) instance.Names {
+	if opts.Instance.Name == "" {
+		return instance.Default()
+	}
+	return opts.Instance
 }
 
 func List(ctx context.Context, opts ListOptions) ([]Entry, error) {
@@ -159,7 +184,8 @@ func List(ctx context.Context, opts ListOptions) ([]Entry, error) {
 
 	warnExpiry(opts.CAPem, opts.Stderr, time.Now())
 
-	mountedSecrets, _ := getMountedSecrets(ctx, opts.Podman)
+	inst := resolveListInstance(opts)
+	mountedSecrets, _ := getMountedSecrets(ctx, opts.Podman, inst)
 
 	names := slices.Sorted(maps.Keys(cfg.Resources))
 	entries := make([]Entry, 0, len(names))
@@ -187,14 +213,15 @@ func Inspect(ctx context.Context, name string, opts InspectOptions) (Entry, erro
 
 	warnExpiry(opts.CAPem, opts.Stderr, time.Now())
 
-	mountedSecrets, _ := getMountedSecrets(ctx, opts.Podman)
+	inst := resolveInspectInstance(opts)
+	mountedSecrets, _ := getMountedSecrets(ctx, opts.Podman, inst)
 
 	e, err := buildEntry(ctx, name, r, cfg.Storage.Groups, opts.Backend, opts.AWSBackend, mountedSecrets, opts.Stderr)
 	if err != nil {
 		return Entry{}, err
 	}
 
-	running := containerRunning(ctx, opts.Podman)
+	running := containerRunning(ctx, opts.Podman, inst)
 	e.ContainerRunning = &running
 	return e, nil
 }
@@ -233,11 +260,11 @@ func warnExpiry(caPEM string, w io.Writer, now time.Time) {
 	}
 }
 
-func getMountedSecrets(ctx context.Context, pm podmanInspector) (map[string]bool, error) {
+func getMountedSecrets(ctx context.Context, pm podmanInspector, names instance.Names) (map[string]bool, error) {
 	if pm == nil {
 		return nil, nil
 	}
-	info, err := pm.ContainerInspect(ctx, "sag")
+	info, err := pm.ContainerInspect(ctx, names.Container())
 	if err != nil {
 		return nil, err
 	}
@@ -248,11 +275,11 @@ func getMountedSecrets(ctx context.Context, pm podmanInspector) (map[string]bool
 	return m, nil
 }
 
-func containerRunning(ctx context.Context, pm podmanInspector) bool {
+func containerRunning(ctx context.Context, pm podmanInspector, names instance.Names) bool {
 	if pm == nil {
 		return false
 	}
-	out, err := pm.Run(ctx, nil, "container", "inspect", "sag", "--format", "{{.State.Running}}")
+	out, err := pm.Run(ctx, nil, "container", "inspect", names.Container(), "--format", "{{.State.Running}}")
 	if err != nil {
 		return false
 	}

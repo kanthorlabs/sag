@@ -6,38 +6,39 @@ import (
 	"strings"
 
 	"github.com/kanthorlabs/sag/internal/config"
-	"github.com/kanthorlabs/sag/internal/depsecret"
-	"github.com/kanthorlabs/sag/internal/secret"
 )
 
 func SecretMounts(cfg *config.Config) []string {
-	names := map[string]struct{}{}
+	inst := resolveInstance(cfg)
+	masterKey := inst.MasterKeySecret()
+	secretNames := map[string]struct{}{}
 	for _, ref := range []config.SecretRef{cfg.Server.TLSCert, cfg.Server.TLSKey} {
 		if ref != "" && !isAWSRef(ref) {
-			names[string(ref)] = struct{}{}
+			secretNames[string(ref)] = struct{}{}
 		}
 	}
 	if cfg.Storage.AWS.Credentials != "" {
-		names[string(cfg.Storage.AWS.Credentials)] = struct{}{}
+		secretNames[string(cfg.Storage.AWS.Credentials)] = struct{}{}
 	}
 	for _, r := range cfg.Resources {
 		if r.Connection != "" && !isAWSRef(r.Connection) {
-			names[groupItemOrRef(r.Connection)] = struct{}{}
+			secretNames[groupItemOrRef(r.Connection)] = struct{}{}
 		}
 		if r.TLSCA != "" && !isAWSRef(r.TLSCA) {
-			names[string(r.TLSCA)] = struct{}{}
+			secretNames[string(r.TLSCA)] = struct{}{}
 		}
 	}
-	delete(names, secret.MasterKeyName)
-	rest := slices.Sorted(maps.Keys(names))
-	return append([]string{secret.MasterKeyName}, rest...)
+	delete(secretNames, masterKey)
+	rest := slices.Sorted(maps.Keys(secretNames))
+	return append([]string{masterKey}, rest...)
 }
 
 func DepSecretNames(cfg *config.Config) []string {
+	inst := resolveInstance(cfg)
 	var names []string
 	for depName, d := range cfg.Dependencies {
 		if d.Kind == "aws-ssm" {
-			names = append(names, depsecret.SecretName(depName))
+			names = append(names, inst.DepSecret(depName))
 		}
 	}
 	slices.Sort(names)

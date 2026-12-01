@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/stepline"
 )
 
@@ -160,7 +161,7 @@ func TestStartAutostartFromAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	content, err := os.ReadFile(quadletPath(home))
+	content, err := os.ReadFile(quadletPath(home, instance.Default()))
 	if err != nil {
 		t.Fatalf("read quadlet: %v", err)
 	}
@@ -194,7 +195,7 @@ func TestQuadletAutostartNo(t *testing.T) {
 		t.Error("expected changed=true on first write")
 	}
 
-	content, err := os.ReadFile(quadletPath(home))
+	content, err := os.ReadFile(quadletPath(home, instance.Default()))
 	if err != nil {
 		t.Fatalf("read quadlet: %v", err)
 	}
@@ -228,7 +229,7 @@ func TestQuadletAutostartYes(t *testing.T) {
 		t.Error("expected changed=true on first write")
 	}
 
-	content, err := os.ReadFile(quadletPath(home))
+	content, err := os.ReadFile(quadletPath(home, instance.Default()))
 	if err != nil {
 		t.Fatalf("read quadlet: %v", err)
 	}
