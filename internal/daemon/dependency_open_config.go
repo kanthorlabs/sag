@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 
 	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/core"
@@ -44,6 +45,7 @@ func DependencyOpenConfig(name string, d config.Dependency, creds map[string]sec
 	if store != nil {
 		ssoSec = selectDependencySecret(log, store, name, ssoSec)
 	}
+	ssoSec = selectSharedIdentitySecret(log, store, name, creds, ssoSec)
 	if ssoSec.AccessToken != "" {
 		scrubber.Add(secret.NewCredential(name+"-sso-access", []byte(ssoSec.AccessToken)))
 	}
@@ -67,4 +69,36 @@ func selectDependencySecret(log *slog.Logger, store *depstore.Store, name string
 		return fromSecret
 	}
 	return depstore.Select(fromSecret, stored, found)
+}
+
+func selectSharedIdentitySecret(log *slog.Logger, store *depstore.Store, name string, creds map[string]secret.Credential, candidate awssso.SSOSecret) awssso.SSOSecret {
+	const prefix = "sag-dep-"
+	const suffix = ".sso"
+	var peers []awssso.SSOSecret
+	for key, cred := range creds {
+		if !strings.HasPrefix(key, prefix) || !strings.HasSuffix(key, suffix) {
+			continue
+		}
+		peerName := key[len(prefix) : len(key)-len(suffix)]
+		if peerName == name {
+			continue
+		}
+		var sec awssso.SSOSecret
+		if err := json.Unmarshal(cred.Reveal(), &sec); err != nil {
+			continue
+		}
+		peers = append(peers, sec)
+		if store != nil {
+			stored, found, err := store.Read(peerName)
+			if err != nil {
+				log.Warn("dependency store ignored", "dep_name", peerName, "error", err.Error())
+			} else if found {
+				peers = append(peers, stored)
+			}
+		}
+	}
+	if len(peers) == 0 {
+		return candidate
+	}
+	return depstore.SelectNewest(candidate, peers)
 }

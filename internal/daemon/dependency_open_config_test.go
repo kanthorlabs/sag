@@ -86,3 +86,67 @@ func TestDependencyOpenConfigMissingSecret(t *testing.T) {
 		t.Fatalf("err = %v; want errDependencySecretNotLoaded", err)
 	}
 }
+
+func ssoCredsMulti(t *testing.T, entries map[string]awssso.SSOSecret) map[string]secret.Credential {
+	t.Helper()
+	creds := make(map[string]secret.Credential, len(entries))
+	for name, sec := range entries {
+		raw, err := json.Marshal(sec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key := DependencySecretName(name)
+		creds[key] = secret.NewCredential(key, raw)
+	}
+	return creds
+}
+
+func fakeSSOSecretWithAccount(access string, expires time.Time, accountID string) awssso.SSOSecret {
+	s := fakeSSOSecret(access, expires)
+	s.AccountId = accountID
+	return s
+}
+
+func TestDependencyOpenConfigPrefersNewerPeerSecret(t *testing.T) {
+	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	d := config.Dependency{Kind: "aws-ssm"}
+
+	alphaOld := fakeSSOSecret("alpha-old-token", time.Now().Add(-time.Hour))
+	betaNewer := fakeSSOSecret("beta-newer-token", time.Now().Add(2*time.Hour))
+
+	creds := ssoCredsMulti(t, map[string]awssso.SSOSecret{
+		"alpha": alphaOld,
+		"beta":  betaNewer,
+	})
+
+	dcfg, err := DependencyOpenConfig("alpha", d, creds, nil, scrub.New(nil), log)
+	if err != nil {
+		t.Fatalf("DependencyOpenConfig: %v", err)
+	}
+	got := dcfg["ssoSecret"].(awssso.SSOSecret)
+	if got.AccessToken != betaNewer.AccessToken {
+		t.Fatalf("expected peer token %q; got %q", betaNewer.AccessToken, got.AccessToken)
+	}
+}
+
+func TestDependencyOpenConfigDoesNotCrossIdentity(t *testing.T) {
+	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	d := config.Dependency{Kind: "aws-ssm"}
+
+	alphaToken := fakeSSOSecret("alpha-token", time.Now().Add(time.Hour))
+	otherAccount := fakeSSOSecretWithAccount("other-account-token", time.Now().Add(3*time.Hour), "999999999999")
+
+	creds := ssoCredsMulti(t, map[string]awssso.SSOSecret{
+		"alpha": alphaToken,
+		"beta":  otherAccount,
+	})
+
+	dcfg, err := DependencyOpenConfig("alpha", d, creds, nil, scrub.New(nil), log)
+	if err != nil {
+		t.Fatalf("DependencyOpenConfig: %v", err)
+	}
+	got := dcfg["ssoSecret"].(awssso.SSOSecret)
+	if got.AccessToken != alphaToken.AccessToken {
+		t.Fatalf("expected own token %q; got token from different identity %q", alphaToken.AccessToken, got.AccessToken)
+	}
+}
