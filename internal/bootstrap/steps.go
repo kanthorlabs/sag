@@ -18,6 +18,7 @@ type Flags struct {
 	Autostart    string
 	AgentSetup   map[string]string
 	DenyRules    string
+	AllowTools   string
 	ShellProfile string
 	Guard        string
 	LoginHook    string

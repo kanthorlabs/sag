@@ -103,15 +103,16 @@ func TestRemoteRunWithoutTerminalIsNoTerminalBeforeLock(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "no-such-xdg"))
 
 	opts := Options{
-		Harness:   HarnessClaudeCode,
-		Sub:       "remote-a",
-		URL:       "https://127.0.0.1:8443/mcp",
-		CfgDir:    cfgDir,
-		Home:      home,
-		GOOS:      "darwin",
-		DenyRules: "no",
-		LoginHook: "no",
-		Env:       map[string]string{"CLAUDE_CONFIG_DIR": claudeDir, "PATH": binDir},
+		Harness:    HarnessClaudeCode,
+		Sub:        "remote-a",
+		URL:        "https://127.0.0.1:8443/mcp",
+		CfgDir:     cfgDir,
+		Home:       home,
+		GOOS:       "darwin",
+		DenyRules:  "no",
+		AllowTools: "no",
+		LoginHook:  "no",
+		Env:        map[string]string{"CLAUDE_CONFIG_DIR": claudeDir, "PATH": binDir},
 	}
 	err := run(context.Background(), opts)
 	if !errors.Is(err, prompt.ErrNoTerminal) {
@@ -152,6 +153,7 @@ func TestRemoteRunWithoutTerminalWritesNoAnswers(t *testing.T) {
 		Home:        home,
 		GOOS:        "darwin",
 		DenyRules:   "yes",
+		AllowTools:  "no",
 		LoginHook:   "no",
 		UnderLock:   true,
 		AnswersPath: answersPath,

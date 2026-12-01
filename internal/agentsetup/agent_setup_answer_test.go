@@ -144,6 +144,7 @@ func TestRunFailureDoesNotWriteAgentSetupAnswer(t *testing.T) {
 		Home:        dir,
 		GOOS:        "darwin",
 		DenyRules:   "no",
+		AllowTools:  "no",
 		LoginHook:   "no",
 		UnderLock:   true,
 		AnswersPath: answersPath,
