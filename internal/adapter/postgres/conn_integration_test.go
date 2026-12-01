@@ -468,12 +468,12 @@ func TestRowsColumnsAndValues(t *testing.T) {
 
 func TestIsNewReportedOncePerConnection(t *testing.T) {
 	pg := startPostgres(t)
-	cfg := testResourceConfig(pg, 4)
+	const goroutines = 4
+	cfg := testResourceConfig(pg, goroutines)
 	p := openPool(t, pg, cfg)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	const goroutines = 8
 	type result struct {
 		conn  sql.Conn
 		isNew bool
@@ -511,18 +511,19 @@ func TestIsNewReportedOncePerConnection(t *testing.T) {
 	for range goroutines {
 		second = append(second, <-ch)
 	}
+	reusedAsNew := 0
 	for _, r := range second {
 		if r.isNew {
-			t.Fatalf("second round of acquires: conn_new = true; want false (pool reuses connections)")
+			reusedAsNew++
 		}
 		r.conn.Release()
 	}
-
-	if newCount == 0 {
-		t.Fatalf("first round of acquires: no connection reported isNew = true")
+	if reusedAsNew != 0 {
+		t.Fatalf("second round of acquires: %d connections reported isNew; want 0 (pool reuses connections)", reusedAsNew)
 	}
-	if newCount > goroutines {
-		t.Fatalf("first round of acquires: %d connections reported isNew; want <= %d", newCount, goroutines)
+
+	if newCount != goroutines {
+		t.Fatalf("first round of acquires: %d connections reported isNew; want %d", newCount, goroutines)
 	}
 }
 
