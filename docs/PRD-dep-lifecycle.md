@@ -191,6 +191,8 @@ When the container does not run, or the status call fails: a profile with a usab
 
 `sag credential refresh <dep>` and `sag credential create --kind aws-ssm` follow steps 3 to 5 for their dependency.
 
+**New dependency lifecycle rule.** When `sag credential create --kind aws-ssm` creates a new dependency and the container `sag` is running, it restarts the service after writing the Podman secret. A reload is not used for a new dependency because the daemon does not know the dependency and because the secret mount requires a container restart. When the container is not running, the service start is skipped; the daemon picks up the new dependency and its secret at the next start.
+
 ### 6.2 Claude Code `PreToolUse` hook
 
 With the `--login-hook` answer `yes`, agent setup also adds this entry to `hooks.PreToolUse` in `<dir>/settings.json`:
@@ -227,6 +229,14 @@ The daemon renews a usable token with an expired access token (section 2.3). The
 - The daemon answers a reload when the dependency reaches `ready`: `{"ok":true}`.
 - When the dependency reaches `login_required`: `{"ok":false,"error":"login_required"}`. `sag dep reload` prints `sag: reload failed: login_required` and exits 1.
 - When neither state comes within 60 seconds: `{"ok":false,"error":"context deadline exceeded"}`. The lifecycle continues.
+
+### 6.5 Shared SSO identity at open
+
+**Identity.** Two `aws-ssm` dependencies share an identity when their SSO start URL, SSO region, AWS account ID, and role name are all equal.
+
+**Rule.** When the daemon opens dependency configs at start, it gives each dependency the newest unexpired token among all tokens of its identity. The candidates are the Podman secret and the token store file of every dependency that shares the identity, including the dependency itself. When a candidate has an identity that differs on any identity field, it is not used. This rule is applied independently per dependency.
+
+**Scrubber.** Every token value given to a dependency is registered with the scrubber, regardless of whether it came from that dependency's own secret or from a peer.
 
 ## 7. Security
 
@@ -265,3 +275,5 @@ The daemon renews a usable token with an expired access token (section 2.3). The
 | LC-AC23 | Reload answer of section 6.4: a reload whose `Start` gives `ErrSSOExpired` answers `login_required` within 5 seconds. A reload whose `Start` never succeeds answers at the time limit. | unit | B |
 | LC-AC24 | Login fallback: a usable cache token and a reload that answers `login_required` give one login and a second reload. A second `login_required` answer gives exit 1 and no second login. A token that is not usable gives one login before the first reload and no login after it. | unit | B |
 | LC-AC25 | Cancelled start: a start that blocks until its context ends, then a move to `login_required` and a cancel, leaves the state `login_required`. The log has no `dependency start failed` line. |
+| LC-AC26 | `sag credential create --kind aws-ssm` with the container running: the service is restarted. With the container stopped: the service is not started. | unit | - |
+| LC-AC27 | Shared SSO identity: two aws-ssm dependencies with the same identity and different token ages. `DependencyOpenConfig` gives each dependency the newest token. A token of a dependency with a different account id is not used. | unit | - |
