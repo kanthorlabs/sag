@@ -1,6 +1,7 @@
 package agentsetup
 
 import (
+	"bytes"
 	"encoding/json"
 	"io/fs"
 	"os"
@@ -151,5 +152,41 @@ func TestForcedMode0600OldFile0644(t *testing.T) {
 	}
 	if fi.Mode()&0o177 != 0 {
 		t.Errorf("mode = %04o; want 0600 (no group/other bits)", fi.Mode()&0o777)
+	}
+}
+
+func TestPrettyIndentedOutput(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "test.json")
+	input := `{"other":9007199254740993,"nested":{"a":1}}`
+	if err := os.WriteFile(path, []byte(input), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(path, []string{"key"}, "value"); err != nil {
+		t.Fatalf("writeJSON: %v", err)
+	}
+	data, _ := os.ReadFile(path)
+
+	if !strings.Contains(string(data), "\n  ") {
+		t.Errorf("output is not indented: %q", data)
+	}
+	if !strings.HasSuffix(string(data), "\n") {
+		t.Errorf("output has no trailing newline: %q", data)
+	}
+
+	var compacted bytes.Buffer
+	if err := json.Compact(&compacted, data); err != nil {
+		t.Fatalf("compact: %v", err)
+	}
+
+	var got map[string]json.RawMessage
+	if err := json.Unmarshal(compacted.Bytes(), &got); err != nil {
+		t.Fatalf("parse compacted: %v", err)
+	}
+	if string(got["other"]) != "9007199254740993" {
+		t.Errorf("other = %s; want 9007199254740993", got["other"])
+	}
+	if string(got["key"]) != `"value"` {
+		t.Errorf("key = %s; want \"value\"", got["key"])
 	}
 }
