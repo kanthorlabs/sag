@@ -1,6 +1,26 @@
 package agentsetup
 
-import "path/filepath"
+import (
+	"path/filepath"
+)
+
+func AgentSetupKey(harness Harness, cfgDir string) string {
+	return string(harness) + ":" + cfgDir
+}
+
+func HarnessConfigDir(harness Harness, env map[string]string, home string) string {
+	var dir string
+	switch harness {
+	case HarnessPi:
+		dir = PiPaths(env["PI_CODING_AGENT_DIR"], home).Dir
+	default:
+		dir = ClaudeCodePaths(env["CLAUDE_CONFIG_DIR"], home).Dir
+	}
+	if abs, err := filepath.Abs(dir); err == nil {
+		return abs
+	}
+	return dir
+}
 
 type HarnessPaths struct {
 	Dir          string

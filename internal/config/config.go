@@ -121,6 +121,7 @@ var (
 	namePattern          = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 	secretNamePattern    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,252}$`)
 	awsNamePattern       = regexp.MustCompile(`^[A-Za-z0-9/_+=.@-]{1,512}$`)
+	awsArnPattern        = regexp.MustCompile(`^arn:[a-z][a-z0-9-]*:secretsmanager:[a-z][a-z0-9-]+-[0-9]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]{1,512}$`)
 	groupKeyPattern      = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
 	yamlLinePattern      = regexp.MustCompile(`^(?:yaml: )?line (\d+): `)
 	originLabelPattern   = regexp.MustCompile(`^[a-z0-9-]+$`)
@@ -462,15 +463,37 @@ func buildStorage(raw rawStorage, p *problems) Storage {
 		if g.Item == "" {
 			p.add(gpath+".item", "is required")
 		} else {
-			var pat *regexp.Regexp
+			itemValid := false
 			if g.Backend == "aws-sm" {
-				pat = awsNamePattern
+				isARN := awsArnPattern.MatchString(g.Item)
+				isName := awsNamePattern.MatchString(g.Item)
+				if !isARN && !isName {
+					p.add(gpath+".item", "must match "+awsNamePattern.String()+" or be a Secrets Manager ARN")
+				} else {
+					itemValid = true
+					if isARN {
+						writable := true
+						if g.Writable != nil {
+							writable = *g.Writable
+						}
+						if writable {
+							p.add(gpath+".item", "an ARN item requires writable: false")
+						}
+						if s.AWS.Region != "" {
+							if r := arnRegion(g.Item); r != s.AWS.Region {
+								p.add(gpath+".item", "ARN region "+r+" differs from storage.aws.region")
+							}
+						}
+					}
+				}
 			} else {
-				pat = secretNamePattern
+				if !secretNamePattern.MatchString(g.Item) {
+					p.add(gpath+".item", "must match "+secretNamePattern.String())
+				} else {
+					itemValid = true
+				}
 			}
-			if !pat.MatchString(g.Item) {
-				p.add(gpath+".item", "must match "+pat.String())
-			} else {
+			if itemValid {
 				ik := itemKey{backend: g.Backend, item: g.Item}
 				if prev, ok := seen[ik]; ok {
 					names := []string{gname, prev}
@@ -730,7 +753,7 @@ func parseSecretRef(p *problems, path, value string, required bool) SecretRef {
 	}
 	if name, ok := strings.CutPrefix(value, awsSMRefPrefix); ok {
 		if item, key, isGrouped := strings.Cut(name, "#"); isGrouped {
-			if !awsNamePattern.MatchString(item) {
+			if !awsNamePattern.MatchString(item) && !awsArnPattern.MatchString(item) {
 				p.add(path, "must be a valid aws-sm reference aws-sm:<name> matching "+awsNamePattern.String())
 				return ""
 			}
@@ -765,6 +788,14 @@ func groupItemFromRef(ref SecretRef) string {
 	}
 	item, _, _ := strings.Cut(s, "#")
 	return item
+}
+
+func arnRegion(arn string) string {
+	parts := strings.SplitN(arn, ":", 7)
+	if len(parts) >= 4 {
+		return parts[3]
+	}
+	return ""
 }
 
 func checkGlobs(p *problems, key string, patterns []string) {

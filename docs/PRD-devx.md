@@ -308,6 +308,7 @@ Approval:
 - The config directory of a harness is in section 12.2.
 - A flag replaces the stored answer. Bootstrap writes each answer of `--autostart` and `--agent-setup` to `answers.json`. Agent setup stores its own answers (section 12.3).
 - `answers.json` keys each `agent_setup` answer by the harness and the absolute path of its config directory.
+- A successful `sag agent setup <harness>` writes `agent_setup["<harness>:<absolute config directory>"] = "yes"` to `answers.json`, using the same key as bootstrap.
 - Bootstrap asks only when it needs the answer and no flag gives it.
 - With no terminal and no flag for a needed answer, bootstrap exits 3. The message names the flag. The Tailscale operator answer is not a needed answer: section 5.8 gives its rule.
 - Bootstrap stores no install approval and no Tailscale operator answer.
@@ -810,6 +811,7 @@ Steps:
 
 - A flag replaces the stored answer. Agent setup writes each answer to `answers.json`.
 - `answers.json` keys each answer by the absolute path of the file that the answer approves.
+- On success, agent setup writes `agent_setup["<harness>:<absolute config directory>"] = "yes"` to `answers.json`.
 - Agent setup asks only when it needs the answer and no flag gives it.
 - With no terminal and no flag for a needed answer, agent setup exits 3. The message names the flag.
 - Without a `yes` answer, agent setup does not change the file of that answer.

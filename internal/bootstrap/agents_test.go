@@ -74,7 +74,7 @@ func TestAskPerDetectedHarnessByDir(t *testing.T) {
 		return h == agentsetup.HarnessClaudeCode
 	}
 	d.LoadAnswers = func(p hoststate.Paths) (hoststate.Answers, error) {
-		key := agentSetupKey(agentsetup.HarnessClaudeCode, claudeDir1)
+		key := agentsetup.AgentSetupKey(agentsetup.HarnessClaudeCode, claudeDir1)
 		return hoststate.Answers{
 			AgentSetup: map[string]string{key: "yes"},
 		}, nil
@@ -109,11 +109,11 @@ func TestAskPerDetectedHarnessByDir(t *testing.T) {
 	if askedQuestions == 0 {
 		t.Fatal("expected question for new dir (claude2); none asked")
 	}
-	key2 := agentSetupKey(agentsetup.HarnessClaudeCode, claudeDir2)
+	key2 := agentsetup.AgentSetupKey(agentsetup.HarnessClaudeCode, claudeDir2)
 	if savedAnswers.AgentSetup[key2] == "" {
 		t.Fatalf("answer for new dir not saved; keys: %v", savedAnswers.AgentSetup)
 	}
-	key1 := agentSetupKey(agentsetup.HarnessClaudeCode, claudeDir1)
+	key1 := agentsetup.AgentSetupKey(agentsetup.HarnessClaudeCode, claudeDir1)
 	if savedAnswers.AgentSetup[key1] != "yes" {
 		t.Fatalf("existing answer for dir1 lost; keys: %v", savedAnswers.AgentSetup)
 	}
@@ -290,9 +290,9 @@ var _ stepline.Writer = stepline.New(io.Discard)
 
 func TestHarnessConfigDirIsAbsolute(t *testing.T) {
 	environ := map[string]string{"CLAUDE_CONFIG_DIR": "relative/path"}
-	dir := harnessConfigDir(agentsetup.HarnessClaudeCode, environ, "/home/user")
+	dir := agentsetup.HarnessConfigDir(agentsetup.HarnessClaudeCode, environ, "/home/user")
 	if !filepath.IsAbs(dir) {
-		t.Errorf("harnessConfigDir = %q; want absolute path", dir)
+		t.Errorf("agentsetup.HarnessConfigDir = %q; want absolute path", dir)
 	}
 }
 
