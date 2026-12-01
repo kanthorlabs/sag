@@ -1300,7 +1300,7 @@ func DXAC72_UpdateNoValueLeak(t *testing.T, ctx context.Context) {
 
 	stdout, stderr, shimDir72, runErr := runSAGSeparateRecorded(t, ctx, "credential", "update", "canary", "--description", "ac72-check")
 	if runErr != nil {
-		t.Fatalf("DXAC72: update: %v", runErr)
+		t.Fatalf("DXAC72: update: %v\nstdout: %s\nstderr: %s", runErr, redactParts(stdout, namedParts), redactParts(stderr, namedParts))
 	}
 	combined := stdout + stderr
 
@@ -1358,4 +1358,13 @@ func DXAC72_UpdateNoValueLeak(t *testing.T, ctx context.Context) {
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("DXAC72: wait idle: %v", err)
 	}
+}
+
+func redactParts(text string, parts map[string]string) string {
+	for _, v := range parts {
+		if v != "" {
+			text = strings.ReplaceAll(text, v, "<redacted>")
+		}
+	}
+	return text
 }
