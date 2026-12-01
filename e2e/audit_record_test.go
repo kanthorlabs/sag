@@ -30,7 +30,7 @@ const (
 	garbageJWT           = "not.a.jwt"
 )
 
-var auditRecordFields = []string{"ts", "request_id", "remote_addr", "sub", "jti", "auth_cause", "resource", "capability", "operation", "sql", "sql_sha256", "rendered_sha256", "decision", "reason", "rows", "bytes", "truncated", "duration_ms", "session_id", "timing_ms", "conn_new"}
+var auditRecordFields = []string{"ts", "request_id", "remote_addr", "sub", "jti", "auth_cause", "resource", "capability", "operation", "sql", "sql_sha256", "rendered_sha256", "decision", "reason", "rows", "bytes", "truncated", "duration_ms", "timing_ms", "conn_new"}
 
 func init() {
 	harness.Register(harness.AC{

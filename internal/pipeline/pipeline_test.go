@@ -218,23 +218,6 @@ func TestUnavailableCauseLogged(t *testing.T) {
 	}
 }
 
-func TestSessionIDInAuditRecord(t *testing.T) {
-	var got audit.Record
-	res := &fakeResource{result: core.Result{}}
-	p := New(Options{
-		Inventory: realInventory(t, entry("main", inventory.StatusServed, res, "ac36")),
-		Audit:     captureAudit(&got),
-	})
-	req := request("ac36", "main")
-	req.SessionID = "sess-abc"
-	if _, err := p.Execute(context.Background(), req); err != nil {
-		t.Fatal(err)
-	}
-	if got.SessionID == nil || *got.SessionID != "sess-abc" {
-		t.Fatalf("session_id = %v; want sess-abc", got.SessionID)
-	}
-}
-
 func TestTimingMSInAuditRecord(t *testing.T) {
 	var got audit.Record
 	res := &fakeResource{result: core.Result{
@@ -264,6 +247,33 @@ func TestConnNewInAuditRecord(t *testing.T) {
 	}
 	if !got.ConnNew {
 		t.Fatalf("conn_new = false; want true")
+	}
+}
+
+func TestTimingSumWithinDurationMS(t *testing.T) {
+	var got audit.Record
+	res := &fakeResource{result: core.Result{
+		Timing: core.Timing{AcquireMS: 5, ValidateMS: 3, ExecuteMS: 11},
+	}}
+	now := time.Now()
+	callCount := 0
+	p := New(Options{
+		Inventory: realInventory(t, entry("main", inventory.StatusServed, res, "ac36")),
+		Audit:     captureAudit(&got),
+		Now: func() time.Time {
+			callCount++
+			if callCount == 1 {
+				return now
+			}
+			return now.Add(25 * time.Millisecond)
+		},
+	})
+	if _, err := p.Execute(context.Background(), request("ac36", "main")); err != nil {
+		t.Fatal(err)
+	}
+	sum := got.TimingMS.Acquire + got.TimingMS.Validate + got.TimingMS.Execute + got.TimingMS.Encode
+	if sum > got.DurationMS {
+		t.Fatalf("sum(timing_ms) = %d > duration_ms = %d", sum, got.DurationMS)
 	}
 }
 

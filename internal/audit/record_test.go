@@ -15,7 +15,7 @@ func TestRecordHasEveryPRDField(t *testing.T) {
 	if err := json.Unmarshal(data, &got); err != nil {
 		t.Fatal(err)
 	}
-	fields := []string{"ts", "request_id", "remote_addr", "sub", "jti", "auth_cause", "resource", "capability", "operation", "sql", "sql_sha256", "rendered_sha256", "decision", "reason", "rows", "bytes", "truncated", "duration_ms", "session_id", "timing_ms", "conn_new"}
+	fields := []string{"ts", "request_id", "remote_addr", "sub", "jti", "auth_cause", "resource", "capability", "operation", "sql", "sql_sha256", "rendered_sha256", "decision", "reason", "rows", "bytes", "truncated", "duration_ms", "timing_ms", "conn_new"}
 	if len(got) != len(fields) {
 		t.Fatalf("record has %d keys; want %d: %s", len(got), len(fields), data)
 	}
@@ -27,7 +27,7 @@ func TestRecordHasEveryPRDField(t *testing.T) {
 	if got["ts"] != "2026-11-25T09:00:00.007Z" {
 		t.Fatalf("ts = %v", got["ts"])
 	}
-	if got["sub"] != nil || got["jti"] != nil || got["auth_cause"] != nil || got["session_id"] != nil {
+	if got["sub"] != nil || got["jti"] != nil || got["auth_cause"] != nil {
 		t.Fatalf("unset claims must encode as null: %s", data)
 	}
 	timing, ok := got["timing_ms"].(map[string]any)

@@ -10,7 +10,6 @@ const (
 
 	ExtraJTI        = "jti"
 	ExtraRemoteAddr = "remote_addr"
-	ExtraSessionID  = "session_id"
 )
 
 type Decision string
@@ -52,7 +51,6 @@ type Record struct {
 	Bytes          int       `json:"bytes"`
 	Truncated      bool      `json:"truncated"`
 	DurationMS     int64     `json:"duration_ms"`
-	SessionID      *string   `json:"session_id"`
 	TimingMS       TimingMS  `json:"timing_ms"`
 	ConnNew        bool      `json:"conn_new"`
 }

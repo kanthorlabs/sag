@@ -33,7 +33,6 @@ type Request struct {
 	Sub        string
 	JTI        string
 	RemoteAddr string
-	SessionID  string
 	Resource   string
 	Capability string
 	Operation  string
@@ -171,7 +170,6 @@ func (p *Pipeline) record(req Request, start time.Time, res core.Result, err err
 		RemoteAddr: req.RemoteAddr,
 		Sub:        optional(req.Sub),
 		JTI:        optional(req.JTI),
-		SessionID:  optional(req.SessionID),
 		Resource:   req.Resource,
 		Capability: req.Capability,
 		Operation:  req.Operation,

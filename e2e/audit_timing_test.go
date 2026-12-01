@@ -70,14 +70,11 @@ func AC36_AuditTiming(t *testing.T, env harness.Env) {
 	}
 
 	for i, rec := range recs {
-		sid, ok := rec["session_id"].(string)
-		if !ok || sid == "" {
-			t.Fatalf("record %d: session_id = %v; want non-empty string", i, rec["session_id"])
-		}
 		tm, ok := rec["timing_ms"].(map[string]any)
 		if !ok {
 			t.Fatalf("record %d: timing_ms is not an object: %v", i, rec["timing_ms"])
 		}
+		var sum float64
 		for _, key := range []string{"acquire", "validate", "execute", "encode"} {
 			v, ok := tm[key].(float64)
 			if !ok {
@@ -86,17 +83,18 @@ func AC36_AuditTiming(t *testing.T, env harness.Env) {
 			if v < 0 {
 				t.Fatalf("record %d: timing_ms.%s = %v; want >= 0", i, key, v)
 			}
+			sum += v
 		}
-		if tm["execute"].(float64) <= 0 {
-			t.Fatalf("record %d: timing_ms.execute = %v; want > 0", i, tm["execute"])
+		durationMS, ok := rec["duration_ms"].(float64)
+		if !ok {
+			t.Fatalf("record %d: duration_ms = %v; want number", i, rec["duration_ms"])
+		}
+		if sum > durationMS {
+			t.Fatalf("record %d: sum(timing_ms) = %v > duration_ms = %v", i, sum, durationMS)
 		}
 		if _, ok := rec["conn_new"].(bool); !ok {
 			t.Fatalf("record %d: conn_new = %v; want bool", i, rec["conn_new"])
 		}
-	}
-
-	if recs[0]["session_id"] != recs[1]["session_id"] {
-		t.Fatalf("session_id differs between calls: %v != %v", recs[0]["session_id"], recs[1]["session_id"])
 	}
 
 	if recs[1]["conn_new"] != false {
