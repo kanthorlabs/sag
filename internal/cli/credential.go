@@ -914,9 +914,18 @@ func credentialCreateDep(args []string, std IO) int {
 		RunSSOLogin: func(ctx context.Context, p string, t *os.File) error {
 			return runSSOLogin(ctx, p, t)
 		},
-		DepReloadFn: makeDepReloadFn(runner),
 		CheckCredentials: func(ctx context.Context, s awssso.SSOSecret) error {
 			return nil
+		},
+		ContainerRun: func(ctx context.Context) (bool, error) {
+			out, err := runner.Run(ctx, nil, "container", "inspect", "--format", "{{.State.Running}}", "sag")
+			if err != nil {
+				return false, nil
+			}
+			return strings.TrimSpace(string(out)) == "true", nil
+		},
+		ServiceStart: func(ctx context.Context, out io.Writer) error {
+			return startFn(ctx, cfg, stepline.New(out))
 		},
 		Out: std.Out,
 		Err: std.Err,

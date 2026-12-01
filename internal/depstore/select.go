@@ -33,3 +33,23 @@ func Select(fromSecret awssso.SSOSecret, stored awssso.SSOSecret, storedFound bo
 	}
 	return fromSecret
 }
+
+func SelectNewest(base awssso.SSOSecret, candidates []awssso.SSOSecret) awssso.SSOSecret {
+	best := base
+	bestExp, bestErr := time.Parse(time.RFC3339, base.ExpiresAt)
+	for _, c := range candidates {
+		if !sameIdentity(base, c) {
+			continue
+		}
+		cExp, cErr := time.Parse(time.RFC3339, c.ExpiresAt)
+		if cErr != nil {
+			continue
+		}
+		if bestErr != nil || cExp.After(bestExp) {
+			best = c
+			bestExp = cExp
+			bestErr = nil
+		}
+	}
+	return best
+}
