@@ -501,6 +501,9 @@ SAG appends one JSON line to `/var/lib/sag/audit/audit-YYYY-MM-DD.jsonl`, mode 0
 | `decision` | `allow` or `deny` |
 | `reason` | Deny or error code, with the rejected node, field, function, or operator name, after the secret scrub (section 10.2) |
 | `rows`, `bytes`, `truncated`, `duration_ms` | Result metadata |
+| `session_id` | MCP session id from the `Mcp-Session-Id` header of the streamable HTTP transport, or `null` when no session id is present. Auth-failure records carry `null`. |
+| `timing_ms` | JSON object with integer keys `acquire`, `validate`, `execute`, and `encode`. Each value is the duration of that phase in milliseconds. `acquire` covers connection acquisition and session setup. `validate` covers static and catalog validation. `execute` covers statement run and row read. `encode` covers result encoding. A phase that did not run has value `0`. |
+| `conn_new` | `true` when the pool opened a new connection for this call. `false` when the pool reused an existing connection or no connection was used. |
 
 Rules:
 
@@ -915,6 +918,7 @@ Do not start a step before every acceptance criterion of the previous step passe
 | AC33 | Inside the container, `stat` shows owner 65532 and mode 0400 for each regular file in `/run/secrets`. The count of regular files equals the count of Podman secrets of the container. | Go e2e subtest `AC33_SecretMounts` with `podman exec`. Only the e2e harness mounts a static busybox, read-only, for `stat`. The product image and the Quadlet file contain no busybox. |
 | AC34 | `podman exec sag sag jwt generate a` without `-t` exits non-zero. | Go e2e subtest `AC34_JWTGenerateNoTTY`. |
 | AC35 | The full suite passes against the container on Linux amd64 for each PostgreSQL major version from 14 to 19. `go build ./...` passes on macOS arm64. | CI job `e2e` with a version matrix: each matrix job runs the integration tier and the e2e suite. CI job `build-macos`. CI job `e2e-report` runs `acreport merge`. A run skips `e2e` and `e2e-report` only when a pass record of the same `e2e` scope hash exists (`docs/plan/testing.md` section 5). Needs a git remote and a push by Ulrich. |
+| AC36 | An allowed `sql query` audit record has `session_id` as a non-empty string, `timing_ms` with keys `acquire`, `validate`, `execute`, `encode` each >= 0, `execute` > 0, and `conn_new` as a bool. A second identical `sql query` call on the same session has `conn_new` false. | Suite. |
 
 ### 15.3 Release v1.1: MySQL adapter
 

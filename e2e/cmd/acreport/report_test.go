@@ -169,7 +169,7 @@ func TestGateFailsOnEarlierLayer(t *testing.T) {
 	}
 }
 
-func TestMarkdownHas35Rows(t *testing.T) {
+func TestMarkdownHas36Rows(t *testing.T) {
 	run := parsed(t, finished("TestE2E/parallel/AC01_ConfigCheckRejects", "fail", 1, "    x.go:1: bad | pipe\n"))
 	r := buildReport(1, []majorRun{{Major: 14, Run: run}, {Major: 17, Run: run}}, e2e.ACTable, nil, reportVersion{Commit: "abc123", Dirty: true, Image: "sha256:feed", ImageVersion: "sag-layer-4-1-gabc123"})
 
@@ -189,8 +189,8 @@ func TestMarkdownHas35Rows(t *testing.T) {
 			rows++
 		}
 	}
-	if rows != 35 {
-		t.Errorf("markdown has %d AC rows, want 35", rows)
+	if rows != 36 {
+		t.Errorf("markdown has %d AC rows, want 36", rows)
 	}
 }
 
@@ -261,7 +261,7 @@ func TestRunExitCodes(t *testing.T) {
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Schema != 1 || got.Layer != 1 || got.Commit != "abc" || got.Image != "sha256:feed" || got.ImageVersion != "v-abc" || !slices.Equal(got.PGMajors, []int{14, 17}) || len(got.ACs) != 35 || !got.Gate.Passed {
+	if got.Schema != 1 || got.Layer != 1 || got.Commit != "abc" || got.Image != "sha256:feed" || got.ImageVersion != "v-abc" || !slices.Equal(got.PGMajors, []int{14, 17}) || len(got.ACs) != 36 || !got.Gate.Passed {
 		t.Errorf("report = %+v", got)
 	}
 	if _, err := os.Stat(filepath.Join(out, "ac-report.md")); err != nil {

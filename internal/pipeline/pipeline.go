@@ -33,6 +33,7 @@ type Request struct {
 	Sub        string
 	JTI        string
 	RemoteAddr string
+	SessionID  string
 	Resource   string
 	Capability string
 	Operation  string
@@ -119,7 +120,14 @@ func (p *Pipeline) execute(ctx context.Context, req Request) (core.Result, error
 	if err != nil {
 		return core.Result{}, err
 	}
-	return p.stages.postexec(res, lim, entry.Redact), nil
+	tEncode := p.opts.Now()
+	applied := p.stages.postexec(res, lim, entry.Redact)
+	applied.Timing.EncodeMS = p.opts.Now().Sub(tEncode).Milliseconds()
+	applied.Timing.AcquireMS = res.Timing.AcquireMS
+	applied.Timing.ValidateMS = res.Timing.ValidateMS
+	applied.Timing.ExecuteMS = res.Timing.ExecuteMS
+	applied.ConnNew = res.ConnNew
+	return applied, nil
 }
 
 func (p *Pipeline) finish(req Request, start time.Time, res core.Result, err error) (core.Result, error) {
@@ -163,11 +171,19 @@ func (p *Pipeline) record(req Request, start time.Time, res core.Result, err err
 		RemoteAddr: req.RemoteAddr,
 		Sub:        optional(req.Sub),
 		JTI:        optional(req.JTI),
+		SessionID:  optional(req.SessionID),
 		Resource:   req.Resource,
 		Capability: req.Capability,
 		Operation:  req.Operation,
 		Decision:   audit.DecisionAllow,
 		DurationMS: p.opts.Now().Sub(start).Milliseconds(),
+		TimingMS: audit.TimingMS{
+			Acquire:  res.Timing.AcquireMS,
+			Validate: res.Timing.ValidateMS,
+			Execute:  res.Timing.ExecuteMS,
+			Encode:   res.Timing.EncodeMS,
+		},
+		ConnNew: res.ConnNew,
 	}
 	trace := res.Trace
 	if err != nil {

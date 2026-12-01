@@ -76,11 +76,12 @@ func runSessionGuard(ctx context.Context, c *pgx.Conn) error {
 }
 
 func (p *pool) Acquire(ctx context.Context) (sql.Conn, error) {
+	before := p.p.Stat().NewConnsCount()
 	c, err := p.p.Acquire(ctx)
 	if err != nil {
 		return nil, acquireError(ctx, err)
 	}
-	return &conn{pooled: c, pc: c.Conn()}, nil
+	return &conn{pooled: c, pc: c.Conn(), isNew: p.p.Stat().NewConnsCount() > before}, nil
 }
 
 func (p *pool) Dedicated(ctx context.Context) (sql.Conn, error) {
@@ -115,7 +116,10 @@ func acquireError(ctx context.Context, err error) error {
 type conn struct {
 	pooled *pgxpool.Conn
 	pc     *pgx.Conn
+	isNew  bool
 }
+
+func (c *conn) IsNew() bool { return c.isNew }
 
 func (c *conn) Query(ctx context.Context, text string, args ...any) (sql.Rows, error) {
 	r, err := c.pc.Query(ctx, text, args...)

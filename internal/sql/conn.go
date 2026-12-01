@@ -17,6 +17,7 @@ type Conn interface {
 	Exec(ctx context.Context, text string) error
 	Release()
 	Close() error
+	IsNew() bool
 }
 
 type Rows interface {

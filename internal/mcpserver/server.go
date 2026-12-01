@@ -92,6 +92,7 @@ func toolRequest(req *mcp.CallToolRequest, id string) pipeline.Request {
 		Sub:        subject(req),
 		JTI:        tokenExtra(req, audit.ExtraJTI),
 		RemoteAddr: tokenExtra(req, audit.ExtraRemoteAddr),
+		SessionID:  req.Session.ID(),
 	}
 }
 

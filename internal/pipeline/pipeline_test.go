@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kanthorlabs/sag/internal/audit"
 	"github.com/kanthorlabs/sag/internal/core"
 	"github.com/kanthorlabs/sag/internal/inventory"
 )
@@ -215,4 +216,64 @@ func TestUnavailableCauseLogged(t *testing.T) {
 	if !strings.Contains(buf.String(), `"request_id":"req-1"`) || !strings.Contains(buf.String(), "connection refused") {
 		t.Fatalf("log = %s; want the request id and the cause", buf.String())
 	}
+}
+
+func TestSessionIDInAuditRecord(t *testing.T) {
+	var got audit.Record
+	res := &fakeResource{result: core.Result{}}
+	p := New(Options{
+		Inventory: realInventory(t, entry("main", inventory.StatusServed, res, "ac36")),
+		Audit:     captureAudit(&got),
+	})
+	req := request("ac36", "main")
+	req.SessionID = "sess-abc"
+	if _, err := p.Execute(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if got.SessionID == nil || *got.SessionID != "sess-abc" {
+		t.Fatalf("session_id = %v; want sess-abc", got.SessionID)
+	}
+}
+
+func TestTimingMSInAuditRecord(t *testing.T) {
+	var got audit.Record
+	res := &fakeResource{result: core.Result{
+		Timing: core.Timing{AcquireMS: 5, ValidateMS: 3, ExecuteMS: 11, EncodeMS: 2},
+	}}
+	p := New(Options{
+		Inventory: realInventory(t, entry("main", inventory.StatusServed, res, "ac36")),
+		Audit:     captureAudit(&got),
+	})
+	if _, err := p.Execute(context.Background(), request("ac36", "main")); err != nil {
+		t.Fatal(err)
+	}
+	if got.TimingMS.Acquire != 5 || got.TimingMS.Validate != 3 || got.TimingMS.Execute != 11 {
+		t.Fatalf("timing_ms = %+v; want acquire=5 validate=3 execute=11", got.TimingMS)
+	}
+}
+
+func TestConnNewInAuditRecord(t *testing.T) {
+	var got audit.Record
+	res := &fakeResource{result: core.Result{ConnNew: true}}
+	p := New(Options{
+		Inventory: realInventory(t, entry("main", inventory.StatusServed, res, "ac36")),
+		Audit:     captureAudit(&got),
+	})
+	if _, err := p.Execute(context.Background(), request("ac36", "main")); err != nil {
+		t.Fatal(err)
+	}
+	if !got.ConnNew {
+		t.Fatalf("conn_new = false; want true")
+	}
+}
+
+type capturer struct{ rec *audit.Record }
+
+func (c *capturer) Append(rec audit.Record) error {
+	*c.rec = rec
+	return nil
+}
+
+func captureAudit(rec *audit.Record) audit.Writer {
+	return &capturer{rec: rec}
 }
