@@ -1,4 +1,4 @@
-exit:2
+exit:0
 --- stdout ---
+usage: sag service start
 --- stderr ---
-sag: service start: unexpected arguments
