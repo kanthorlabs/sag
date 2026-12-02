@@ -173,7 +173,7 @@ func DXAC03_BootstrapIdempotent(t *testing.T, ctx context.Context) {
 		Timeout: 5 * time.Second,
 	}
 
-	garbageReq, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp", nil)
+	garbageReq, _ := http.NewRequestWithContext(ctx, http.MethodPost, dxh.SuiteNames().MCPURL(), nil)
 	garbageReq.Header.Set("Authorization", "Bearer garbage.invalid.token")
 	garbageResp, err := client.Do(garbageReq)
 	if err != nil {
@@ -184,7 +184,7 @@ func DXAC03_BootstrapIdempotent(t *testing.T, ctx context.Context) {
 		t.Fatalf("POST /mcp with garbage token: status = %d; want 401", garbageResp.StatusCode)
 	}
 
-	validReq, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp", nil)
+	validReq, _ := http.NewRequestWithContext(ctx, http.MethodPost, dxh.SuiteNames().MCPURL(), nil)
 	validReq.Header.Set("Authorization", "Bearer "+jwt)
 	validResp, err := client.Do(validReq)
 	if err != nil {
