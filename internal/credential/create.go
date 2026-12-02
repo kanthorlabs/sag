@@ -106,7 +106,7 @@ func Create(ctx context.Context, opts CreateOptions) error {
 		return err
 	}
 	if !running {
-		return errors.New("container sag stopped; run sag service start")
+		return fmt.Errorf("container %s stopped; run sag service start", resolveCreateInstance(opts).Container())
 	}
 
 	cred, err := readValue(opts, ck.CredentialPrompt())
