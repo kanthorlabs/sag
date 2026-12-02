@@ -209,7 +209,7 @@ func readAgentJWT(t *testing.T, ctx context.Context, agent string) string {
 	t.Helper()
 	gd := t.TempDir()
 	bd := t.TempDir()
-	tty, err := dxh.StartTTY(ctx, gd, bd, "podman", "exec", "-it", "sag", "sag", "jwt", "generate", agent)
+	tty, err := dxh.StartTTY(ctx, gd, bd, "podman", "exec", "-it", dxh.SuiteNames().Container(), "sag", "jwt", "generate", agent)
 	if err != nil {
 		t.Fatalf("DXAC32: start jwt tty: %v", err)
 	}
@@ -257,7 +257,7 @@ func queryAWSResourceState(ctx context.Context, client *http.Client, jwt, resour
 	if err != nil {
 		return "request: " + err.Error()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dxh.SuiteNames().MCPURL(), bytes.NewReader(body))
 	if err != nil {
 		return "request: " + err.Error()
 	}

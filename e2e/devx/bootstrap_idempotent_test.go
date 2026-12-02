@@ -71,7 +71,7 @@ func DXAC03_BootstrapIdempotent(t *testing.T, ctx context.Context) {
 
 	groupDir := t.TempDir()
 	binDir := t.TempDir()
-	tty, err := dxh.StartTTY(ctx, groupDir, binDir, "podman", "exec", "-it", "sag", "sag", "jwt", "generate", "dx03-agent")
+	tty, err := dxh.StartTTY(ctx, groupDir, binDir, "podman", "exec", "-it", dxh.SuiteNames().Container(), "sag", "jwt", "generate", "dx03-agent")
 	if err != nil {
 		t.Fatalf("start jwt generate tty: %v", err)
 	}
@@ -100,7 +100,7 @@ func DXAC03_BootstrapIdempotent(t *testing.T, ctx context.Context) {
 	}
 	masterKeyCreatedAt := strings.TrimSpace(string(secretOut))
 
-	ctrOut, err := r.Output(ctx, "podman", "container", "inspect", "sag", "--format", "{{.Id}} {{.State.StartedAt}}")
+	ctrOut, err := r.Output(ctx, "podman", "container", "inspect", dxh.SuiteNames().Container(), "--format", "{{.Id}} {{.State.StartedAt}}")
 	if err != nil {
 		t.Fatalf("container inspect sag: %v", err)
 	}
@@ -136,9 +136,9 @@ func DXAC03_BootstrapIdempotent(t *testing.T, ctx context.Context) {
 		t.Fatalf("second bootstrap: 'skip tailscale command absent; loopback only' count = %d; want 1; output:\n%s", skipCount, out)
 	}
 
-	okPortCount := strings.Count(string(out), "ok port-8443")
+	okPortCount := strings.Count(string(out), "ok port-"+dxh.SuiteNames().PortStr())
 	if okPortCount != 1 {
-		t.Fatalf("second bootstrap: 'ok port-8443' count = %d; want 1; output:\n%s", okPortCount, out)
+		t.Fatalf("second bootstrap: 'ok port-%s' count = %d; want 1; output:\n%s", dxh.SuiteNames().PortStr(), okPortCount, out)
 	}
 
 	secretOut2, err := r.Output(ctx, "podman", "secret", "inspect", "sag-master-key", "--format", "{{.CreatedAt}}")
@@ -149,7 +149,7 @@ func DXAC03_BootstrapIdempotent(t *testing.T, ctx context.Context) {
 		t.Fatalf("master-key CreatedAt changed: before=%q after=%q", masterKeyCreatedAt, got)
 	}
 
-	ctrOut2, err := r.Output(ctx, "podman", "container", "inspect", "sag", "--format", "{{.Id}} {{.State.StartedAt}}")
+	ctrOut2, err := r.Output(ctx, "podman", "container", "inspect", dxh.SuiteNames().Container(), "--format", "{{.Id}} {{.State.StartedAt}}")
 	if err != nil {
 		t.Fatalf("container inspect sag after second bootstrap: %v", err)
 	}

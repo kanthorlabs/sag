@@ -36,7 +36,7 @@ func DXAC18_DeleteNoTerminal(t *testing.T, ctx context.Context) {
 	}
 
 	r := dxh.NewRunner()
-	if _, err := r.Output(ctx, "podman", "exec", "sag", "sag", "resource", "test", "canary"); err != nil {
+	if _, err := r.Output(ctx, "podman", "exec", dxh.SuiteNames().Container(), "sag", "resource", "test", "canary"); err != nil {
 		t.Fatalf("DXAC18: resource test canary: %v", err)
 	}
 }
