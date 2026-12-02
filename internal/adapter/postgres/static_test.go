@@ -256,6 +256,9 @@ func TestExplainGrantStillRejectsUnmapped(t *testing.T) {
 	assertGrantReason(t, "EXPLAIN (SETTINGS) SELECT 1", withGrant, "explain_option:settings")
 	assertGrantReason(t, "EXPLAIN (WAL) SELECT 1", withGrant, "explain_option:wal")
 	assertGrantReason(t, "EXPLAIN (GENERIC_PLAN) SELECT 1", withGrant, "explain_option:generic_plan")
+	assertGrantReason(t, "EXPLAIN (SERIALIZE) SELECT 1", withGrant, "explain_option:serialize")
+	assertGrantReason(t, "EXPLAIN (MEMORY) SELECT 1", withGrant, "explain_option:memory")
+	assertGrantReason(t, "EXPLAIN (ANALYZE, SETTINGS) SELECT 1", withGrant, "explain_option:settings")
 }
 
 func TestExplainGrantStillRejectsWriteStatements(t *testing.T) {

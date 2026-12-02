@@ -247,3 +247,19 @@ func TestDeepTreeRejected(t *testing.T) {
 		assertStaticReason(t, shapes["plus"](246), "depth:500")
 	})
 }
+
+func dialectWithGrant(grant string) *dialect {
+	return newDialect(core.ResourceConfig{Grants: []string{grant}}, approval.Target{})
+}
+
+func TestExplainGrantValidateAndRender(t *testing.T) {
+	d := dialectWithGrant("explain-analyze")
+	text := "EXPLAIN (ANALYZE, BUFFERS, TIMING, SUMMARY) SELECT 1"
+	tree := mustParseTree(t, text)
+	if err := d.ValidateStatic(tree); err != nil {
+		t.Fatalf("ValidateStatic(%q) = %v; want nil", text, err)
+	}
+	if _, err := d.Render(tree); err != nil {
+		t.Fatalf("Render(%q) = %v; want nil", text, err)
+	}
+}
