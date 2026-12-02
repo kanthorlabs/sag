@@ -29,20 +29,21 @@ func ParseServeStatus(data []byte) (ServeStatus, error) {
 }
 
 func HasTCP8443(s ServeStatus) bool {
-	_, ok := s.TCP["8443"]
+	_, ok := s.TCP[SuiteNames().PortStr()]
 	return ok
 }
 
 func HasSAGRule(s ServeStatus) bool {
-	entry, ok := s.TCP["8443"]
+	names := SuiteNames()
+	entry, ok := s.TCP[names.PortStr()]
 	if !ok {
 		return false
 	}
-	if entry.TCPForward != "127.0.0.1:8443" {
+	if entry.TCPForward != names.TCPForward() {
 		return false
 	}
 	for k, v := range s.AllowFunnel {
-		if strings.HasSuffix(k, ":8443") && v {
+		if strings.HasSuffix(k, ":"+names.PortStr()) && v {
 			return false
 		}
 	}

@@ -6,5 +6,5 @@ import (
 )
 
 func UserJournal(ctx context.Context, r Runner, n int) ([]byte, error) {
-	return r.Output(ctx, "journalctl", "--user", "-u", "sag", "-n", fmt.Sprintf("%d", n))
+	return r.Output(ctx, "journalctl", "--user", "-u", SuiteNames().SystemdUnit(), "-n", fmt.Sprintf("%d", n))
 }

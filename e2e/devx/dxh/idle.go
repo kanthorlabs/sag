@@ -12,7 +12,7 @@ const idleTimeout = 90 * time.Second
 func WaitLaunchAgentIdle(ctx context.Context, r Runner, uid string) error {
 	deadline := time.Now().Add(idleTimeout)
 	for {
-		out, err := r.Output(ctx, "launchctl", "print", "gui/"+uid+"/net.kanthorlabs.sag")
+		out, err := r.Output(ctx, "launchctl", "print", "gui/"+uid+"/"+SuiteNames().LaunchAgent())
 		if err != nil || strings.Contains(string(out), "state = not running") {
 			return nil
 		}

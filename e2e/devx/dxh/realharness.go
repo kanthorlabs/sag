@@ -127,11 +127,11 @@ func ParsePiMCPListSAG(output string) error {
 		return fmt.Errorf("parse pi mcp list --json: %w", err)
 	}
 	for _, s := range resp.Servers {
-		if s.Name == "sag" {
+		if s.Name == SuiteNames().Name {
 			if s.State == "connected" {
 				return nil
 			}
-			return fmt.Errorf("sag mcp server state = %q; want connected", s.State)
+			return fmt.Errorf("%s mcp server state = %q; want connected", SuiteNames().Name, s.State)
 		}
 	}
 	return fmt.Errorf("sag mcp server not found in pi mcp list --json output")
