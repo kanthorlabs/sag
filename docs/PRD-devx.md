@@ -1426,7 +1426,7 @@ instance:
   image: docker.io/kanthorlabs/sag:main   # default: the image that the release selects
 ```
 
-Absent fields take their default values. A set `image` overrides the image that the release selects for `sag service start` and the Quadlet file. An absent `instance` section gives all defaults. The live install needs no migration.
+Absent fields take their default values. A set `image` overrides the image that the release selects for `bootstrap`, `sag service start`, and the Quadlet file. An absent `instance` section gives all defaults. The live install needs no migration.
 
 **Name derivation.** `internal/instance` derives every host-visible identifier from `instance.name`:
 

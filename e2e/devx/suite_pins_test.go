@@ -20,7 +20,7 @@ func TestDevxPins(t *testing.T) {
 		t.Fatalf("find free port: %v", err)
 	}
 	sagCfgDir := t.TempDir()
-	suiteInst := instance.Names{Name: dxh.SuiteInstanceName, Port: freePort}
+	suiteInst := instance.Names{Name: dxh.SuiteInstanceName, Port: freePort, Image: dxh.TestImage}
 	if err := dxh.WriteSuiteConfig(sagCfgDir, suiteInst); err != nil {
 		t.Fatalf("write suite config: %v", err)
 	}
@@ -63,14 +63,12 @@ func TestDevxPins(t *testing.T) {
 	cleanup := dxh.SuiteEntry(t, r, pcfg, tcfg, markerFile)
 	defer cleanup()
 
-	tagImage := func() error { return dxh.GroupSetupImage(ctx, r) }
-
-	dxh.RunGroup(t, ctx, r, tcfg, "pins", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "pins", nil, func(t *testing.T) {
 		t.Run("DXAC06_InstallApproval", func(t *testing.T) { DXAC06_InstallApproval(t, ctx) })
 		t.Run("DXAC07_ReleaseChecksum", func(t *testing.T) { DXAC07_ReleaseChecksum(t, ctx) })
 	})
 
-	dxh.RunGroup(t, ctx, r, tcfg, "version-rule", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "version-rule", nil, func(t *testing.T) {
 		t.Run("DXAC08_VersionRule", func(t *testing.T) { DXAC08_VersionRule(t, ctx) })
 	})
 }

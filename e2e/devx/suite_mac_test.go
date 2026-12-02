@@ -22,7 +22,7 @@ func TestDevxMac(t *testing.T) {
 		t.Fatalf("find free port: %v", err)
 	}
 	sagCfgDir := t.TempDir()
-	suiteInst := instance.Names{Name: dxh.SuiteInstanceName, Port: freePort}
+	suiteInst := instance.Names{Name: dxh.SuiteInstanceName, Port: freePort, Image: dxh.TestImage}
 	if err := dxh.WriteSuiteConfig(sagCfgDir, suiteInst); err != nil {
 		t.Fatalf("write suite config: %v", err)
 	}
@@ -62,8 +62,6 @@ func TestDevxMac(t *testing.T) {
 	cleanup := dxh.SuiteEntry(t, r, pcfg, tcfg, markerFile)
 	defer cleanup()
 
-	tagImage := func() error { return dxh.GroupSetupImage(ctx, r) }
-
 	groups := []struct {
 		name  string
 		tests []string
@@ -74,7 +72,7 @@ func TestDevxMac(t *testing.T) {
 		{"mactailscale", []string{"DXAC52_MacTailscale"}},
 	}
 	for _, g := range groups {
-		dxh.RunGroup(t, ctx, r, tcfg, g.name, tagImage, func(t *testing.T) {
+		dxh.RunGroup(t, ctx, r, tcfg, g.name, nil, func(t *testing.T) {
 			for _, name := range g.tests {
 				fn := macTests[name]
 				t.Run(name, func(t *testing.T) {
