@@ -17,6 +17,7 @@ type Trace struct {
 	Input          string
 	InputSHA256    string
 	RenderedSHA256 string
+	Grants         []string
 }
 
 type Timing struct {
