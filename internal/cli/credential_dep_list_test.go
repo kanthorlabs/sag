@@ -82,7 +82,7 @@ func TestCredentialListDepsSection(t *testing.T) {
 	}, nil)
 
 	std, out, _ := newDepListIO()
-	code := credentialList(nil, std)
+	code := callCredentialList(nil, std)
 	if code != ExitOK {
 		t.Fatalf("credentialList = %d; want %d", code, ExitOK)
 	}
@@ -114,7 +114,7 @@ server:
 	withFakeList(t, nil, nil)
 
 	std, out, _ := newDepListIO()
-	code := credentialList(nil, std)
+	code := callCredentialList(nil, std)
 	if code != ExitOK {
 		t.Fatalf("credentialList = %d; want %d", code, ExitOK)
 	}
@@ -134,7 +134,7 @@ func TestCredentialListNoCreditHasDeps(t *testing.T) {
 	withFakeList(t, nil, nil)
 
 	std, out, _ := newDepListIO()
-	code := credentialList(nil, std)
+	code := callCredentialList(nil, std)
 	if code != ExitOK {
 		t.Fatalf("credentialList = %d; want %d", code, ExitOK)
 	}
@@ -162,7 +162,7 @@ func TestCredentialListDepsStateUnknownWhenDaemonUnreachable(t *testing.T) {
 	withFakeList(t, nil, nil)
 
 	std, out, _ := newDepListIO()
-	code := credentialList(nil, std)
+	code := callCredentialList(nil, std)
 	if code != ExitOK {
 		t.Fatalf("credentialList = %d; want ExitOK", code)
 	}
@@ -184,13 +184,13 @@ func TestCredentialListDepTargetNeverInTextOrJSON(t *testing.T) {
 	const targetValue = "i-0123456789abcdef0"
 
 	stdText, outText, _ := newDepListIO()
-	credentialList(nil, stdText)
+	callCredentialList(nil, stdText)
 	if strings.Contains(outText.String(), targetValue) {
 		t.Errorf("target value appeared in text output:\n%s", outText.String())
 	}
 
 	stdJSON, outJSON, _ := newDepListIO()
-	credentialList([]string{"--json"}, stdJSON)
+	callCredentialList([]string{"--json"}, stdJSON)
 	if strings.Contains(outJSON.String(), targetValue) {
 		t.Errorf("target value appeared in JSON output:\n%s", outJSON.String())
 	}
@@ -209,7 +209,7 @@ func TestCredentialListDepsJSONFormat(t *testing.T) {
 	}, nil)
 
 	std, out, _ := newDepListIO()
-	code := credentialList([]string{"--json"}, std)
+	code := callCredentialList([]string{"--json"}, std)
 	if code != ExitOK {
 		t.Fatalf("credentialList --json = %d; want %d", code, ExitOK)
 	}
@@ -249,7 +249,7 @@ func TestCredentialListDepsJSONUsedBy(t *testing.T) {
 	withFakeList(t, nil, nil)
 
 	std, out, _ := newDepListIO()
-	credentialList([]string{"--json"}, std)
+	callCredentialList([]string{"--json"}, std)
 
 	var result struct {
 		Dependencies []map[string]any `json:"dependencies"`
@@ -277,7 +277,7 @@ func TestCredentialInspectDep(t *testing.T) {
 	withFakeInspect(t, credential.Entry{}, credential.ErrResourceNotFound)
 
 	std, out, _ := newDepListIO()
-	code := credentialInspect([]string{"bastion"}, std)
+	code := callCredentialInspect([]string{"bastion"}, std)
 	if code != ExitOK {
 		t.Fatalf("credentialInspect bastion = %d; want %d", code, ExitOK)
 	}
@@ -306,13 +306,13 @@ func TestCredentialInspectDepTargetNeverInOutput(t *testing.T) {
 	const targetValue = "i-0123456789abcdef0"
 
 	stdText, outText, _ := newDepListIO()
-	credentialInspect([]string{"bastion"}, stdText)
+	callCredentialInspect([]string{"bastion"}, stdText)
 	if strings.Contains(outText.String(), targetValue) {
 		t.Errorf("target in text output: %s", outText.String())
 	}
 
 	stdJSON, outJSON, _ := newDepListIO()
-	credentialInspect([]string{"bastion", "--json"}, stdJSON)
+	callCredentialInspect([]string{"bastion", "--json"}, stdJSON)
 	if strings.Contains(outJSON.String(), targetValue) {
 		t.Errorf("target in JSON output: %s", outJSON.String())
 	}
@@ -329,7 +329,7 @@ func TestCredentialInspectDepJSONFields(t *testing.T) {
 	withFakeInspect(t, credential.Entry{}, credential.ErrResourceNotFound)
 
 	std, out, _ := newDepListIO()
-	code := credentialInspect([]string{"bastion", "--json"}, std)
+	code := callCredentialInspect([]string{"bastion", "--json"}, std)
 	if code != ExitOK {
 		t.Fatalf("credentialInspect bastion --json = %d; want %d", code, ExitOK)
 	}

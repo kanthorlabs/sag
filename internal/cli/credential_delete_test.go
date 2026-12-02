@@ -126,7 +126,7 @@ func withDeleteFakeTTY(t *testing.T, name string) {
 func TestCredentialDeleteExitCodes(t *testing.T) {
 	t.Run("exit2_flag", func(t *testing.T) {
 		std := IO{Out: io.Discard, Err: &bytes.Buffer{}}
-		code := credentialDelete([]string{"--yes", "myres"}, std)
+		code := callCredentialDelete([]string{"--yes", "myres"}, std)
 		if code != ExitUsage {
 			t.Errorf("want ExitUsage(2), got %d", code)
 		}
@@ -146,7 +146,7 @@ func TestCredentialDeleteExitCodes(t *testing.T) {
 		t.Cleanup(func() { openTTY = oldTTY })
 
 		std := IO{Out: io.Discard, Err: &bytes.Buffer{}}
-		code := credentialDelete([]string{"myres"}, std)
+		code := callCredentialDelete([]string{"myres"}, std)
 		if code != ExitRefusal {
 			t.Errorf("want ExitRefusal(3), got %d", code)
 		}
@@ -165,7 +165,7 @@ func TestCredentialDeleteExitCodes(t *testing.T) {
 		withFakeCfgErr(t, errors.New("build failed"))
 
 		std := IO{Out: io.Discard, Err: &bytes.Buffer{}}
-		code := credentialDelete([]string{"myres"}, std)
+		code := callCredentialDelete([]string{"myres"}, std)
 		if code != ExitFailure {
 			t.Errorf("want ExitFailure(1), got %d", code)
 		}
@@ -197,7 +197,7 @@ func TestCredentialDeleteExitCodes(t *testing.T) {
 		t.Cleanup(func() { startFn = oldStart })
 
 		std := IO{Out: io.Discard, Err: &bytes.Buffer{}}
-		code := credentialDelete([]string{"deltest"}, std)
+		code := callCredentialDelete([]string{"deltest"}, std)
 		if code != ExitRefusal {
 			t.Errorf("want ExitRefusal(3) for wrong name, got %d", code)
 		}
@@ -235,7 +235,7 @@ func TestDeleteChildProcessArgLists(t *testing.T) {
 			t.Cleanup(func() { startFn = oldStart })
 
 			std := IO{Out: io.Discard, Err: &bytes.Buffer{}}
-			code := credentialDelete([]string{"deltest"}, std)
+			code := callCredentialDelete([]string{"deltest"}, std)
 			if code != ExitOK {
 				t.Fatalf("credentialDelete = %d; want ExitOK; stderr: %s",
 					code, std.Err.(*bytes.Buffer).String())

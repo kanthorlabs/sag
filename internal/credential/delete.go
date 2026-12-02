@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -23,10 +22,7 @@ import (
 	"github.com/kanthorlabs/sag/internal/testhook"
 )
 
-var (
-	ErrDeleteFlagRejected = errors.New("--yes, --stdin, and --json are not accepted")
-	ErrDeleteWrongName    = errors.New("typed name does not match; no change")
-)
+var ErrDeleteWrongName = errors.New("typed name does not match; no change")
 
 type DeleteOptions struct {
 	CfgDir        string
@@ -46,32 +42,6 @@ func resolveDeleteInstance(opts DeleteOptions) instance.Names {
 		return instance.Default()
 	}
 	return opts.Instance
-}
-
-func ParseDeleteArgs(args []string) (string, error) {
-	fset := flag.NewFlagSet("credential delete", flag.ContinueOnError)
-	fset.SetOutput(io.Discard)
-	var yes, stdin, jsonOut bool
-	fset.BoolVar(&yes, "yes", false, "")
-	fset.BoolVar(&stdin, "stdin", false, "")
-	fset.BoolVar(&jsonOut, "json", false, "")
-
-	if err := fset.Parse(args); err != nil {
-		return "", ErrDeleteFlagRejected
-	}
-	var rejected bool
-	fset.Visit(func(f *flag.Flag) {
-		if f.Name == "yes" || f.Name == "stdin" || f.Name == "json" {
-			rejected = true
-		}
-	})
-	if rejected {
-		return "", ErrDeleteFlagRejected
-	}
-	if fset.NArg() != 1 {
-		return "", fmt.Errorf("expected exactly one argument <name>")
-	}
-	return fset.Arg(0), nil
 }
 
 type ownedSecret struct {

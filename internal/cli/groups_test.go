@@ -219,7 +219,7 @@ func TestDeleteGroupStorageWired(t *testing.T) {
 	t.Cleanup(func() { startFn = oldStart })
 
 	std := IO{Out: io.Discard, Err: &bytes.Buffer{}}
-	code := credentialDelete([]string{"grptest"}, std)
+	code := callCredentialDelete([]string{"grptest"}, std)
 	if code != ExitOK {
 		t.Fatalf("credentialDelete = %d; want ExitOK; stderr: %s",
 			code, std.Err.(*bytes.Buffer).String())
