@@ -105,8 +105,7 @@ func testHostGuards(t *testing.T, ctx context.Context, groupDir, binDir string) 
 				for _, args := range hostCmds {
 					args := args
 					label := strings.Join(args[1:], " ")
-					sudoArgs := append([]string{"-n"}, args...)
-					cmd := exec.CommandContext(ctx, "sudo", sudoArgs...)
+					cmd := exec.CommandContext(ctx, "unshare", append([]string{"-r"}, args...)...)
 					out, err := cmd.CombinedOutput()
 					var exitErr2 *exec.ExitError
 					if !errors.As(err, &exitErr2) {
