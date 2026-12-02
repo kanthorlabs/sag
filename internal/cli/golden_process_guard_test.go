@@ -20,6 +20,7 @@ func blockHostProcesses(t *testing.T) {
 	}
 	oldStream, oldTTY, oldForward := runPodmanStream, execHostTTY, execHostForward
 	oldBootstrap, oldStart, oldStop := runBootstrap, startFn, stopFn
+	oldBuildCfg, oldBuildCfgNoLock := buildCfgFn, buildCfgNoLockFn
 	runPodmanStream = func(context.Context, io.Writer, io.Writer, string, []string) error {
 		reached("podman stream")
 		return errGoldenProcess
@@ -44,8 +45,17 @@ func blockHostProcesses(t *testing.T) {
 		reached("service stop")
 		return errGoldenProcess
 	}
+	buildCfgFn = func() (service.Config, func(), error) {
+		reached("host config load")
+		return service.Config{}, func() {}, errGoldenProcess
+	}
+	buildCfgNoLockFn = func() (service.Config, func(), error) {
+		reached("host config load")
+		return service.Config{}, func() {}, errGoldenProcess
+	}
 	t.Cleanup(func() {
 		runPodmanStream, execHostTTY, execHostForward = oldStream, oldTTY, oldForward
 		runBootstrap, startFn, stopFn = oldBootstrap, oldStart, oldStop
+		buildCfgFn, buildCfgNoLockFn = oldBuildCfg, oldBuildCfgNoLock
 	})
 }

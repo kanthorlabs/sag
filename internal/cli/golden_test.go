@@ -344,33 +344,17 @@ func TestGolden(t *testing.T) {
 		{name: "resource_test_all_with_name", args: []string{"resource", "test", "--all", "extra"}, mode: ModeContainer},
 		{name: "resource_test_two_names", args: []string{"resource", "test", "name1", "name2"}, mode: ModeContainer},
 
-		// flags-after-name: current behavior before interspersed parsing
 		// credential create x --kind postgres --bogus: flag error before buildCfgFn
 		{name: "credential_create_name_bad_flag", args: []string{"credential", "create", "x", "--kind", "postgres", "--bogus"}, mode: ModeContainer},
-		// credential inspect x --bogus: flag error before buildCfgNoLockFn
 		{name: "credential_inspect_name_bad_flag", args: []string{"credential", "inspect", "x", "--bogus"}, mode: ModeContainer},
-		// credential inspect --json x: "--json" treated as name, "x" is extra arg → ExitUsage (before buildCfgNoLockFn)
-		{name: "credential_inspect_flag_before_name", args: []string{"credential", "inspect", "--json", "x"}, mode: ModeContainer},
+
+		{name: "credential_list_dashdash_extra", args: []string{"credential", "list", "--", "extra"}, mode: ModeContainer},
+		{name: "credential_inspect_json_no_name", args: []string{"credential", "inspect", "--json"}, mode: ModeContainer},
+		{name: "credential_delete_name_bad_flag", args: []string{"credential", "delete", "res", "--bogus"}, mode: ModeHost},
+		{name: "credential_delete_dashdash_twoargs", args: []string{"credential", "delete", "--", "res", "extra"}, mode: ModeHost},
 	}
 
 	// Dropped cases (would reach real Podman, config lock, or network calls):
-	//   agent_issue_one_arg           — agentIssue("sub") calls loadAgentIssuer → config.Load
-	//   agent_issue_help_flag         — agentIssue("--help") reaches loadAgentIssuer → config.Load
-	//   credential_refresh_expired    — --expired flag causes config load before error
-	//   credential_delete_name        — credentialDelete("res") calls openTTY → /dev/tty
-	//   credential_list_ok            — credentialList() calls buildCfgNoLockFn → config/podman
-	//   credential_inspect_name       — credentialInspect("res") calls buildCfgNoLockFn → config
-	//   credential_inspect_name_json  — credentialInspect("res --json") calls buildCfgNoLockFn → config
-	//   dep_status                    — depStatus() dials reload socket immediately
-	//   dep_status_help_flag          — depStatus() dials socket before any arg check
-	//   dep_reload_dep                — depReload("dep") dials reload socket
-	//   dep_reload_help_flag          — depReload("--help") reaches socket dial
-	//   service_start/stop_ok         — reach systemctl via buildCfgFn
-	//   logs_daemon/audit_ok          — reach log files or systemd via buildCfgNoLockFn
-	//   extension_revoke              — loadHostPodmanPath → host state
-	//   extension_revoke_help_flag    — 1-arg case reaches loadApprovals
-	//   resource_test_name            — runPreflight → config load
-	//   resource_test_help_flag       — 1-arg "--help" reaches runPreflight → config load
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

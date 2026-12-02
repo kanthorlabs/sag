@@ -18,6 +18,22 @@ import (
 	"github.com/kanthorlabs/sag/internal/service"
 )
 
+func callCredentialList(args []string, std IO) int {
+	fs := credentialListNewFlags()
+	positionals, _ := parseInterspersed(fs, args)
+	return credentialListRun(fs, positionals, std)
+}
+
+func callCredentialInspect(args []string, std IO) int {
+	fs := credentialInspectNewFlags()
+	positionals, _ := parseInterspersed(fs, args)
+	return credentialInspectRun(fs, positionals, std)
+}
+
+func callCredentialDelete(args []string, std IO) int {
+	return credentialDeleteRun(nil, args, std)
+}
+
 func fakeRunnerCfg() service.Config {
 	return service.Config{
 		Podman: podman.Runner{Path: "/dev/null"},
@@ -68,7 +84,7 @@ func TestCredentialListJSONEnvelope(t *testing.T) {
 		Mode:       ModeHost,
 	}
 
-	code := credentialList([]string{"--json"}, std)
+	code := callCredentialList([]string{"--json"}, std)
 	if code != ExitOK {
 		t.Fatalf("credentialList --json = %d; want %d", code, ExitOK)
 	}
@@ -98,7 +114,7 @@ func TestCredentialListExitOnError(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	code := credentialList([]string{"--json"}, std)
+	code := callCredentialList([]string{"--json"}, std)
 	if code != ExitFailure {
 		t.Fatalf("credentialList with error = %d; want %d", code, ExitFailure)
 	}
@@ -120,7 +136,7 @@ func TestCredentialInspectJSONObject(t *testing.T) {
 		Mode:       ModeHost,
 	}
 
-	code := credentialInspect([]string{"mydb", "--json"}, std)
+	code := callCredentialInspect([]string{"mydb", "--json"}, std)
 	if code != ExitOK {
 		t.Fatalf("credentialInspect --json = %d; want %d", code, ExitOK)
 	}
@@ -147,7 +163,7 @@ func TestCredentialInspectNotFoundExitsFailure(t *testing.T) {
 		Mode:       ModeHost,
 	}
 
-	code := credentialInspect([]string{"unknown", "--json"}, std)
+	code := callCredentialInspect([]string{"unknown", "--json"}, std)
 	if code != ExitFailure {
 		t.Fatalf("credentialInspect not-found = %d; want %d", code, ExitFailure)
 	}
@@ -202,8 +218,8 @@ func TestCredentialListAndInspectPassCAPem(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	credentialList(nil, std)
-	credentialInspect([]string{"mydb"}, std)
+	callCredentialList(nil, std)
+	callCredentialInspect([]string{"mydb"}, std)
 
 	wantList := filepath.Join("/tmp/fakecfg", "ca.pem")
 	if listCA != wantList {
@@ -267,7 +283,7 @@ func TestCredentialListDoesNotUseLock(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	credentialList(nil, std)
+	callCredentialList(nil, std)
 	if lockCalled {
 		t.Error("credentialList called the locking buildCfgFn; it must use buildCfgNoLockFn")
 	}
@@ -293,7 +309,7 @@ func TestCredentialInspectDoesNotUseLock(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	credentialInspect([]string{"mydb"}, std)
+	callCredentialInspect([]string{"mydb"}, std)
 	if lockCalled {
 		t.Error("credentialInspect called the locking buildCfgFn; it must use buildCfgNoLockFn")
 	}
@@ -334,7 +350,7 @@ func TestCredentialListTextAllFields(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	code := credentialList(nil, std)
+	code := callCredentialList(nil, std)
 	if code != ExitOK {
 		t.Fatalf("credentialList = %d; want 0", code)
 	}
@@ -380,7 +396,7 @@ func TestCredentialInspectTextContainerRunning(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	code := credentialInspect([]string{"mydb"}, std)
+	code := callCredentialInspect([]string{"mydb"}, std)
 	if code != ExitOK {
 		t.Fatalf("credentialInspect = %d; want 0", code)
 	}
@@ -415,7 +431,7 @@ func TestCredentialListTextNullFields(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	credentialList(nil, std)
+	callCredentialList(nil, std)
 
 	got := out.String()
 	nullCount := strings.Count(got, "-")
@@ -443,7 +459,7 @@ func TestCredentialInspectTextNullSecretFields(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	credentialInspect([]string{"mydb"}, std)
+	callCredentialInspect([]string{"mydb"}, std)
 
 	got := out.String()
 	nullCount := strings.Count(got, "-")
@@ -464,7 +480,7 @@ func TestCredentialListEmptyPrintsNoCredentials(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	code := credentialList(nil, std)
+	code := callCredentialList(nil, std)
 	if code != ExitOK {
 		t.Fatalf("credentialList (empty) = %d; want 0", code)
 	}
@@ -508,7 +524,7 @@ func TestCredentialInspectPrettyBlockFields(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	code := credentialInspect([]string{"mydb"}, std)
+	code := callCredentialInspect([]string{"mydb"}, std)
 	if code != ExitOK {
 		t.Fatalf("credentialInspect = %d; want 0", code)
 	}
@@ -554,7 +570,7 @@ func TestCredentialListJSONUnchanged(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	code := credentialList([]string{"--json"}, std)
+	code := callCredentialList([]string{"--json"}, std)
 	if code != ExitOK {
 		t.Fatalf("credentialList --json = %d; want 0", code)
 	}
@@ -602,7 +618,7 @@ func TestCredentialInspectJSONUnchanged(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	code := credentialInspect([]string{"mydb", "--json"}, std)
+	code := callCredentialInspect([]string{"mydb", "--json"}, std)
 	if code != ExitOK {
 		t.Fatalf("credentialInspect --json = %d; want 0", code)
 	}

@@ -120,15 +120,6 @@ func writeTTY(t *testing.T, input string) *os.File {
 	return r
 }
 
-func TestFlagsExit2(t *testing.T) {
-	for _, arg := range []string{"--yes", "--stdin", "--json", "--yes=false", "--stdin=false", "--json=false"} {
-		_, err := ParseDeleteArgs([]string{arg, "myres"})
-		if !errors.Is(err, ErrDeleteFlagRejected) {
-			t.Errorf("ParseDeleteArgs([%s myres]) error = %v; want ErrDeleteFlagRejected", arg, err)
-		}
-	}
-}
-
 func TestNoTTYExit3NoChange(t *testing.T) {
 	dir := t.TempDir()
 	writeSAGYAML(t, dir, yamlWithCanary)

@@ -386,17 +386,20 @@ func buildCheckPayload(cred secret.Credential, _ core.TLSMode, caPem []byte) ([]
 	return json.Marshal(p)
 }
 
-func credentialList(args []string, std IO) int {
-	fs := flag.NewFlagSet("credential list", flag.ContinueOnError)
-	fs.SetOutput(std.Err)
-	jsonOut := fs.Bool("json", false, "output JSON")
-	if err := fs.Parse(args); err != nil {
+const credentialListUsage = "usage: sag credential list [--json]"
+
+func credentialListNewFlags() *flag.FlagSet {
+	fs := flag.NewFlagSet("sag credential list", flag.ContinueOnError)
+	fs.Bool("json", false, "output JSON")
+	return fs
+}
+
+func credentialListRun(fs *flag.FlagSet, positionals []string, std IO) int {
+	if len(positionals) != 0 {
+		fmt.Fprintln(std.Err, credentialListUsage)
 		return ExitUsage
 	}
-	if fs.NArg() != 0 {
-		fmt.Fprintln(std.Err, "usage: sag credential list [--json]")
-		return ExitUsage
-	}
+	jsonOut := fs.Lookup("json").Value.String() == "true"
 
 	cfg, release, err := buildCfgNoLockFn()
 	if err != nil {
@@ -449,7 +452,7 @@ func credentialList(args []string, std IO) int {
 		}
 	}
 
-	if *jsonOut {
+	if jsonOut {
 		out, err := json.Marshal(map[string]any{
 			"credentials":  entries,
 			"dependencies": deps,
@@ -480,24 +483,21 @@ func credentialList(args []string, std IO) int {
 	return ExitOK
 }
 
-func credentialInspect(args []string, std IO) int {
-	if len(args) == 0 {
-		fmt.Fprintln(std.Err, "usage: sag credential inspect <name> [--json]")
-		return ExitUsage
-	}
-	name := args[0]
-	args = args[1:]
+const credentialInspectUsage = "usage: sag credential inspect <name> [--json]"
 
-	fs := flag.NewFlagSet("credential inspect", flag.ContinueOnError)
-	fs.SetOutput(std.Err)
-	jsonOut := fs.Bool("json", false, "output JSON")
-	if err := fs.Parse(args); err != nil {
+func credentialInspectNewFlags() *flag.FlagSet {
+	fs := flag.NewFlagSet("sag credential inspect", flag.ContinueOnError)
+	fs.Bool("json", false, "output JSON")
+	return fs
+}
+
+func credentialInspectRun(fs *flag.FlagSet, positionals []string, std IO) int {
+	if len(positionals) != 1 {
+		fmt.Fprintln(std.Err, credentialInspectUsage)
 		return ExitUsage
 	}
-	if fs.NArg() != 0 {
-		fmt.Fprintln(std.Err, "usage: sag credential inspect <name> [--json]")
-		return ExitUsage
-	}
+	name := positionals[0]
+	jsonOut := fs.Lookup("json").Value.String() == "true"
 
 	cfg, release, err := buildCfgNoLockFn()
 	if err != nil {
@@ -532,7 +532,7 @@ func credentialInspect(args []string, std IO) int {
 				fmt.Fprintf(std.Err, "sag: resource %s not found\n", name)
 				return ExitFailure
 			}
-			if *jsonOut {
+			if jsonOut {
 				out, merr := json.Marshal(depEntry)
 				if merr != nil {
 					return fail(std, merr)
@@ -546,7 +546,7 @@ func credentialInspect(args []string, std IO) int {
 		return fail(std, err)
 	}
 
-	if *jsonOut {
+	if jsonOut {
 		out, err := json.Marshal(entry)
 		if err != nil {
 			return fail(std, err)
@@ -690,12 +690,14 @@ func nullTimeStr(t *time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }
 
-func credentialDelete(args []string, std IO) int {
-	name, err := credential.ParseDeleteArgs(args)
-	if err != nil {
-		fmt.Fprintf(std.Err, "sag: %v\n", err)
+const credentialDeleteUsage = "usage: sag credential delete <name>"
+
+func credentialDeleteRun(_ *flag.FlagSet, positionals []string, std IO) int {
+	if len(positionals) != 1 {
+		fmt.Fprintln(std.Err, credentialDeleteUsage)
 		return ExitUsage
 	}
+	name := positionals[0]
 
 	tty, err := openTTY()
 	if err != nil {

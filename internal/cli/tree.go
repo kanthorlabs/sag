@@ -63,6 +63,27 @@ var treeCmds = []treeCmd{
 		newFlags: func() *flag.FlagSet { return flag.NewFlagSet("sag service stop", flag.ContinueOnError) },
 		run:      serviceStopRun,
 	},
+	{
+		path:         []string{"credential", "list"},
+		kind:         kindHostOnly,
+		synopsisArgs: "[--json]",
+		newFlags:     credentialListNewFlags,
+		run:          credentialListRun,
+	},
+	{
+		path:         []string{"credential", "inspect"},
+		kind:         kindHostOnly,
+		synopsisArgs: "<name> [--json]",
+		newFlags:     credentialInspectNewFlags,
+		run:          credentialInspectRun,
+	},
+	{
+		path:         []string{"credential", "delete"},
+		kind:         kindHostOnly,
+		synopsisArgs: "<name>",
+		newFlags:     func() *flag.FlagSet { return flag.NewFlagSet("sag credential delete", flag.ContinueOnError) },
+		run:          credentialDeleteRun,
+	},
 }
 
 func matchesTree(args []string, tc treeCmd) bool {
