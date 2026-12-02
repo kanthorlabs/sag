@@ -96,7 +96,7 @@ func DXAC21_DeleteStopped(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC21: tombstone missing: %v", err)
 	}
 
-	if secretExists(ctx, t, "sag-res-"+name+".conn") {
+	if secretExists(ctx, t, dxh.SuiteNames().ResConnSecret(name)) {
 		t.Fatalf("DXAC21: conn secret still exists after delete")
 	}
 }

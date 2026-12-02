@@ -46,8 +46,8 @@ func DXAC12_ConnectionCheck(t *testing.T, ctx context.Context) {
 		if code != 1 {
 			t.Fatalf("DXAC12: create with closed port: exit %d; want 1; output: %s", code, combined)
 		}
-		if secretExists(ctx, t, "sag-res-"+name+".conn") {
-			t.Fatalf("DXAC12: secret sag-res-%s.conn exists after failed create", name)
+		if secretExists(ctx, t, dxh.SuiteNames().ResConnSecret(name)) {
+			t.Fatalf("DXAC12: secret %s exists after failed create", dxh.SuiteNames().ResConnSecret(name))
 		}
 	})
 
@@ -68,8 +68,8 @@ func DXAC12_ConnectionCheck(t *testing.T, ctx context.Context) {
 		if warnCount != 1 {
 			t.Fatalf("DXAC12: --accept-failed-check output has %d warn lines; want 1; output: %s", warnCount, combined)
 		}
-		if !secretExists(ctx, t, "sag-res-"+name+".conn") {
-			t.Fatalf("DXAC12: secret sag-res-%s.conn absent after --accept-failed-check", name)
+		if !secretExists(ctx, t, dxh.SuiteNames().ResConnSecret(name)) {
+			t.Fatalf("DXAC12: secret %s absent after --accept-failed-check", dxh.SuiteNames().ResConnSecret(name))
 		}
 	})
 }

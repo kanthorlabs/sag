@@ -69,7 +69,7 @@ func DXAC22_DeleteResume(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC22: first delete output does not contain hook message; output: %s", tty.RawOutput())
 	}
 
-	if !secretExists(ctx, t, "sag-res-"+name+".conn") {
+	if !secretExists(ctx, t, dxh.SuiteNames().ResConnSecret(name)) {
 		t.Fatalf("DXAC22: conn secret missing after first (failed) delete; hook should not have deleted it")
 	}
 
@@ -84,7 +84,7 @@ func DXAC22_DeleteResume(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC22: second delete: exit %d; want 0; output: %s", code, tty.RawOutput())
 	}
 
-	if secretExists(ctx, t, "sag-res-"+name+".conn") {
+	if secretExists(ctx, t, dxh.SuiteNames().ResConnSecret(name)) {
 		t.Fatalf("DXAC22: conn secret still exists after second delete")
 	}
 }

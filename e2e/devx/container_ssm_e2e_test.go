@@ -90,12 +90,12 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	t.Setenv("SAG_TEST_AWS_ENDPOINT_SSM", ssmAPIURL)
 
 	ssoJSON := buildSSOSecretJSON(t, oidcURL)
-	if err := createPodmanSecret(ctx, r, "sag-dep-dp29-bastion.sso", ssoJSON); err != nil {
+	if err := createPodmanSecret(ctx, r, dxh.SuiteNames().DepSecret("dp29-bastion"), ssoJSON); err != nil {
 		t.Fatalf("DPAC29: create sso secret: %v", err)
 	}
 	t.Cleanup(func() {
 		ctx2 := context.WithoutCancel(ctx)
-		if _, err := r.Output(ctx2, "podman", "secret", "rm", "sag-dep-dp29-bastion.sso"); err != nil {
+		if _, err := r.Output(ctx2, "podman", "secret", "rm", dxh.SuiteNames().DepSecret("dp29-bastion")); err != nil {
 			t.Logf("DPAC29: cleanup sso secret: %v", err)
 		}
 	})
@@ -160,7 +160,7 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	}
 	t.Cleanup(func() {
 		ctx2 := context.WithoutCancel(ctx)
-		if _, err := r.Output(ctx2, "podman", "secret", "rm", "sag-res-dp29-db.conn"); err != nil {
+		if _, err := r.Output(ctx2, "podman", "secret", "rm", dxh.SuiteNames().ResConnSecret("dp29-db")); err != nil {
 			t.Logf("DPAC29: cleanup conn secret: %v", err)
 		}
 	})

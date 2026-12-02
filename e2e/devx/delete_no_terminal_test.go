@@ -31,7 +31,7 @@ func DXAC18_DeleteNoTerminal(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC18: setsid delete: exit %d; want 3; output: %s", code, combined)
 	}
 
-	if !secretExists(ctx, t, "sag-res-canary.conn") {
+	if !secretExists(ctx, t, dxh.SuiteNames().ResConnSecret("canary")) {
 		t.Fatalf("DXAC18: canary conn secret missing after refused delete")
 	}
 

@@ -37,20 +37,17 @@ func DXAC03_BootstrapIdempotent(t *testing.T, ctx context.Context) {
 	if _, err := r.Output(ctx, "podman", "secret", "create",
 		"--label", "sag.devx-e2e=1",
 		"--label", "sag.resource=dx03",
-		"sag-res-dx03-conn", connFile); err != nil {
-		t.Fatalf("podman secret create sag-res-dx03-conn: %v", err)
+		dxh.SuiteNames().ResConnSecret("dx03"), connFile); err != nil {
+		t.Fatalf("podman secret create %s: %v", dxh.SuiteNames().ResConnSecret("dx03"), err)
 	}
 
 	sagYAML, err := os.ReadFile(sagYAMLPath)
 	if err != nil {
 		t.Fatalf("read sag.yaml: %v", err)
 	}
-	resourceBlock := `resources:
-  dx03:
-    kind: postgres
-    connection: secret:sag-res-dx03-conn
-    agents:
-    - dx03-agent`
+	resourceBlock := "resources:\n  dx03:\n    kind: postgres\n    connection: secret:" +
+		dxh.SuiteNames().ResConnSecret("dx03") +
+		"\n    agents:\n    - dx03-agent"
 	modified := strings.Replace(string(sagYAML), "resources: {}", resourceBlock, 1)
 	if modified == string(sagYAML) {
 		t.Fatal("sag.yaml does not contain 'resources: {}'; cannot add dx03 resource")

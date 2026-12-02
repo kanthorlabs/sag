@@ -45,7 +45,7 @@ func DXAC23_DeleteForeignSecret(t *testing.T, ctx context.Context) {
 	}).String()
 
 	const name = "dxac23-pg"
-	connSecret := "sag-res-" + name + ".conn"
+	connSecret := dxh.SuiteNames().ResConnSecret(name)
 
 	code, _ := runSAG(t, ctx, []byte(dsn),
 		"credential", "create", name,

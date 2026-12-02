@@ -29,7 +29,6 @@ func init() {
 const (
 	awsTestLocalAgent    = "dxac32-agent"
 	awsTestLocalResource = "dxac32-local"
-	awsTestLocalSecret   = "sag-res-dxac32-local"
 
 	awsCredentialsSecret = "sag-aws-credentials"
 	localStackContainer  = "sag-localstack"
@@ -42,6 +41,8 @@ const (
 	awsSSMPath2 = "dxac32/db2/conn"
 	awsSSMPath3 = "dxac32/db3/conn"
 )
+
+var awsTestLocalSecret = dxh.SuiteNames().ResConnSecret(awsTestLocalResource)
 
 func DXAC32_AWSUnavailable(t *testing.T, ctx context.Context) {
 	t.Helper()
