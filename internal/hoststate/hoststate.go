@@ -1,6 +1,7 @@
 package hoststate
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -8,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/kanthorlabs/sag/internal/testhook"
 )
@@ -77,6 +79,29 @@ func AcquireLockWait(lockPath string) (*Lock, error) {
 		return nil, err
 	}
 	return &Lock{file: f}, nil
+}
+
+func AcquireLockWaitContext(ctx context.Context, lockPath string) (*Lock, error) {
+	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	for {
+		lockErr := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if lockErr == nil {
+			return &Lock{file: f}, nil
+		}
+		if lockErr != syscall.EWOULDBLOCK {
+			f.Close()
+			return nil, lockErr
+		}
+		select {
+		case <-ctx.Done():
+			f.Close()
+			return nil, ctx.Err()
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
 }
 
 func (l *Lock) Release() error {

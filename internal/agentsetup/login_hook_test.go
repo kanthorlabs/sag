@@ -48,14 +48,15 @@ func TestInstallLoginHookClaudeCode(t *testing.T) {
 	if len(h) == 0 {
 		t.Fatal("hooks.SessionStart[0].hooks is empty")
 	}
+	wantSSCmd := loginHookCommand + loginHookSessionStartSuffix
 	if h[0].Type != "command" {
 		t.Errorf("type = %q; want command", h[0].Type)
 	}
-	if h[0].Command != loginHookCommand {
-		t.Errorf("command = %q; want %q", h[0].Command, loginHookCommand)
+	if h[0].Command != wantSSCmd {
+		t.Errorf("command = %q; want %q", h[0].Command, wantSSCmd)
 	}
-	if h[0].Timeout != 300 {
-		t.Errorf("timeout = %d; want 300", h[0].Timeout)
+	if h[0].Timeout != loginHookSessionStartTimeout {
+		t.Errorf("timeout = %d; want %d", h[0].Timeout, loginHookSessionStartTimeout)
 	}
 
 	if err := installLoginHookClaudeCode(opts, paths); err != nil {

@@ -88,19 +88,17 @@ func verifyClaudeCode(ctx context.Context, opts Options, env []string, dir strin
 	if err != nil {
 		return false, "", err
 	}
-	output, _ := runVerifyChild(ctx, harnessCmd, []string{"mcp", "list"}, env, dir)
-	prefix := opts.inst().MCPServerKey() + ": "
+	output, _ := runVerifyChild(ctx, harnessCmd, []string{"mcp", "get", opts.inst().MCPServerKey()}, env, dir)
 	for _, line := range strings.Split(string(output), "\n") {
 		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, prefix) {
-			if strings.Contains(trimmed, "✔ Connected") {
-				return true, trimmed, nil
-			}
-			return false, trimmed, nil
+		if strings.HasPrefix(trimmed, claudeStatusPrefix) {
+			return strings.Contains(trimmed, "✔ Connected"), trimmed, nil
 		}
 	}
 	return false, "", nil
 }
+
+const claudeStatusPrefix = "Status: "
 
 func verifyPi(ctx context.Context, opts Options, env []string, dir string) (bool, string, error) {
 	harnessCmd, err := lookupHarness(opts, "pi")

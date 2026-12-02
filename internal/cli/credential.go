@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"text/tabwriter"
 	"time"
 
@@ -850,6 +852,7 @@ func runCredentialRefresh(args []string, std IO) int {
 	fs.SetOutput(std.Err)
 	expired := fs.Bool("expired", false, "")
 	quiet := fs.Bool("quiet", false, "")
+	detach := fs.Bool("detach", false, "")
 	if err := fs.Parse(args); err != nil {
 		return ExitUsage
 	}
@@ -859,6 +862,18 @@ func runCredentialRefresh(args []string, std IO) int {
 		fmt.Fprintln(std.Err, "usage: sag credential refresh <dep>")
 		fmt.Fprintln(std.Err, "       sag credential refresh --expired [--quiet]")
 		return ExitUsage
+	}
+
+	if *expired && *detach {
+		cfg, release, err := buildCfgNoLockFn()
+		if err != nil {
+			return fail(std, err)
+		}
+		release()
+		if err := credential.DetachRefresh(credential.DetachOptions{CfgDir: cfg.CfgDir}); err != nil {
+			return fail(std, err)
+		}
+		return ExitOK
 	}
 
 	build := buildCfgFn
@@ -889,6 +904,8 @@ func runCredentialRefresh(args []string, std IO) int {
 	}
 
 	if *expired {
+		sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
 		expiredOpts := credential.RefreshExpiredOptions{
 			CfgDir:         cfg.CfgDir,
 			HomeDir:        home,
@@ -900,7 +917,7 @@ func runCredentialRefresh(args []string, std IO) int {
 			Out:            std.Out,
 			Err:            std.Err,
 		}
-		err = credential.RefreshExpired(context.Background(), tty, expiredOpts)
+		err = credential.RefreshExpired(sigCtx, tty, expiredOpts)
 		code := ExitOK
 		if err != nil {
 			msg := err.Error()
