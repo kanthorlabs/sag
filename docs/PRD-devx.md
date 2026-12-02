@@ -1305,7 +1305,7 @@ Each criterion has one e2e test, except DX-AC44, which is a Node test, and DX-AC
 Both phases:
 
 - The tests drive terminals with `github.com/creack/pty`.
-- The DX tests use the real `HOME` of the test user, because Podman and the start at login read it. They run in series, because the container name `sag`, port 8443, and the start at login are global. DX-AC79 through DX-AC83 set `SAG_CONFIG_DIR` to a temporary dir and use instance name `sag-e2e` with a free port.
+- The DX tests use the real `HOME` of the test user, because Podman and the start at login read it. The devx suite sets `SAG_CONFIG_DIR` to a temporary dir, uses instance name `sag-e2e`, and picks a free port. It runs next to a live `sag` instance. DX-AC79 through DX-AC83 verify instance isolation.
 - The section 15 teardown runs between test groups. DX-AC1 to DX-AC4 run first, in this order.
 - An agent setup test sets `CLAUDE_CONFIG_DIR` or `PI_CODING_AGENT_DIR` to a test directory, except the default path case of DX-AC39.
 - A test that changes a shell profile copies it first. After the test, it removes the lines of section 12.5 and compares the file with the copy.
