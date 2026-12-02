@@ -42,11 +42,11 @@ func AC41_GrantOptionMatrix(t *testing.T, _ harness.Env) {
 	}
 
 	for _, tc := range []struct{ text, reason string }{
-		{"EXPLAIN (ANALYZE, SETTINGS) SELECT 1", "explain_option:settings"},
-		{"EXPLAIN (WAL) SELECT 1", "explain_option:wal"},
-		{"EXPLAIN (SERIALIZE) SELECT 1", "explain_option:serialize"},
-		{"EXPLAIN (MEMORY) SELECT 1", "explain_option:memory"},
-		{"EXPLAIN (GENERIC_PLAN) SELECT 1", "explain_option:generic_plan"},
+		{"EXPLAIN (ANALYZE, SETTINGS) SELECT 1", "statement rejected: explain_option"},
+		{"EXPLAIN (WAL) SELECT 1", "statement rejected: explain_option"},
+		{"EXPLAIN (SERIALIZE) SELECT 1", "statement rejected: explain_option"},
+		{"EXPLAIN (MEMORY) SELECT 1", "statement rejected: explain_option"},
+		{"EXPLAIN (GENERIC_PLAN) SELECT 1", "statement rejected: explain_option"},
 	} {
 		t.Run("rejected: "+tc.text, func(t *testing.T) {
 			tree, err := withGrant.Parse(tc.text)
@@ -57,7 +57,7 @@ func AC41_GrantOptionMatrix(t *testing.T, _ harness.Env) {
 			if err == nil {
 				t.Fatalf("ValidateStatic(%q) = nil; want %q", tc.text, tc.reason)
 			}
-			if !strings.Contains(err.Error(), tc.reason) {
+			if err.Error() != "query_rejected: "+tc.reason {
 				t.Fatalf("ValidateStatic(%q) = %v; want error containing %q", tc.text, err, tc.reason)
 			}
 		})
