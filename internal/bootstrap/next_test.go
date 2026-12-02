@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/kanthorlabs/sag/internal/agentsetup"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/prompt"
 	"github.com/kanthorlabs/sag/internal/stepline"
 	"github.com/kanthorlabs/sag/internal/tailscale"
@@ -33,7 +34,7 @@ func TestNextCommandAgents(t *testing.T) {
 			{harness: agentsetup.HarnessPi, sub: "pi"},
 		},
 	}
-	s := &State{Out: stepline.New(io.Discard)}
+	s := &State{Instance: instance.Default(), Out: stepline.New(io.Discard)}
 
 	if err := d.printEndpoint(context.Background(), s, as); err != nil {
 		t.Fatalf("printEndpoint: %v", err)
@@ -67,7 +68,7 @@ func TestNextCommandOneAgent(t *testing.T) {
 			{harness: agentsetup.HarnessClaudeCode, sub: "claude-code"},
 		},
 	}
-	s := &State{Out: stepline.New(io.Discard)}
+	s := &State{Instance: instance.Default(), Out: stepline.New(io.Discard)}
 
 	if err := d.printEndpoint(context.Background(), s, as); err != nil {
 		t.Fatalf("printEndpoint: %v", err)
@@ -96,7 +97,7 @@ func TestNoCompletedHarness(t *testing.T) {
 		detected:  []harnessDet{{harness: agentsetup.HarnessClaudeCode, sub: "claude-code"}},
 		completed: nil,
 	}
-	s := &State{Out: stepline.New(io.Discard)}
+	s := &State{Instance: instance.Default(), Out: stepline.New(io.Discard)}
 
 	if err := d.printEndpoint(context.Background(), s, as); err != nil {
 		t.Fatalf("printEndpoint: %v", err)
@@ -122,7 +123,7 @@ func TestNextCommandNoDetectedHarness(t *testing.T) {
 	d.Print = &out
 
 	as := &agentRunState{}
-	s := &State{Out: stepline.New(io.Discard)}
+	s := &State{Instance: instance.Default(), Out: stepline.New(io.Discard)}
 
 	if err := d.printEndpoint(context.Background(), s, as); err != nil {
 		t.Fatalf("printEndpoint: %v", err)
@@ -145,6 +146,7 @@ func TestNextCommandTailscaleSteps(t *testing.T) {
 		completed: []harnessDet{{harness: agentsetup.HarnessClaudeCode, sub: "claude-code"}},
 	}
 	s := &State{
+		Instance:       instance.Default(),
 		Out:            stepline.New(io.Discard),
 		TailscaleState: tailscale.State{Address: "100.64.0.1"},
 	}
@@ -168,7 +170,8 @@ func TestTailscaleStepsNotPrintedWhenDown(t *testing.T) {
 
 	as := &agentRunState{}
 	s := &State{
-		Out: stepline.New(io.Discard),
+		Instance: instance.Default(),
+		Out:      stepline.New(io.Discard),
 		TailscaleState: tailscale.State{
 			Address:    "100.64.0.1",
 			SkipReason: tailscale.SkipDown,
@@ -266,7 +269,7 @@ sso_region = us-east-1
 	}
 
 	as := &agentRunState{}
-	s := &State{Out: stepline.New(io.Discard), Home: dir}
+	s := &State{Instance: instance.Default(), Out: stepline.New(io.Discard), Home: dir}
 
 	if err := d.printEndpoint(context.Background(), s, as); err != nil {
 		t.Fatalf("printEndpoint: %v", err)
@@ -309,7 +312,7 @@ region = us-east-1
 	}
 
 	as := &agentRunState{}
-	s := &State{Out: stepline.New(io.Discard), Home: dir}
+	s := &State{Instance: instance.Default(), Out: stepline.New(io.Discard), Home: dir}
 
 	if err := d.printEndpoint(context.Background(), s, as); err != nil {
 		t.Fatalf("printEndpoint: %v", err)
@@ -324,5 +327,17 @@ region = us-east-1
 	}
 	if strings.Contains(output, "info gcloud cli found") {
 		t.Errorf("output has gcloud line but gcloud not in PATH; got:\n%s", output)
+	}
+}
+
+func TestNextPrintsInstanceEndpoint(t *testing.T) {
+	var buf bytes.Buffer
+	d := Deps{Print: &buf}
+	s := &State{Instance: instance.Names{Name: "sag-e2e", Port: 18443}, Out: stepline.New(io.Discard)}
+	if err := d.printEndpoint(context.Background(), s, &agentRunState{}); err != nil {
+		t.Fatalf("printEndpoint: %v", err)
+	}
+	if first := strings.SplitN(buf.String(), "\n", 2)[0]; first != "https://localhost:18443/mcp" {
+		t.Errorf("endpoint line = %q; want https://localhost:18443/mcp", first)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kanthorlabs/sag/internal/agentsetup"
 	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/endpointcert"
 	"github.com/kanthorlabs/sag/internal/hoststate"
@@ -687,5 +688,36 @@ func TestStepPlanDefaultInstanceWhenNoYAML(t *testing.T) {
 	want := instance.Default()
 	if s.Instance != want {
 		t.Errorf("s.Instance = %+v; want %+v", s.Instance, want)
+	}
+}
+
+func TestStepCertUsesStateInstance(t *testing.T) {
+	dir := t.TempDir()
+	deps := baseDeps(dir)
+	var got instance.Names
+	deps.CertEnsure = func(_ context.Context, _ podman.Command, cfg endpointcert.Config, _ time.Time, _ stepline.Writer) (bool, error) {
+		got = cfg.Instance
+		return false, nil
+	}
+	want := instance.Names{Name: "sag-e2e", Port: 18443}
+	s := &State{Instance: want, Out: stepline.New(io.Discard)}
+	if err := deps.stepCert(context.Background(), s); err != nil {
+		t.Fatalf("stepCert: %v", err)
+	}
+	if got != want {
+		t.Errorf("cert instance = %+v; want %+v", got, want)
+	}
+}
+
+func TestAgentOptionsUseStateInstance(t *testing.T) {
+	deps := baseDeps(t.TempDir())
+	want := instance.Names{Name: "sag-e2e", Port: 18443}
+	s := &State{Instance: want, Out: stepline.New(io.Discard)}
+	opts := deps.buildAgentOptions(harnessDet{harness: agentsetup.HarnessClaudeCode}, s, map[string]string{})
+	if opts.Names != want {
+		t.Errorf("agent options names = %+v; want %+v", opts.Names, want)
+	}
+	if opts.URL != "https://localhost:18443/mcp" {
+		t.Errorf("agent options URL = %q; want https://localhost:18443/mcp", opts.URL)
 	}
 }

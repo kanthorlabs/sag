@@ -337,6 +337,7 @@ func (d Deps) stepMasterKey(ctx context.Context, s *State) error {
 func (d Deps) stepCert(ctx context.Context, s *State) error {
 	pm := d.PodmanCmd(s.PodmanPath)
 	cfg := endpointcert.Config{
+		Instance:    s.Instance,
 		CfgDir:      s.Paths.Cfg,
 		TailscaleIP: s.TailscaleState.Address,
 	}

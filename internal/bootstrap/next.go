@@ -11,7 +11,7 @@ import (
 )
 
 func (d Deps) printEndpoint(ctx context.Context, s *State, as *agentRunState) error {
-	fmt.Fprintln(d.Print, "https://localhost:8443/mcp")
+	fmt.Fprintln(d.Print, s.Instance.MCPURL())
 
 	cmd := "sag credential create <name> --kind postgres"
 	if len(as.completed) > 0 {
