@@ -411,7 +411,8 @@ func TestCloseOnError(t *testing.T) {
 		if !errors.As(err, &ce) {
 			t.Fatal(err)
 		}
-		if ce.Trace != wantTrace() {
+		want := wantTrace()
+		if ce.Trace.Input != want.Input || ce.Trace.InputSHA256 != want.InputSHA256 || ce.Trace.RenderedSHA256 != want.RenderedSHA256 {
 			t.Fatalf("trace = %+v", ce.Trace)
 		}
 	})
@@ -439,7 +440,8 @@ func TestFetchEmptyReadsStatementRows(t *testing.T) {
 		if len(res.Rows) != 2 || !slices.Equal(res.Columns, cols) {
 			t.Fatalf("result = %+v", res)
 		}
-		if res.Trace != wantTrace() {
+		want2 := wantTrace()
+		if res.Trace.Input != want2.Input || res.Trace.InputSHA256 != want2.InputSHA256 || res.Trace.RenderedSHA256 != want2.RenderedSHA256 {
 			t.Fatalf("trace = %+v", res.Trace)
 		}
 	})

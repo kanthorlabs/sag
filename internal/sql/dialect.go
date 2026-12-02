@@ -41,6 +41,10 @@ type Dialect interface {
 	ViolationCodes() []string
 }
 
+type GrantReporter interface {
+	GrantsUsed(t Tree) []string
+}
+
 type Opener interface {
 	OpenSQL(ctx context.Context, cfg core.ResourceConfig, cred secret.Credential) (Dialect, Pool, error)
 }
