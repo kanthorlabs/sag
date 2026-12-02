@@ -534,3 +534,51 @@ func TestLoginRejectsEachRule(t *testing.T) {
 		})
 	}
 }
+
+func TestGrantsRejectEachRule(t *testing.T) {
+	cases := []struct {
+		fixture string
+		want    string
+	}{
+		{"grants-unknown.yaml", "unknown grant no-such-grant"},
+		{"grants-duplicate.yaml", "duplicates grants[0]"},
+		{"grants-wrong-kind.yaml", "does not apply to kind mysql"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.fixture, func(t *testing.T) {
+			_, err := Load(filepath.Join("testdata", tc.fixture))
+			if err == nil {
+				t.Fatalf("Load(%s) accepted; want error containing %q", tc.fixture, tc.want)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Load(%s) error = %q; want it to contain %q", tc.fixture, err.Error(), tc.want)
+			}
+		})
+	}
+}
+
+func TestGrantsValidAccepted(t *testing.T) {
+	cfg, err := Load(filepath.Join("testdata", "grants-valid.yaml"))
+	if err != nil {
+		t.Fatalf("Load(grants-valid.yaml) = %v; want nil", err)
+	}
+	res, ok := cfg.Resources["db"]
+	if !ok {
+		t.Fatal("resource db missing")
+	}
+	if len(res.Grants) != 1 || res.Grants[0] != "explain-analyze" {
+		t.Fatalf("Grants = %v; want [explain-analyze]", res.Grants)
+	}
+}
+
+func TestGrantsAbsentProducesEmptySlice(t *testing.T) {
+	cfg, err := Load(filepath.Join("testdata", "valid.yaml"))
+	if err != nil {
+		t.Fatalf("Load(valid.yaml) = %v; want nil", err)
+	}
+	for name, res := range cfg.Resources {
+		if res.Grants == nil {
+			t.Fatalf("resource %s: Grants is nil; want []string{}", name)
+		}
+	}
+}
