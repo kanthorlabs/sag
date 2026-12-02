@@ -75,6 +75,20 @@ func TestEnsureBootstrappedRunsWhenCfgAbsent(t *testing.T) {
 	}
 }
 
+func TestCfgDirHonorsSAGConfigDir(t *testing.T) {
+	t.Setenv("SAG_CONFIG_DIR", "/custom/sag-e2e")
+	if got := CfgDir("/home/u"); got != "/custom/sag-e2e" {
+		t.Errorf("CfgDir = %q; want /custom/sag-e2e", got)
+	}
+}
+
+func TestCfgDirDefaultsToHome(t *testing.T) {
+	t.Setenv("SAG_CONFIG_DIR", "")
+	if got := CfgDir("/home/u"); got != "/home/u/.config/sag" {
+		t.Errorf("CfgDir = %q; want /home/u/.config/sag", got)
+	}
+}
+
 func TestEnsureBootstrappedRunsWhenContainerDown(t *testing.T) {
 	tmpHome := t.TempDir()
 	t.Setenv("HOME", tmpHome)

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kanthorlabs/sag/internal/instance"
+
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
 )
 
@@ -423,6 +425,93 @@ func TestTeardownLinuxNoMachineSync(t *testing.T) {
 	for _, c := range r.calls {
 		if strings.HasPrefix(strings.Join(c, " "), "podman machine") {
 			t.Errorf("Linux teardown called %q", c)
+		}
+	}
+}
+
+func newCleanTeardownFakeE2E(home, uid, cfgDir string) (*fakeRunner, dxh.TeardownConfig) {
+	names := instance.Names{Name: "sag-e2e", Port: 19443}
+	r := newFake()
+	r.set("podman secret ls --format {{.Name}}", nil, nil)
+	r.set("podman ps -a --filter label=sag.devx-e2e=1 --format {{.Names}}", nil, nil)
+	r.set("podman volume ls --filter label=sag.devx-e2e=1 --format {{.Name}}", nil, nil)
+	r.set("podman network ls --filter label=sag.devx-e2e=1 --format {{.Name}}", nil, nil)
+	r.set("podman image ls --filter label=sag.devx-e2e=1 --format {{.Repository}}:{{.Tag}}", nil, nil)
+	if runtime.GOOS == "linux" {
+		r.set("systemctl --user show -p LoadState --value sag-e2e.service", []byte("active\n"), nil)
+		r.set("systemctl --user stop sag-e2e", nil, nil)
+		r.set("rm -f "+home+"/.config/containers/systemd/sag-e2e.container", nil, nil)
+		r.set("systemctl --user daemon-reload", nil, nil)
+	} else {
+		r.set("launchctl print gui/"+uid+"/net.kanthorlabs.sag-e2e", nil, nil)
+		r.set("launchctl bootout gui/"+uid+"/net.kanthorlabs.sag-e2e", nil, nil)
+		r.set("rm -f "+home+"/Library/LaunchAgents/net.kanthorlabs.sag-e2e.plist", nil, nil)
+		r.set("rm -rf "+home+"/Library/Logs/sag-e2e", nil, nil)
+	}
+	r.set("podman rm -f sag-e2e", nil, nil)
+	r.set("podman volume ls --filter name=^sag-e2e-state$ --format {{.Name}}", nil, nil)
+	r.set("podman secret ls --filter name=^sag-e2e-master-key$ --format {{.Name}}", nil, nil)
+	r.set("podman secret ls --filter name=^sag-e2e-tls-cert$ --format {{.Name}}", nil, nil)
+	r.set("podman secret ls --filter name=^sag-e2e-tls-key$ --format {{.Name}}", nil, nil)
+	r.set("podman secret ls --filter name=^sag-e2e-aws-credentials$ --format {{.Name}}", nil, nil)
+	if cfgDir != "" {
+		r.set("rm -rf "+cfgDir, nil, nil)
+	}
+	cfg := dxh.TeardownConfig{Home: home, UID: uid, CfgDir: cfgDir, Names: names}
+	return r, cfg
+}
+
+func TestTeardownWithNonDefaultNamesUsesE2ETargets(t *testing.T) {
+	r, cfg := newCleanTeardownFakeE2E("/home/u", "1000", "/home/u/.config/sag-e2e")
+
+	if err := dxh.Teardown(context.Background(), r, cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	rmFound := false
+	volFound := false
+	for _, call := range r.calls {
+		joined := strings.Join(call, " ")
+		if strings.Contains(joined, "rm -f sag-e2e") {
+			rmFound = true
+		}
+		if strings.Contains(joined, "sag-e2e-state") {
+			volFound = true
+		}
+	}
+	if !rmFound {
+		t.Error("teardown did not remove sag-e2e container")
+	}
+	if !volFound {
+		t.Error("teardown did not reference sag-e2e-state volume")
+	}
+}
+
+func TestTeardownNonDefaultNamesNeverTouchesDefault(t *testing.T) {
+	r, cfg := newCleanTeardownFakeE2E("/home/u", "1000", "/home/u/.config/sag-e2e")
+
+	if err := dxh.Teardown(context.Background(), r, cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, call := range r.calls {
+		joined := strings.Join(call, " ")
+		if strings.Contains(joined, "rm -f sag") && !strings.Contains(joined, "rm -f sag-") {
+			t.Errorf("teardown removed default container: %v", call)
+		}
+		if strings.Contains(joined, "sag-state") {
+			t.Errorf("teardown referenced default volume: %v", call)
+		}
+		for _, s := range []string{"sag-master-key", "sag-tls-cert", "sag-tls-key", "sag-aws-credentials"} {
+			if strings.Contains(joined, s) {
+				t.Errorf("teardown referenced default secret %q: %v", s, call)
+			}
+		}
+		if strings.Contains(joined, "net.kanthorlabs.sag") && !strings.Contains(joined, "net.kanthorlabs.sag-") {
+			t.Errorf("teardown referenced default LaunchAgent: %v", call)
+		}
+		if strings.Contains(joined, "sag.container") {
+			t.Errorf("teardown referenced default Quadlet: %v", call)
 		}
 	}
 }

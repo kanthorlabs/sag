@@ -152,3 +152,14 @@ func TestUserChildEnvXDGRuntimeDirOnLinuxOnly(t *testing.T) {
 		t.Error("DBUS_SESSION_BUS_ADDRESS passed; want removed")
 	}
 }
+
+func TestChildEnvPassesSAGConfigDir(t *testing.T) {
+	env := []string{"HOME=/home/user", "SAG_CONFIG_DIR=/custom/sag"}
+	out, err := dxh.ChildEnv(env, t.TempDir())
+	if err != nil {
+		t.Fatalf("ChildEnv: %v", err)
+	}
+	if !slices.Contains(out, "SAG_CONFIG_DIR=/custom/sag") {
+		t.Errorf("SAG_CONFIG_DIR not passed through; got %v", out)
+	}
+}

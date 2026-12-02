@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 func goodMachineRunner() *fakeRunner {
@@ -374,5 +375,103 @@ func TestLinuxRefusesQuadletFile(t *testing.T) {
 	cfg.QuadletExists = nil
 	if err := dxh.CheckLinuxPreconditions(context.Background(), r, cfg); err == nil || !strings.Contains(err.Error(), "QuadletExists is not set") {
 		t.Errorf("nil QuadletExists: got %v; want QuadletExists is not set", err)
+	}
+}
+
+func goodMachineRunnerForE2E() *fakeRunner {
+	r := newFake()
+	r.set("podman machine list --format {{.Name}} {{.Running}}", []byte("podman-machine-default true\n"), nil)
+	r.set("podman machine ssh podman-machine-default df -Pk /var", []byte("Filesystem 1024-blocks Used Available Capacity Mounted\n/dev/vda1 102400000 1024000 90000000 2% /var\n"), nil)
+	r.set("podman ps -a --filter name=^sag-e2e$ --format {{.Names}}", nil, nil)
+	r.set("podman ps -a --filter name=^sag-dev$ --format {{.Names}}", nil, nil)
+	r.set("podman ps -a --filter name=^sag-dev-pg$ --format {{.Names}}", nil, nil)
+	r.set("podman volume inspect sag-e2e-state", nil, errors.New("no such volume"))
+	r.set("podman secret ls --filter name=^sag-e2e-master-key$ --format {{.Name}}", nil, nil)
+	r.set("podman secret ls --filter name=^sag-e2e-tls-cert$ --format {{.Name}}", nil, nil)
+	r.set("podman secret ls --filter name=^sag-e2e-tls-key$ --format {{.Name}}", nil, nil)
+	r.set("podman secret ls --filter name=^sag-e2e-aws-credentials$ --format {{.Name}}", nil, nil)
+	r.set("podman secret ls --format {{.Name}}", nil, nil)
+	return r
+}
+
+func TestNonDefaultNamesContainerCheck(t *testing.T) {
+	r := goodMachineRunnerForE2E()
+	r.set("podman ps -a --filter name=^sag-e2e$ --format {{.Names}}", []byte("sag-e2e\n"), nil)
+
+	names := instance.Names{Name: "sag-e2e", Port: 19443}
+	cfg := dxh.PreconditionConfig{CfgDir: "/home/u/.config/sag-e2e", Names: names}
+	err := dxh.CheckPreconditions(context.Background(), r, cfg)
+	if err == nil {
+		t.Fatal("expected error for sag-e2e container")
+	}
+	if !strings.Contains(err.Error(), "sag-e2e") {
+		t.Errorf("error = %q; want it to mention sag-e2e", err)
+	}
+}
+
+func TestNonDefaultNamesPortError(t *testing.T) {
+	r := goodMachineRunnerForE2E()
+
+	names := instance.Names{Name: "sag-e2e", Port: 19443}
+	cfg := dxh.PreconditionConfig{
+		CfgDir:   "/home/u/.config/sag-e2e",
+		Names:    names,
+		PortHeld: func() bool { return true },
+	}
+	err := dxh.CheckPreconditions(context.Background(), r, cfg)
+	if err == nil {
+		t.Fatal("expected error for port held")
+	}
+	if !strings.Contains(err.Error(), "19443") {
+		t.Errorf("error = %q; want it to mention 19443", err)
+	}
+}
+
+func goodLinuxRunnerForE2E() *fakeRunner {
+	r := newFake()
+	r.set("podman info --format {{.Store.GraphRoot}}", []byte("/home/u/.local/share/containers/storage\n"), nil)
+	r.set("df -Pk /home/u/.local/share/containers/storage", []byte("Filesystem 1024-blocks Used Available Capacity Mounted\n/dev/sda1 102400000 1024000 90000000 2% /\n"), nil)
+	r.set("podman ps -a --filter name=^sag-e2e$ --format {{.Names}}", nil, nil)
+	r.set("podman ps -a --filter name=^sag-dev$ --format {{.Names}}", nil, nil)
+	r.set("podman ps -a --filter name=^sag-dev-pg$ --format {{.Names}}", nil, nil)
+	r.set("podman volume inspect sag-e2e-state", nil, errors.New("no such volume"))
+	r.set("podman secret ls --filter name=^sag-e2e-master-key$ --format {{.Name}}", nil, nil)
+	r.set("podman secret ls --filter name=^sag-e2e-tls-cert$ --format {{.Name}}", nil, nil)
+	r.set("podman secret ls --filter name=^sag-e2e-tls-key$ --format {{.Name}}", nil, nil)
+	r.set("podman secret ls --filter name=^sag-e2e-aws-credentials$ --format {{.Name}}", nil, nil)
+	r.set("podman secret ls --format {{.Name}}", nil, nil)
+	r.set("systemctl --user show -p LoadState --value sag-e2e.service", []byte("not-found\n"), nil)
+	return r
+}
+
+func TestNonDefaultNamesLinuxUnit(t *testing.T) {
+	r := goodLinuxRunnerForE2E()
+	r.set("systemctl --user show -p LoadState --value sag-e2e.service", []byte("loaded\n"), nil)
+
+	names := instance.Names{Name: "sag-e2e", Port: 19443}
+	cfg := dxh.PreconditionConfig{
+		CfgDir:        "/home/u/.config/sag-e2e",
+		Names:         names,
+		QuadletExists: func() bool { return false },
+	}
+	err := dxh.CheckLinuxPreconditions(context.Background(), r, cfg)
+	if err == nil {
+		t.Fatal("expected error for sag-e2e.service loaded")
+	}
+	if !strings.Contains(err.Error(), "sag-e2e.service") {
+		t.Errorf("error = %q; want it to mention sag-e2e.service", err)
+	}
+}
+
+func TestNonDefaultNamesLinuxHappyPath(t *testing.T) {
+	r := goodLinuxRunnerForE2E()
+	names := instance.Names{Name: "sag-e2e", Port: 19443}
+	cfg := dxh.PreconditionConfig{
+		CfgDir:        "/home/u/.config/sag-e2e",
+		Names:         names,
+		QuadletExists: func() bool { return false },
+	}
+	if err := dxh.CheckLinuxPreconditions(context.Background(), r, cfg); err != nil {
+		t.Fatalf("expected no error: %v", err)
 	}
 }
