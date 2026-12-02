@@ -93,17 +93,20 @@ func testProductBinary(t *testing.T, ctx context.Context, groupDir, binDir strin
 func testProductIgnoresTesthooks(t *testing.T, ctx context.Context, groupDir, binDir, sagBin string) {
 	t.Helper()
 	productCfgDir := t.TempDir()
-	productConfig := "version: 1\nserver:\n  tls_cert: secret:sag-tls-cert\n  tls_key: secret:sag-tls-key\ninstance:\n  image: " + dxh.TestImage + "\n"
-	if err := os.WriteFile(filepath.Join(productCfgDir, "sag.yaml"), []byte(productConfig), 0o644); err != nil {
+	port, err := dxh.FindFreePort()
+	if err != nil {
+		t.Fatalf("DXAC33: free port: %v", err)
+	}
+	names := dxh.ProductInstanceNames(port)
+	if err := dxh.WriteSuiteConfig(productCfgDir, names); err != nil {
 		t.Fatalf("DXAC33: write product config: %v", err)
 	}
 
 	r := dxh.NewRunner()
 	t.Cleanup(func() {
 		ctx2 := context.Background()
-		r.Output(ctx2, "podman", "rm", "-f", "--volumes", "sag")
-		for _, secret := range []string{"sag-master-key", "sag-tls-cert", "sag-tls-key"} {
-			r.Output(ctx2, "podman", "secret", "rm", secret)
+		for _, args := range dxh.ProductInstanceCleanup(names) {
+			r.Output(ctx2, "podman", args...)
 		}
 	})
 
@@ -134,9 +137,9 @@ func testProductIgnoresTesthooks(t *testing.T, ctx context.Context, groupDir, bi
 		t.Fatalf("DXAC33: bin/sag bootstrap with SAG_TEST hooks: %v\n%s", err, out)
 	}
 
-	imgOut, err := r.Output(ctx, "podman", "container", "inspect", "sag", "--format", "{{.ImageName}}")
+	imgOut, err := r.Output(ctx, "podman", "container", "inspect", names.Container(), "--format", "{{.ImageName}}")
 	if err != nil {
-		t.Fatalf("DXAC33: podman container inspect sag: %v", err)
+		t.Fatalf("DXAC33: podman container inspect %s: %v", names.Container(), err)
 	}
 	imageName := strings.TrimSpace(string(imgOut))
 	if strings.Contains(imageName, "nonexistent") {
