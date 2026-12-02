@@ -1,0 +1,4 @@
+exit:2
+--- stdout ---
+--- stderr ---
+sag: logs audit: date range exceeds 366 days

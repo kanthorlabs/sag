@@ -798,15 +798,22 @@ Each criterion is testable and can fail. Register entry functions in `e2e/devx/a
 
 ```
 sag logs daemon [--follow] [--since <duration>] [--tail <n>]
-sag logs audit [--date <YYYY-MM-DD>]
+sag logs audit [--date <YYYY-MM-DD>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>]
 ```
 
 | Command | Runs |
 |---|---|
 | `sag logs daemon` | `podman logs sag`, with each given flag |
-| `sag logs audit` | `podman exec sag sag audit read --date <date>` |
+| `sag logs audit` (single day) | `podman exec sag sag audit read --date <date>`; `--date` defaults to UTC today |
+| `sag logs audit` (range) | `podman exec sag sag audit read --date <day>` once per day from `--from` to `--to` inclusive, in date order |
 
-- `sag audit read` prints the lines of `/var/lib/sag/audit/audit-<date>.jsonl` without change. The default date is the current UTC date.
+- `sag audit read` prints the lines of `/var/lib/sag/audit/audit-<date>.jsonl` without change.
+- When no audit file exists for a day, `sag audit read` exits 0 and produces no output. The range skips that day without error.
+- When `sag audit read` exits non-zero for any other reason, the range stops and `sag logs audit` exits 1.
+- `--to` defaults to UTC today. `--to` without `--from` is a usage error.
+- `--date` together with `--from` or `--to` is a usage error.
+- An invalid date value or `--from` after `--to` is a usage error.
+- A range longer than 366 days is a usage error.
 - Both commands only read. They need no confirmation and no terminal.
 
 ## 11. SecureStorage
@@ -1299,6 +1306,7 @@ Each criterion has one e2e test, except DX-AC44, which is a Node test, and DX-AC
 | DX-AC81 | Each host command (`bootstrap`, `service`, `credential`, `logs`, `agent setup`) targets only the objects of the current instance. A `credential list` on instance `sag-e2e` does not show secrets of instance `sag`. `podman exec` calls use the container name of the current instance. | Go unit tests | A |
 | DX-AC82 | `bootstrap` and `sag service start` exit 1 before any change when another instance holds the container name, the volume, or the port. The fail line names the conflicting object. No file, secret, or container changes after the conflict is detected. | Go unit tests | A, B |
 | DX-AC83 | When the instance name is not `sag`, each host command prints `instance <name> (<config dir>)` as its first output line. When the name is `sag`, no such line appears. | Go unit tests | A, B |
+| DX-AC84 | `sag logs audit --from <YYYY-MM-DD> [--to <YYYY-MM-DD>]` runs `podman exec sag sag audit read --date <day>` once per day from `--from` to `--to` inclusive, in date order. `--to` defaults to UTC today. `--to` without `--from` exits 2. `--date` with `--from` or `--to` exits 2. An invalid date value exits 2. `--from` after `--to` exits 2. A range longer than 366 days exits 2. A day with no audit file produces no output and the range continues. Any other non-zero exit from one day stops the range and exits 1. | Go unit tests | A, B |
 
 ### 17.1 Test environment
 

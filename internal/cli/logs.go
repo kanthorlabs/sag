@@ -70,11 +70,15 @@ func logsDaemonRun(fs *flag.FlagSet, positionals []string, std IO) int {
 	return ExitOK
 }
 
-const logsAuditUsage = "usage: sag logs audit [--date <YYYY-MM-DD>]"
+const logsAuditUsage = "usage: sag logs audit [--date <YYYY-MM-DD>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>]"
+
+const logsAuditMaxDays = 366
 
 func logsAuditNewFlags() *flag.FlagSet {
 	fs := flag.NewFlagSet("sag logs audit", flag.ContinueOnError)
 	fs.String("date", "", "`YYYY-MM-DD` date (default: UTC today)")
+	fs.String("from", "", "`YYYY-MM-DD` start of date range (inclusive)")
+	fs.String("to", "", "`YYYY-MM-DD` end of date range (inclusive, default: UTC today)")
 	return fs
 }
 
@@ -83,6 +87,74 @@ func logsAuditRun(fs *flag.FlagSet, positionals []string, std IO) int {
 		fmt.Fprintln(std.Err, logsAuditUsage)
 		return ExitUsage
 	}
+
+	var dateSet, fromSet, toSet bool
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "date":
+			dateSet = true
+		case "from":
+			fromSet = true
+		case "to":
+			toSet = true
+		}
+	})
+
+	if dateSet && (fromSet || toSet) {
+		fmt.Fprintln(std.Err, logsAuditUsage)
+		return ExitUsage
+	}
+	if toSet && !fromSet {
+		fmt.Fprintln(std.Err, logsAuditUsage)
+		return ExitUsage
+	}
+
+	if fromSet {
+		fromStr := fs.Lookup("from").Value.String()
+		from, err := time.Parse(auditDateFormat, fromStr)
+		if err != nil {
+			fmt.Fprintf(std.Err, "sag: logs audit: invalid date %q: use YYYY-MM-DD\n", fromStr)
+			return ExitUsage
+		}
+		toStr := fs.Lookup("to").Value.String()
+		if toStr == "" {
+			toStr = utcToday()
+		}
+		to, err := time.Parse(auditDateFormat, toStr)
+		if err != nil {
+			fmt.Fprintf(std.Err, "sag: logs audit: invalid date %q: use YYYY-MM-DD\n", toStr)
+			return ExitUsage
+		}
+		if from.After(to) {
+			fmt.Fprintf(std.Err, "sag: logs audit: --from is after --to\n")
+			return ExitUsage
+		}
+		days := int(to.Sub(from).Hours()/24) + 1
+		if days > logsAuditMaxDays {
+			fmt.Fprintf(std.Err, "sag: logs audit: date range exceeds %d days\n", logsAuditMaxDays)
+			return ExitUsage
+		}
+
+		cfg, release, err := buildCfgNoLockFn()
+		if err != nil {
+			return fail(std, err)
+		}
+		defer release()
+
+		runner, ok := cfg.Podman.(podman.Runner)
+		if !ok {
+			return fail(std, errNotImplemented)
+		}
+
+		for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
+			execArgs := []string{"exec", cfg.ResolveInstance().Container(), "sag", "audit", "read", "--date", d.Format(auditDateFormat)}
+			if err := runPodmanStream(context.Background(), std.Out, std.Err, runner.Path, execArgs); err != nil {
+				return fail(std, err)
+			}
+		}
+		return ExitOK
+	}
+
 	date := fs.Lookup("date").Value.String()
 	if date == "" {
 		date = utcToday()
@@ -104,7 +176,6 @@ func logsAuditRun(fs *flag.FlagSet, positionals []string, std IO) int {
 	}
 
 	execArgs := []string{"exec", cfg.ResolveInstance().Container(), "sag", "audit", "read", "--date", date}
-
 	if err := runPodmanStream(context.Background(), std.Out, std.Err, runner.Path, execArgs); err != nil {
 		return fail(std, err)
 	}
