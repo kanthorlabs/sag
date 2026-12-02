@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 const registryImage = "docker.io/library/registry:3.0.0@sha256:6c5666b861f3505b116bb9aa9b25175e71210414bd010d92035ff64018f9457e"
@@ -219,7 +220,12 @@ func runBinaryBootstrap(t *testing.T, ctx context.Context, bin, registry string)
 		}
 		filtered = append(filtered, e)
 	}
+	cfgDir, err := imageSelectionInstance(t)
+	if err != nil {
+		return "", err
+	}
 	filtered = append(filtered,
+		"SAG_CONFIG_DIR="+cfgDir,
 		"SAG_TEST_REGISTRY="+registry,
 		"PATH="+dxh.TestPATH(t.TempDir()),
 	)
@@ -239,6 +245,28 @@ func runBinaryBootstrap(t *testing.T, ctx context.Context, bin, registry string)
 		return stdout.String(), fmt.Errorf("%w; stderr: %s", err, stderr.String())
 	}
 	return stdout.String(), nil
+}
+
+const imageSelectionInstanceName = "sag-e2e-image"
+
+func imageSelectionInstance(t *testing.T) (string, error) {
+	t.Helper()
+	port, err := dxh.FindFreePort()
+	if err != nil {
+		return "", fmt.Errorf("free port: %w", err)
+	}
+	names := instance.Names{Name: imageSelectionInstanceName, Port: port}
+	cfgDir := filepath.Join(t.TempDir(), "sag")
+	if err := dxh.WriteSuiteConfig(cfgDir, names); err != nil {
+		return "", err
+	}
+	t.Cleanup(func() {
+		tcfg := dxh.TeardownConfig{Home: os.Getenv("HOME"), UID: fmt.Sprintf("%d", os.Getuid()), Names: names}
+		if err := dxh.Teardown(context.Background(), dxh.NewRunner(), tcfg); err != nil {
+			t.Errorf("DXAC30: image selection instance teardown: %v", err)
+		}
+	})
+	return cfgDir, nil
 }
 
 const devBuildWarnLine = "warn image dev build; pulls the main tag"
