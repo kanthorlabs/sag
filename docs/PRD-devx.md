@@ -1459,6 +1459,6 @@ With name `sag`, every output is byte-identical to the values used before this s
 
 **Agent setup.** `agent setup` writes the skill text and the allow rules with the MCP server key of the instance.
 
-**Instance line.** When the instance name is not `sag`, each host command prints `instance <name> (<config dir>)` as its first line.
+**Instance line.** When the instance name is not `sag`, each host command prints `instance <name> (<config dir>)` as its first line on standard error.
 
 **devx suite.** The devx suite runs as a separate instance: `SAG_CONFIG_DIR` is a temporary dir, the name is `sag-e2e`, and the port is a free port. Preconditions and teardown check and remove only that instance's objects. The suite runs next to a live `sag` instance.
