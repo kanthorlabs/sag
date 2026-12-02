@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -43,11 +44,13 @@ func DXAC08_VersionRule(t *testing.T, ctx context.Context) {
 	olderBinDir := t.TempDir()
 
 	t.Setenv("SAG_TEST_PINS", "podman 999.0.0 darwin/arm64 release https://example.invalid/podman.pkg 0000000000000000000000000000000000000000000000000000000000000000\n")
+	olderFreshCfgDir := filepath.Join(t.TempDir(), "sag")
 	olderChildEnv, err := dxh.ChildEnv(os.Environ(), olderGroupDir)
 	if err != nil {
 		t.Fatalf("DXAC08 older: child env: %v", err)
 	}
 	olderChildEnv = append(olderChildEnv, "PATH="+dxh.TestPATH(olderBinDir))
+	olderChildEnv = append(olderChildEnv, "SAG_CONFIG_DIR="+olderFreshCfgDir)
 
 	stdout, stderr, code := runBootstrapNoTerminal(t, ctx, sagBin, olderChildEnv)
 	if code != 1 {
@@ -57,7 +60,7 @@ func DXAC08_VersionRule(t *testing.T, ctx context.Context) {
 	if !strings.Contains(stdout, expectedFail) {
 		t.Fatalf("DXAC08 older: stdout = %q; want %q line", stdout, expectedFail)
 	}
-	if _, statErr := os.Stat(dxh.CfgDir(os.Getenv("HOME"))); statErr == nil {
+	if _, statErr := os.Stat(olderFreshCfgDir); statErr == nil {
 		t.Fatal("DXAC08 older: cfg dir exists after failed bootstrap")
 	}
 
@@ -117,12 +120,14 @@ func verifyAptVersionRule(t *testing.T, ctx context.Context) {
 	t.Setenv("SAG_TEST_ABSENT", "")
 
 	olderGroupDir := t.TempDir()
+	aptOlderFreshCfgDir := filepath.Join(t.TempDir(), "sag")
 	t.Setenv("SAG_TEST_PINS", "podman 999.0.0 linux/* apt podman -\n")
 	olderChildEnv, err := dxh.ChildEnv(os.Environ(), olderGroupDir)
 	if err != nil {
 		t.Fatalf("DXAC08 apt older: child env: %v", err)
 	}
 	olderChildEnv = append(olderChildEnv, "PATH="+dxh.TestPATH(t.TempDir()))
+	olderChildEnv = append(olderChildEnv, "SAG_CONFIG_DIR="+aptOlderFreshCfgDir)
 
 	stdout, stderr, code := runBootstrapNoTerminal(t, ctx, sagBin, olderChildEnv)
 	if code != 1 {
@@ -134,7 +139,7 @@ func verifyAptVersionRule(t *testing.T, ctx context.Context) {
 	if v := dpkgVersion(); v != versionBefore {
 		t.Fatalf("DXAC08 apt older: dpkg podman version changed: before=%q after=%q", versionBefore, v)
 	}
-	if _, statErr := os.Stat(dxh.CfgDir(os.Getenv("HOME"))); statErr == nil {
+	if _, statErr := os.Stat(aptOlderFreshCfgDir); statErr == nil {
 		t.Fatal("DXAC08 apt older: cfg dir exists after failed bootstrap")
 	}
 

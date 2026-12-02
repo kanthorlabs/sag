@@ -46,7 +46,7 @@ func TestDevxUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("find free port: %v", err)
 	}
-	sagCfgDir := t.TempDir()
+	sagCfgDir := filepath.Join(t.TempDir(), "sag")
 	suiteInst := instance.Names{Name: dxh.SuiteInstanceName, Port: freePort, Image: dxh.TestImage}
 	if err := dxh.WriteSuiteConfig(sagCfgDir, suiteInst); err != nil {
 		t.Fatalf("write suite config: %v", err)

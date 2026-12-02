@@ -191,12 +191,13 @@ func DXAC46_BootstrapAgentSetup(t *testing.T, ctx context.Context) {
 
 func assertSetupPrecondition(t *testing.T, ctx context.Context, r dxh.Runner, cfgDir string) {
 	t.Helper()
-	if _, err := os.Stat(cfgDir); err == nil {
-		t.Fatalf("precondition: cfg dir %s exists", cfgDir)
+	if _, err := os.Stat(filepath.Join(cfgDir, "ca.pem")); err == nil {
+		t.Fatalf("precondition: ca.pem exists in %s", cfgDir)
 	}
-	out, _ := r.Output(ctx, "podman", "ps", "-a", "--filter", "name=^sag$", "--format", "{{.Names}}")
+	name := dxh.SuiteNames().Container()
+	out, _ := r.Output(ctx, "podman", "ps", "-a", "--filter", "name=^"+name+"$", "--format", "{{.Names}}")
 	if strings.TrimSpace(string(out)) != "" {
-		t.Fatalf("precondition: container sag exists")
+		t.Fatalf("precondition: container %s exists", name)
 	}
 }
 

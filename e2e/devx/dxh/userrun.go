@@ -388,8 +388,10 @@ func TeardownHarnessFiles(ctx context.Context, r Runner, home string) error {
 	var errs []string
 
 	mcpKey := SuiteNames().MCPServerKey()
-	if _, err := r.Output(ctx, "claude", "mcp", "remove", mcpKey, "-s", "user"); err != nil {
-		errs = append(errs, fmt.Sprintf("claude mcp remove %s: %s", mcpKey, err))
+	if piMCPHasServer(cc.MCPFile, mcpKey) {
+		if _, err := r.Output(ctx, "claude", "mcp", "remove", mcpKey, "-s", "user"); err != nil {
+			errs = append(errs, fmt.Sprintf("claude mcp remove %s: %s", mcpKey, err))
+		}
 	}
 	if err := removeClaudeSettingsSAGEntries(cc.SettingsFile, cfgDir); err != nil {
 		errs = append(errs, fmt.Sprintf("claude settings sag entries: %s", err))
