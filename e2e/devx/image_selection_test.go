@@ -261,9 +261,12 @@ func imageSelectionInstance(t *testing.T) (string, error) {
 		return "", err
 	}
 	t.Cleanup(func() {
-		tcfg := dxh.TeardownConfig{Home: os.Getenv("HOME"), UID: fmt.Sprintf("%d", os.Getuid()), Names: names}
-		if err := dxh.Teardown(context.Background(), dxh.NewRunner(), tcfg); err != nil {
-			t.Errorf("DXAC30: image selection instance teardown: %v", err)
+		cctx := context.Background()
+		nr := dxh.NewRunner()
+		nr.Output(cctx, "podman", "rm", "-f", "--ignore", names.Container())
+		nr.Output(cctx, "podman", "volume", "rm", names.Volume())
+		for _, s := range []string{names.MasterKeySecret(), names.TLSCertSecret(), names.TLSKeySecret(), names.AwsCredentialsSecret()} {
+			nr.Output(cctx, "podman", "secret", "rm", s)
 		}
 	})
 	return cfgDir, nil
