@@ -193,7 +193,7 @@ func TestRenderRejectsTreeMismatch(t *testing.T) {
 	_, _, err = renderVerified(ignored.Result)
 	assertReason(t, err, "render:tree_mismatch")
 
-	_, err = renderValidated(ignored)
+	_, err = renderValidated(ignored, nil)
 	assertReason(t, err, "render:tree_mismatch")
 }
 
@@ -210,11 +210,11 @@ func TestRenderRejectsInvalidUTF8(t *testing.T) {
 
 func TestRenderRevalidates(t *testing.T) {
 	insert := markedTree(t, "INSERT INTO t VALUES (1)")
-	_, err := renderValidated(insert)
+	_, err := renderValidated(insert, nil)
 	assertReason(t, err, "statement:InsertStmt")
 
 	multi := markedTree(t, "SELECT 1; SELECT 2")
-	_, err = renderValidated(multi)
+	_, err = renderValidated(multi, nil)
 	assertReason(t, err, "statement_count:2")
 
 	for _, text := range []string{"select   1", "SELECT 'a\\', ' , pg_sleep(2) -- '", "SELECT a FROM t"} {
@@ -223,8 +223,8 @@ func TestRenderRevalidates(t *testing.T) {
 		if err != nil {
 			t.Fatalf("renderVerified(%q): %v", text, err)
 		}
-		want := validateStaticTree(mustParseTree(t, rendered))
-		got, err := renderValidated(tree)
+		want := validateStaticTree(mustParseTree(t, rendered), nil)
+		got, err := renderValidated(tree, nil)
 		if (err == nil) != (want == nil) || (err != nil && err.Error() != want.Error()) {
 			t.Fatalf("renderValidated(%q) error = %v; want the static result of the rendered text %v", text, err, want)
 		}
@@ -239,7 +239,7 @@ func TestRenderRevalidates(t *testing.T) {
 
 func TestRenderRequiresValidatedTree(t *testing.T) {
 	for _, tree := range []*pgTree{nil, {}, mustParseTree(t, "SELECT 1")} {
-		_, err := renderValidated(tree)
+		_, err := renderValidated(tree, nil)
 		assertQueryRejected(t, err)
 	}
 }

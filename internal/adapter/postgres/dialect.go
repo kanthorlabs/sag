@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/kanthorlabs/sag/internal/approval"
@@ -57,7 +58,7 @@ func (d *dialect) ValidateStatic(t sql.Tree) error {
 	if err != nil {
 		return err
 	}
-	return queryRejected(validateStaticTree(tree))
+	return queryRejected(validateStaticTree(tree, d.cfg.Grants))
 }
 
 func (d *dialect) Render(t sql.Tree) (string, error) {
@@ -65,11 +66,19 @@ func (d *dialect) Render(t sql.Tree) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	text, err := renderValidated(tree)
+	text, err := renderValidated(tree, d.cfg.Grants)
 	if err != nil {
 		return "", queryRejected(err)
 	}
 	return text, nil
+}
+
+func (d *dialect) GrantsUsed(t sql.Tree) []string {
+	tree, err := asPGTree(t)
+	if err != nil || !tree.Validated {
+		return nil
+	}
+	return slices.Clone(tree.GrantsUsed)
 }
 
 func (d *dialect) ValidateCatalog(ctx context.Context, tx sql.CatalogReader, t sql.Tree) error {
@@ -96,10 +105,13 @@ func (d *dialect) ViolationCodes() []string {
 	return []string{sqlStateReadOnly}
 }
 
-func validateStaticTree(t *pgTree) error {
-	t.Funcs, t.FieldNames, t.Operators, t.Validated = nil, nil, nil, false
+func validateStaticTree(t *pgTree, grants []string) error {
+	t.Funcs, t.FieldNames, t.Operators, t.Validated, t.GrantsUsed = nil, nil, nil, false, nil
+	used, err := checkStatementShape(t, grants)
+	if err != nil {
+		return err
+	}
 	for _, check := range []func(*pgTree) error{
-		checkStatementShape,
 		walkAllowlist,
 		checkRelations,
 		checkFunctionNames,
@@ -109,6 +121,7 @@ func validateStaticTree(t *pgTree) error {
 		}
 	}
 	t.Validated = true
+	t.GrantsUsed = used
 	return nil
 }
 

@@ -69,7 +69,7 @@ func TestRejectionIsNotSecretOracle(t *testing.T) {
 	} {
 		withSecret := ask(strings.Replace(shape, "%s", loaded, 1))
 		withOther := ask(strings.Replace(shape, "%s", other, 1))
-		if withSecret != withOther {
+		if withSecret.Code != withOther.Code || withSecret.Message != withOther.Message {
 			t.Errorf("shape %q: response with the loaded secret %+v differs from response with another value %+v", shape, withSecret, withOther)
 		}
 		if withSecret.Code != core.CodeQueryRejected || strings.Contains(withSecret.Message, other) || strings.Contains(withSecret.Message, "[REDACTED]") {

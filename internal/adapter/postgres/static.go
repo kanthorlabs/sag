@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -16,38 +17,64 @@ var allowedExplainOptions = map[string]bool{
 	"costs":   true,
 }
 
-func checkStatementShape(t *pgTree) error {
+var grantExplainOptions = map[string]string{
+	"analyze": "explain-analyze",
+	"timing":  "explain-analyze",
+	"buffers": "explain-analyze",
+	"summary": "explain-analyze",
+}
+
+func checkStatementShape(t *pgTree, grants []string) ([]string, error) {
 	stmts := t.Result.GetStmts()
 	if len(stmts) != 1 {
-		return &Rejection{Rule: ruleStatementCount, Name: strconv.Itoa(len(stmts))}
+		return nil, &Rejection{Rule: ruleStatementCount, Name: strconv.Itoa(len(stmts))}
 	}
 	root := stmts[0].GetStmt()
 	explain := root.GetExplainStmt()
+	var used []string
 	switch {
 	case root.GetSelectStmt() != nil:
 	case explain != nil:
-		if err := checkExplain(explain); err != nil {
-			return err
+		var err error
+		used, err = checkExplain(explain, grants)
+		if err != nil {
+			return nil, err
 		}
 	default:
-		return &Rejection{Rule: ruleStatement, Name: nodeType(root)}
+		return nil, &Rejection{Rule: ruleStatement, Name: nodeType(root)}
 	}
-	return eachMessage(root.ProtoReflect(), func(m protoreflect.Message) error {
+	if err := eachMessage(root.ProtoReflect(), func(m protoreflect.Message) error {
 		return checkNestedShape(m, explain)
-	})
+	}); err != nil {
+		return nil, err
+	}
+	return used, nil
 }
 
-func checkExplain(s *pg_query.ExplainStmt) error {
+func checkExplain(s *pg_query.ExplainStmt, grants []string) ([]string, error) {
+	var used []string
 	for _, option := range s.GetOptions() {
 		name := option.GetDefElem().GetDefname()
-		if !allowedExplainOptions[name] {
-			return &Rejection{Rule: ruleExplainOption, Name: name}
+		if allowedExplainOptions[name] {
+			continue
 		}
+		if grants != nil {
+			if grant, ok := grantExplainOptions[name]; ok {
+				if slices.Contains(grants, grant) {
+					if !slices.Contains(used, grant) {
+						used = append(used, grant)
+					}
+					continue
+				}
+				return nil, &Rejection{Rule: ruleGrantRequired, Name: grant, Option: name}
+			}
+		}
+		return nil, &Rejection{Rule: ruleExplainOption, Name: name}
 	}
 	if s.GetQuery().GetSelectStmt() == nil {
-		return &Rejection{Rule: ruleStatement, Name: nodeType(s.GetQuery())}
+		return nil, &Rejection{Rule: ruleStatement, Name: nodeType(s.GetQuery())}
 	}
-	return nil
+	return used, nil
 }
 
 func checkNestedShape(m protoreflect.Message, explain *pg_query.ExplainStmt) error {

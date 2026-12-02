@@ -20,7 +20,7 @@ const (
 
 var positionFields = []protoreflect.Name{"location", "stmt_location", "stmt_len"}
 
-func renderValidated(t *pgTree) (string, error) {
+func renderValidated(t *pgTree, grants []string) (string, error) {
 	if t == nil || t.Result == nil || !t.Validated {
 		return "", core.NewError(core.CodeQueryRejected, msgTreeNotValidated)
 	}
@@ -28,7 +28,7 @@ func renderValidated(t *pgTree) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := validateStaticTree(again); err != nil {
+	if err := validateStaticTree(again, grants); err != nil {
 		return "", err
 	}
 	return rendered, nil
