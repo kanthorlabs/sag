@@ -117,3 +117,23 @@ func TestVisibleCommandAppearsInTopUsage(t *testing.T) {
 		t.Fatalf("renderTopUsage missing visible command %q:\n%s", visiblePath, out.String())
 	}
 }
+
+func TestRawHasFlagMatchesParserForms(t *testing.T) {
+	cases := []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"--quiet"}, true},
+		{[]string{"-quiet"}, true},
+		{[]string{"--quiet=true"}, true},
+		{[]string{"-quiet=false"}, true},
+		{[]string{"--quieter"}, false},
+		{[]string{"x", "--", "--quiet"}, false},
+		{[]string{}, false},
+	}
+	for _, c := range cases {
+		if got := rawHasFlag(c.args, "quiet"); got != c.want {
+			t.Errorf("rawHasFlag(%q) = %v; want %v", c.args, got, c.want)
+		}
+	}
+}

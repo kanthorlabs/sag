@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -107,18 +106,119 @@ func loadAWSBackend(cfgDir string) (secret.SecureStorage, error) {
 	return credential.BackendFor(sagCfg, secret.BackendAWSSM)
 }
 
-func credentialCreate(args []string, std IO) int {
-	if len(args) >= 2 {
-		for i, a := range args {
-			if a == "--kind" && i+1 < len(args) && args[i+1] == "aws-ssm" {
-				return credentialCreateDep(args, std)
-			}
+func credentialCreateNewFlags() *flag.FlagSet {
+	fs := flag.NewFlagSet("sag credential create", flag.ContinueOnError)
+	fs.String("kind", "", "credential kind")
+	fs.String("backend", "", "secret backend: podman or aws-sm")
+	fs.String("group", "", "group name from storage.groups")
+	fs.String("existing-key", "", "key in a read-only group (no value read)")
+	fs.Var(new(multiFlag), "agent", "agent sub (repeatable)")
+	fs.String("description", "", "human-readable description")
+	fs.String("tls", string(core.TLSVerifyFull), "TLS mode: disable|verify-full|insecure-skip-verify")
+	fs.String("tls-ca", "", "path to PEM CA certificate")
+	fs.String("via", "", "dependency name to route through")
+	fs.Bool("stdin", false, "read credential value from standard input")
+	fs.Bool("accept-failed-check", false, "continue even if credential check fails")
+	fs.String("target", "", "EC2 instance ID of the bastion")
+	fs.String("region", "", "AWS region")
+	fs.String("profile", "", "named AWS profile")
+	fs.String("document", "", "SSM document name")
+	return fs
+}
+
+func credentialCreateRun(fs *flag.FlagSet, positionals []string, std IO) int {
+	if len(positionals) != 1 {
+		fmt.Fprintln(std.Err, credentialCreateResourceUsage)
+		fmt.Fprintln(std.Err, credentialCreateDepUsage)
+		return ExitUsage
+	}
+	name := positionals[0]
+	kind := fs.Lookup("kind").Value.String()
+	if kind == "" {
+		fmt.Fprintln(std.Err, "sag: credential create: --kind is required")
+		fmt.Fprintln(std.Err, credentialCreateResourceUsage)
+		fmt.Fprintln(std.Err, credentialCreateDepUsage)
+		return ExitUsage
+	}
+	if kind == "aws-ssm" {
+		return credentialCreateDepFromFlags(fs, name, std)
+	}
+	return credentialCreateResourceFromFlags(fs, name, std)
+}
+
+func credentialCreateResourceFromFlags(fs *flag.FlagSet, name string, std IO) int {
+	kind := fs.Lookup("kind").Value.String()
+	backend := fs.Lookup("backend").Value.String()
+	group := fs.Lookup("group").Value.String()
+	existingKey := fs.Lookup("existing-key").Value.String()
+	agents := []string(*fs.Lookup("agent").Value.(*multiFlag))
+	description := fs.Lookup("description").Value.String()
+	tlsStr := fs.Lookup("tls").Value.String()
+	tlsCAPath := fs.Lookup("tls-ca").Value.String()
+	via := fs.Lookup("via").Value.String()
+	stdin := fs.Lookup("stdin").Value.String() == "true"
+	acceptFailedCheck := fs.Lookup("accept-failed-check").Value.String() == "true"
+
+	backendExplicit := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "backend" {
+			backendExplicit = true
 		}
+	})
+
+	if group != "" && backend != "" {
+		fmt.Fprintln(std.Err, "sag: credential create: --group and --backend are mutually exclusive")
+		return ExitUsage
+	}
+	if backend == "" {
+		backend = backendFlagPodman
+	}
+	switch backend {
+	case backendFlagPodman:
+		backend = secret.BackendPodman
+	case secret.BackendAWSSM:
+	default:
+		fmt.Fprintf(std.Err, "sag: credential create: --backend %q is not valid; use %s or %s\n", backend, backendFlagPodman, secret.BackendAWSSM)
+		return ExitUsage
 	}
 
-	opts, ok := parseCredentialCreateFlags(args, std)
-	if !ok {
+	var tlsMode core.TLSMode
+	switch tlsStr {
+	case string(core.TLSDisable):
+		tlsMode = core.TLSDisable
+	case string(core.TLSVerifyFull):
+		tlsMode = core.TLSVerifyFull
+	case string(core.TLSInsecureSkipVerify):
+		tlsMode = core.TLSInsecureSkipVerify
+	default:
+		fmt.Fprintf(std.Err, "sag: credential create: --tls %q is not valid; use disable, verify-full or insecure-skip-verify\n", tlsStr)
 		return ExitUsage
+	}
+
+	var tlsCAPem []byte
+	if tlsCAPath != "" {
+		data, err := os.ReadFile(tlsCAPath)
+		if err != nil {
+			fmt.Fprintf(std.Err, "sag: credential create: --tls-ca: %v\n", err)
+			return ExitUsage
+		}
+		tlsCAPem = data
+	}
+
+	opts := credential.CreateOptions{
+		Name:              name,
+		Kind:              kind,
+		Backend:           backend,
+		BackendExplicit:   backendExplicit,
+		Group:             group,
+		ExistingKey:       existingKey,
+		Agents:            agents,
+		Description:       description,
+		TLS:               tlsMode,
+		TLSCAPem:          tlsCAPem,
+		Via:               via,
+		Stdin:             stdin,
+		AcceptFailedCheck: acceptFailedCheck,
 	}
 
 	cfg, release, err := buildCfgFn()
@@ -247,127 +347,6 @@ func credentialCreate(args []string, std IO) int {
 
 func containerErrorText(stderr string) string {
 	return strings.TrimPrefix(strings.TrimSpace(stderr), "sag: ")
-}
-
-func parseCredentialCreateFlags(args []string, std IO) (credential.CreateOptions, bool) {
-	if len(args) == 0 {
-		fmt.Fprintln(std.Err, credentialCreateResourceUsage)
-		fmt.Fprintln(std.Err, credentialCreateDepUsage)
-		return credential.CreateOptions{}, false
-	}
-	name := args[0]
-	args = args[1:]
-
-	fs := flag.NewFlagSet("credential create", flag.ContinueOnError)
-	fs.SetOutput(std.Err)
-
-	var kind string
-	fs.StringVar(&kind, "kind", "", "credential kind")
-
-	var backend string
-	fs.StringVar(&backend, "backend", "", "secret backend: podman or aws-sm")
-
-	var group string
-	fs.StringVar(&group, "group", "", "group name from storage.groups")
-
-	var existingKey string
-	fs.StringVar(&existingKey, "existing-key", "", "key in a read-only group (no value read)")
-
-	var agents multiFlag
-	fs.Var(&agents, "agent", "agent sub (repeatable)")
-
-	var description string
-	fs.StringVar(&description, "description", "", "human-readable description")
-
-	var tls string
-	fs.StringVar(&tls, "tls", string(core.TLSVerifyFull), "TLS mode: disable|verify-full|insecure-skip-verify")
-
-	var tlsCAPath string
-	fs.StringVar(&tlsCAPath, "tls-ca", "", "path to PEM CA certificate")
-
-	var via string
-	fs.StringVar(&via, "via", "", "dependency name to route through")
-
-	var stdin bool
-	fs.BoolVar(&stdin, "stdin", false, "read credential value from standard input")
-
-	var acceptFailedCheck bool
-	fs.BoolVar(&acceptFailedCheck, "accept-failed-check", false, "continue even if credential check fails")
-
-	if err := fs.Parse(args); err != nil {
-		return credential.CreateOptions{}, false
-	}
-	if fs.NArg() != 0 {
-		fmt.Fprintln(std.Err, credentialCreateResourceUsage)
-		fmt.Fprintln(std.Err, credentialCreateDepUsage)
-		return credential.CreateOptions{}, false
-	}
-	if kind == "" {
-		fmt.Fprintln(std.Err, "sag: credential create: --kind is required")
-		fmt.Fprintln(std.Err, credentialCreateResourceUsage)
-		fmt.Fprintln(std.Err, credentialCreateDepUsage)
-		return credential.CreateOptions{}, false
-	}
-	backendExplicit := false
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == "backend" {
-			backendExplicit = true
-		}
-	})
-	if group != "" && backend != "" {
-		fmt.Fprintln(std.Err, "sag: credential create: --group and --backend are mutually exclusive")
-		return credential.CreateOptions{}, false
-	}
-	if backend == "" {
-		backend = backendFlagPodman
-	}
-	switch backend {
-	case backendFlagPodman:
-		backend = secret.BackendPodman
-	case secret.BackendAWSSM:
-	default:
-		fmt.Fprintf(std.Err, "sag: credential create: --backend %q is not valid; use %s or %s\n", backend, backendFlagPodman, secret.BackendAWSSM)
-		return credential.CreateOptions{}, false
-	}
-
-	var tlsMode core.TLSMode
-	switch tls {
-	case string(core.TLSDisable):
-		tlsMode = core.TLSDisable
-	case string(core.TLSVerifyFull):
-		tlsMode = core.TLSVerifyFull
-	case string(core.TLSInsecureSkipVerify):
-		tlsMode = core.TLSInsecureSkipVerify
-	default:
-		fmt.Fprintf(std.Err, "sag: credential create: --tls %q is not valid; use disable, verify-full or insecure-skip-verify\n", tls)
-		return credential.CreateOptions{}, false
-	}
-
-	var tlsCAPem []byte
-	if tlsCAPath != "" {
-		data, err := os.ReadFile(tlsCAPath)
-		if err != nil {
-			fmt.Fprintf(std.Err, "sag: credential create: --tls-ca: %v\n", err)
-			return credential.CreateOptions{}, false
-		}
-		tlsCAPem = data
-	}
-
-	return credential.CreateOptions{
-		Name:              name,
-		Kind:              kind,
-		Backend:           backend,
-		BackendExplicit:   backendExplicit,
-		Group:             group,
-		ExistingKey:       existingKey,
-		Agents:            []string(agents),
-		Description:       description,
-		TLS:               tlsMode,
-		TLSCAPem:          tlsCAPem,
-		Via:               via,
-		Stdin:             stdin,
-		AcceptFailedCheck: acceptFailedCheck,
-	}, true
 }
 
 type checkPayload struct {
@@ -790,15 +769,54 @@ func credentialDeleteRun(_ *flag.FlagSet, positionals []string, std IO) int {
 
 const credentialLoginUsage = "usage: sag credential login aws/<profile> -- <argv>..."
 
-func credentialLogin(args []string, std IO) int {
-	if len(args) == 0 {
+func credentialLoginNewFlags() *flag.FlagSet {
+	fs := flag.NewFlagSet("sag credential login", flag.ContinueOnError)
+	fs.Bool("default", false, "restore the default login command")
+	return fs
+}
+
+func credentialLoginDispatch(tc treeCmd, args []string, std IO) int {
+	hasSep := false
+	sepIdx := -1
+	for i, a := range args {
+		if a == "--" {
+			hasSep = true
+			sepIdx = i
+			break
+		}
+	}
+
+	flagArgs := args
+	var afterSep []string
+	if hasSep {
+		flagArgs = args[:sepIdx]
+		afterSep = args[sepIdx+1:]
+	}
+
+	fs := tc.newFlags()
+	fs.SetOutput(io.Discard)
+	positionals, err := parseInterspersed(fs, flagArgs)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			renderHelp(tc, std.Out)
+			return ExitOK
+		}
+		fmt.Fprintln(std.Err, synopsisLine(tc))
+		return ExitUsage
+	}
+
+	return credentialLoginRun(fs, positionals, hasSep, afterSep, std)
+}
+
+func credentialLoginRun(fs *flag.FlagSet, positionals []string, hasSep bool, argv []string, std IO) int {
+	if len(positionals) != 1 {
 		fmt.Fprintln(std.Err, credentialLoginUsage)
 		return ExitUsage
 	}
-	key := args[0]
-	args = args[1:]
+	key := positionals[0]
+	useDefault := fs.Lookup("default").Value.String() == "true"
 
-	if len(args) == 1 && args[0] == "--default" {
+	if useDefault {
 		cfg, release, err := buildCfgFn()
 		if err != nil {
 			return fail(std, err)
@@ -811,18 +829,11 @@ func credentialLogin(args []string, std IO) int {
 		return ExitOK
 	}
 
-	sepIdx := -1
-	for i, a := range args {
-		if a == "--" {
-			sepIdx = i
-			break
-		}
-	}
-	if sepIdx < 0 {
+	if !hasSep {
 		fmt.Fprintln(std.Err, credentialLoginUsage)
 		return ExitUsage
 	}
-	argv := args[sepIdx+1:]
+
 	if len(argv) == 0 {
 		fmt.Fprintln(std.Err, credentialLoginUsage)
 		return ExitUsage
@@ -841,32 +852,29 @@ func credentialLogin(args []string, std IO) int {
 	return ExitOK
 }
 
-func credentialRefresh(args []string, std IO) int {
-	code := runCredentialRefresh(args, std)
-	if code == ExitUsage && slices.Contains(args, "--quiet") {
-		return ExitFailure
-	}
-	return code
+func credentialRefreshNewFlags() *flag.FlagSet {
+	fs := flag.NewFlagSet("sag credential refresh", flag.ContinueOnError)
+	fs.Bool("expired", false, "refresh all expired tokens")
+	fs.Bool("quiet", false, "suppress stdout output")
+	fs.Bool("detach", false, "detach the refresh process")
+	return fs
 }
 
-func runCredentialRefresh(args []string, std IO) int {
-	fs := flag.NewFlagSet("credential refresh", flag.ContinueOnError)
-	fs.SetOutput(std.Err)
-	expired := fs.Bool("expired", false, "")
-	quiet := fs.Bool("quiet", false, "")
-	detach := fs.Bool("detach", false, "")
-	if err := fs.Parse(args); err != nil {
-		return ExitUsage
-	}
-	remaining := fs.Args()
+func credentialRefreshRun(fs *flag.FlagSet, positionals []string, std IO) int {
+	expired := fs.Lookup("expired").Value.String() == "true"
+	quiet := fs.Lookup("quiet").Value.String() == "true"
+	detach := fs.Lookup("detach").Value.String() == "true"
 
-	if !*expired && len(remaining) == 0 {
+	if !expired && len(positionals) == 0 {
 		fmt.Fprintln(std.Err, "usage: sag credential refresh <dep>")
-		fmt.Fprintln(std.Err, "       sag credential refresh --expired [--quiet]")
+		fmt.Fprintln(std.Err, "       sag credential refresh --expired [--quiet] [--detach]")
+		if quiet {
+			return ExitFailure
+		}
 		return ExitUsage
 	}
 
-	if *expired && *detach {
+	if expired && detach {
 		cfg, release, err := buildCfgNoLockFn()
 		if err != nil {
 			return fail(std, err)
@@ -879,7 +887,7 @@ func runCredentialRefresh(args []string, std IO) int {
 	}
 
 	build := buildCfgFn
-	if *expired {
+	if expired {
 		build = buildCfgNoLockFn
 	}
 	cfg, release, err := build()
@@ -905,14 +913,14 @@ func runCredentialRefresh(args []string, std IO) int {
 		defer tty.Close()
 	}
 
-	if *expired {
+	if expired {
 		sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		expiredOpts := credential.RefreshExpiredOptions{
 			CfgDir:         cfg.CfgDir,
 			HomeDir:        home,
 			Backend:        secretpodman.New(runner),
-			Quiet:          *quiet,
+			Quiet:          quiet,
 			DepReloadFn:    makeDepReloadFn(runner, cfg.ResolveInstance()),
 			DaemonStatusFn: makeDaemonStatusFn(runner, cfg.ResolveInstance()),
 			Instance:       cfg.ResolveInstance(),
@@ -933,7 +941,7 @@ func runCredentialRefresh(args []string, std IO) int {
 		return code
 	}
 
-	name := remaining[0]
+	name := positionals[0]
 	opts := credential.RefreshDepOptions{
 		CfgDir:  cfg.CfgDir,
 		HomeDir: home,
@@ -1000,29 +1008,13 @@ func makeDepReloadFn(r podman.Runner, names instance.Names) func(ctx context.Con
 	}
 }
 
-func credentialCreateDep(args []string, std IO) int {
-	if len(args) == 0 {
-		fmt.Fprintln(std.Err, credentialCreateDepUsage)
-		return ExitUsage
-	}
-	name := args[0]
-	args = args[1:]
+func credentialCreateDepFromFlags(fs *flag.FlagSet, name string, std IO) int {
+	target := fs.Lookup("target").Value.String()
+	region := fs.Lookup("region").Value.String()
+	profile := fs.Lookup("profile").Value.String()
+	document := fs.Lookup("document").Value.String()
+	acceptFailedCheck := fs.Lookup("accept-failed-check").Value.String() == "true"
 
-	fs := flag.NewFlagSet("credential create aws-ssm", flag.ContinueOnError)
-	fs.SetOutput(std.Err)
-
-	var kind, target, region, profile, document string
-	var acceptFailedCheck bool
-	fs.StringVar(&kind, "kind", "", "credential kind (aws-ssm)")
-	fs.StringVar(&target, "target", "", "EC2 instance ID of the bastion")
-	fs.StringVar(&region, "region", "", "AWS region")
-	fs.StringVar(&profile, "profile", "", "named AWS profile")
-	fs.StringVar(&document, "document", "", "SSM document name")
-	fs.BoolVar(&acceptFailedCheck, "accept-failed-check", false, "skip credential check")
-
-	if err := fs.Parse(args); err != nil {
-		return ExitUsage
-	}
 	if target == "" || region == "" {
 		fmt.Fprintln(std.Err, "sag: credential create --kind aws-ssm: --target, --region, and --profile are required")
 		return ExitUsage

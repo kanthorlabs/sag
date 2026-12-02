@@ -19,43 +19,32 @@ import (
 	"github.com/kanthorlabs/sag/internal/stepline"
 )
 
-const credentialUpdateUsage = "usage: sag credential update <name> [--via <dep> | --no-via] [--agent <sub>]... [--description <text>] [--rename <new>]"
-
 const resourceTestTimeout = 60 * time.Second
 
-func credentialUpdate(args []string, std IO) int {
-	if len(args) == 0 {
+func credentialUpdateNewFlags() *flag.FlagSet {
+	fs := flag.NewFlagSet("sag credential update", flag.ContinueOnError)
+	fs.String("via", "", "set dependency for this resource")
+	fs.Bool("no-via", false, "clear the via dependency")
+	fs.Var(new(multiFlag), "agent", "agent sub (repeatable)")
+	fs.String("description", "", "resource description")
+	fs.String("rename", "", "new resource name")
+	return fs
+}
+
+func credentialUpdateRun(fs *flag.FlagSet, positionals []string, std IO) int {
+	const credentialUpdateUsage = "usage: sag credential update <name> [--via <dep> | --no-via] [--agent <sub>]... [--description <text>] [--rename <new>]"
+
+	if len(positionals) != 1 {
 		fmt.Fprintln(std.Err, credentialUpdateUsage)
 		return ExitUsage
 	}
-	name := args[0]
-	args = args[1:]
+	name := positionals[0]
 
-	fs := flag.NewFlagSet("credential update", flag.ContinueOnError)
-	fs.SetOutput(std.Err)
-
-	var via string
-	fs.StringVar(&via, "via", "", "set dependency for this resource")
-
-	var noVia bool
-	fs.BoolVar(&noVia, "no-via", false, "clear the via dependency")
-
-	var agents multiFlag
-	fs.Var(&agents, "agent", "agent sub (repeatable)")
-
-	var description string
-	fs.StringVar(&description, "description", "", "resource description")
-
-	var rename string
-	fs.StringVar(&rename, "rename", "", "new resource name")
-
-	if err := fs.Parse(args); err != nil {
-		return ExitUsage
-	}
-	if fs.NArg() != 0 {
-		fmt.Fprintln(std.Err, credentialUpdateUsage)
-		return ExitUsage
-	}
+	via := fs.Lookup("via").Value.String()
+	noVia := fs.Lookup("no-via").Value.String() == "true"
+	agents := []string(*fs.Lookup("agent").Value.(*multiFlag))
+	description := fs.Lookup("description").Value.String()
+	rename := fs.Lookup("rename").Value.String()
 
 	var descSet bool
 	fs.Visit(func(f *flag.Flag) {
@@ -78,7 +67,7 @@ func credentialUpdate(args []string, std IO) int {
 		return ExitUsage
 	}
 	if hasAgents {
-		if err := credential.ValidateAgents([]string(agents)); err != nil {
+		if err := credential.ValidateAgents(agents); err != nil {
 			fmt.Fprintf(std.Err, "sag: credential update: %v\n", err)
 			return ExitUsage
 		}
@@ -135,7 +124,7 @@ func credentialUpdate(args []string, std IO) int {
 		Name:         name,
 		Via:          via,
 		NoVia:        noVia,
-		Agents:       []string(agents),
+		Agents:       agents,
 		HasAgents:    hasAgents,
 		Description:  description,
 		HasDesc:      descSet,

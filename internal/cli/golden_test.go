@@ -220,6 +220,9 @@ func TestGolden(t *testing.T) {
 		// separator check is before config load → safe
 		{name: "credential_login_no_separator", args: []string{"credential", "login", "aws/x"}, mode: ModeHost},
 		{name: "credential_login_no_separator_argv", args: []string{"credential", "login", "aws/x", "argv1"}, mode: ModeHost},
+		{name: "credential_login_help_flag", args: []string{"credential", "login", "--help"}, mode: ModeHost},
+		{name: "credential_login_has_separator_flag", args: []string{"credential", "login", "aws/x", "--has-separator", "argv1"}, mode: ModeHost},
+		{name: "credential_login_extra_before_separator", args: []string{"credential", "login", "aws/x", "extra", "--", "argv1"}, mode: ModeHost},
 		// empty argv after -- check is before config load → safe
 		{name: "credential_login_empty_argv_after_sep", args: []string{"credential", "login", "aws/x", "--"}, mode: ModeHost},
 
