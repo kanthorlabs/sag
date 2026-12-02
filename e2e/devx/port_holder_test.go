@@ -42,10 +42,7 @@ func DXAC53_PortHolder(t *testing.T, ctx context.Context) {
 		if !strings.Contains(string(out), portLabel) {
 			t.Fatalf("bootstrap with process holder: fail line missing; output:\n%s", out)
 		}
-		snapAfter := snapshotDir(cfgDir)
-		if len(snapBefore) != len(snapAfter) {
-			t.Fatalf("bootstrap with process holder: cfg dir file count changed: before=%d after=%d", len(snapBefore), len(snapAfter))
-		}
+		assertDirUnchanged(t, "bootstrap with process holder", cfgDir, snapBefore)
 	})
 
 	t.Run("BootstrapContainer", func(t *testing.T) {
@@ -74,10 +71,7 @@ func DXAC53_PortHolder(t *testing.T, ctx context.Context) {
 		if !strings.Contains(string(out), portLabel+"container dx53-holder") {
 			t.Fatalf("bootstrap with container holder: fail line missing; output:\n%s", out)
 		}
-		snapAfter := snapshotDir(cfgDir)
-		if len(snapBefore) != len(snapAfter) {
-			t.Fatalf("bootstrap with container holder: cfg dir file count changed: before=%d after=%d", len(snapBefore), len(snapAfter))
-		}
+		assertDirUnchanged(t, "bootstrap with container holder", cfgDir, snapBefore)
 	})
 
 	dxh.EnsureBootstrapped(t)
