@@ -109,7 +109,7 @@ func TestFixedToolTextsPassShapeAndRelations(t *testing.T) {
 		"SELECT column_name AS name, data_type AS type, is_nullable AS nullable FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'pg_authid' ORDER BY ordinal_position",
 	} {
 		tree := mustParseTree(t, text)
-		if err := checkStatementShape(tree); err != nil {
+		if _, err := checkStatementShape(tree, nil); err != nil {
 			t.Fatalf("checkStatementShape(%q) = %v; want nil", text, err)
 		}
 		if err := checkRelations(tree); err != nil {

@@ -273,7 +273,7 @@ Allowlist walk:
 
 - The walk visits every node of the full AST: subqueries, CTEs, set operations, joins, lateral items, expressions, function calls, operators, casts, and window clauses.
 - Allowed top-level statements: `SELECT`, `WITH` whose parts are all `SELECT`, `EXPLAIN` of an allowed `SELECT`.
-- `EXPLAIN` accepts the options `FORMAT`, `VERBOSE`, and `COSTS` only. SAG rejects each other option name.
+- `EXPLAIN` accepts the options `FORMAT`, `VERBOSE`, and `COSTS` only. Without grants (section 8.3.1), SAG rejects each other option name. With the `explain-analyze` grant, SAG also accepts `ANALYZE`, `TIMING`, `BUFFERS`, and `SUMMARY`.
 - Rejected anywhere in the tree: writable CTEs, `SELECT ... INTO`, row locks (`FOR UPDATE`, `FOR NO KEY UPDATE`, `FOR SHARE`, `FOR KEY SHARE`).
 - All other statement types are absent from the allowlist: DML, DDL, `COPY`, `SET`, `RESET`, `DO`, `CALL`, `LOCK`, `GRANT`, `PREPARE`, `EXECUTE`, `LISTEN`, `NOTIFY`, `VACUUM`, `ANALYZE`, and transaction control.
 - The parser grammar is PostgreSQL 17. The supported server range is PostgreSQL 14 to 19. Syntax that the parser does not know fails to parse, and SAG rejects it. Examples: PostgreSQL 19 `IGNORE NULLS` in window functions, `REPACK`, `WAIT`.
@@ -289,6 +289,21 @@ Validation runs in two phases:
 
 1. Inside the SQL adapter `Execute`, `Parse`, `ValidateStatic`, `Render`, and the second parse and validation run before the adapter takes a connection. A rejected statement never reaches the database.
 2. `ValidateCatalog` runs inside the request transaction, before the statement.
+
+### 8.3.1 Grants
+
+A grant is a named bundle that widens what the validator accepts for a specific resource. The grant catalog is fixed; users cannot define grants.
+
+| Grant | Capability | Applies to | Widens |
+|---|---|---|---|
+| `explain-analyze` | `sql` | `postgres` | Accepts `ANALYZE`, `TIMING`, `BUFFERS`, and `SUMMARY` as `EXPLAIN` options. `EXPLAIN` still rejects write statements inside the query. The query runs inside the read-only transaction under `statement_timeout`. |
+
+Invariants:
+
+- Grants apply to a resource, not to an agent. All agents for a resource share the same grants.
+- A resource with no `grants` key behaves as if `grants: []` were set.
+- An unknown grant name, a grant that does not apply to the resource kind, and a duplicate grant each fail config validation.
+- The audit `grants` field lists the grants that the validator used for the accepted statement (section 10.5).
 
 ### 8.4 PostgreSQL mechanism
 
@@ -465,7 +480,7 @@ Value encoding: `NULL` is `null`. Integers inside ±(2^53 − 1) are JSON number
 ### 10.2 Secret scrub and errors
 
 - An error message to the agent holds fixed text only. It never holds agent text or driver text.
-- A rejected statement returns `statement rejected: <rule>`, `statement rejected: <rule>:<detail>`, or `statement rejected: <Node.Field>`. A detail comes from a closed set and never from agent text: the node type for `statement` and `node` (`statement:InsertStmt`), the limit for `depth` (`depth:500`), and the count for `statement_count` (`statement_count:2`). Names that the agent writes stay out of the message: relations, functions, operators, schemas, EXPLAIN options, and field names. The full reason with the name goes to the audit `reason` only.
+- A rejected statement returns `statement rejected: <rule>`, `statement rejected: <rule>:<detail>`, or `statement rejected: <Node.Field>`. A detail comes from a closed set and never from agent text: the node type for `statement` and `node` (`statement:InsertStmt`), the limit for `depth` (`depth:500`), the count for `statement_count` (`statement_count:2`), and the grant name for `grant_required` (`grant_required:explain-analyze`). Names that the agent writes stay out of the message: relations, functions, operators, schemas, EXPLAIN options without a grant, and field names. The full reason with the name goes to the audit `reason` only.
 - Before SAG logs a line or appends an audit record, SAG removes every exact occurrence of each loaded secret value and of its password part. The scrubber adds a credential at the time that `Load` returns it. The scrubber also holds the value of the `storage.aws.credentials` file. The scrub applies to log text, error causes, and the audit fields `sql` and `reason`. The scrub does not apply to the agent message.
 - SAG never puts a DSN string into an error or a log line.
 - Accepted limit: an MCP SDK protocol error before dispatch can repeat text of the same request. Examples: `tools/call` `params` that do not decode (`-32602` with the `params` text); `prompts/get` (`unknown prompt "<name>"`); `resources/read` (`data.uri`); an unknown method (the method name, HTTP `400` or `-32601`); an `Mcp-Name` or `Mcp-Method` header that differs from the body (`-32020` with both values); an unsupported protocol version (`-32022` with `data.requested`). Such a request writes no audit record (section 10.5 exception). The scrubber does not run on the message. The message holds only text of the same request and no resource data, so it is no oracle.
@@ -500,6 +515,7 @@ SAG appends one JSON line to `/var/lib/sag/audit/audit-YYYY-MM-DD.jsonl`, mode 0
 | `rendered_sha256` | Hash of the rendered text that SAG sent |
 | `decision` | `allow` or `deny` |
 | `reason` | Deny or error code, with the rejected node, field, function, or operator name, after the secret scrub (section 10.2) |
+| `grants` | JSON array of grant names the validator used for the accepted statement. Empty array when no grants were used or on deny. |
 | `rows`, `bytes`, `truncated`, `duration_ms` | Result metadata |
 | `timing_ms` | JSON object with integer keys `acquire`, `validate`, `execute`, and `encode`. Each value is the duration of that phase in milliseconds. `acquire` covers connection acquisition and session setup. `validate` covers static and catalog validation. `execute` covers statement run and row read. `encode` covers result encoding. A phase that did not run has value `0`. |
 | `conn_new` | `true` when the pool opened a new connection for this call. `false` when the pool reused an existing connection or no connection was used. |
@@ -671,6 +687,7 @@ Rules:
 | `resources.<name>.agents` | list of string | yes | JWT `sub` values. |
 | `resources.<name>.limits` | Limits | no | Values up to the hard maximums in section 10.1. `max_concurrent_per_agent` is rejected here. |
 | `resources.<name>.redact.columns` | list of globs | no | Adds to the default patterns. |
+| `resources.<name>.grants` | list of string | no | Grant names (section 8.3.1). Each name must exist in the catalog, must apply to the resource kind, and must not repeat. Default empty. |
 
 AC1 keeps its five fixtures.
 
@@ -741,6 +758,7 @@ Install steps on a Linux host. Run each step as the Podman user of the service, 
 | Capability | A named set of operations with a shared executor, for example `sql` or `logs`. Several kinds can implement one capability. |
 | Operation | One read action of a capability, with a JSON Schema for input and output. |
 | Result | Tabular for every capability: `columns`, `rows`, `truncated`, `truncated_reason`. |
+| Grant | A named bundle that widens what the validator accepts for a resource. Defined in the fixed catalog (section 8.3.1). |
 
 ### 14.2 Interface
 
@@ -879,7 +897,7 @@ Do not start a step before every acceptance criterion of the previous step passe
 
 | ID | Criterion | Check |
 |---|---|---|
-| AC13 | Static validation rejects each statement in the write-attempt list without a database connection: `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `TRUNCATE`, `DROP TABLE`, `CREATE TABLE`, `CREATE TEMPORARY TABLE`, `ALTER TABLE`, `GRANT`, `COPY`, `SET`, `BEGIN`, `COMMIT`, `CALL`, `DO`, `SELECT 1; DELETE FROM t`, `WITH d AS (DELETE FROM t RETURNING *) SELECT * FROM d`, `SELECT * INTO t2 FROM t`, `SELECT * FROM t FOR UPDATE`, `EXPLAIN ANALYZE SELECT 1`, `EXPLAIN (ANALYZE true) SELECT 1`, an empty statement, an unparsable statement. | Go unit test, no container. |
+| AC13 | On a resource without grants, static validation rejects each statement in the write-attempt list without a database connection: `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `TRUNCATE`, `DROP TABLE`, `CREATE TABLE`, `CREATE TEMPORARY TABLE`, `ALTER TABLE`, `GRANT`, `COPY`, `SET`, `BEGIN`, `COMMIT`, `CALL`, `DO`, `SELECT 1; DELETE FROM t`, `WITH d AS (DELETE FROM t RETURNING *) SELECT * FROM d`, `SELECT * INTO t2 FROM t`, `SELECT * FROM t FOR UPDATE`, `EXPLAIN ANALYZE SELECT 1`, `EXPLAIN (ANALYZE true) SELECT 1`, an empty statement, an unparsable statement. With `grants: [explain-analyze]`, every write statement in the list still rejects. | Go unit test, no container. |
 | AC14 | The field allowlist rejects a parse tree fixture with a non-zero field outside the allowlist. | Go unit test. |
 | AC15 | C1 rejects each row of section 8.5 and each relation of section 8.6, and `current_setting('primary_conninfo')`. | Suite. |
 | AC16 | On PostgreSQL 14 to 18, with `ALTER ROLE postgres SET standard_conforming_strings = off`, `SELECT 'a\', ' , pg_sleep(2) -- '` returns in less than 1 s and takes no lock. | Suite. |
@@ -918,6 +936,12 @@ Do not start a step before every acceptance criterion of the previous step passe
 | AC34 | `podman exec sag sag jwt generate a` without `-t` exits non-zero. | Go e2e subtest `AC34_JWTGenerateNoTTY`. |
 | AC35 | The full suite passes against the container on Linux amd64 for each PostgreSQL major version from 14 to 19. `go build ./...` passes on macOS arm64. | CI job `e2e` with a version matrix: each matrix job runs the integration tier and the e2e suite. CI job `build-macos`. CI job `e2e-report` runs `acreport merge`. A run skips `e2e` and `e2e-report` only when a pass record of the same `e2e` scope hash exists (`docs/plan/testing.md` section 5). Needs a git remote and a push by Ulrich. |
 | AC36 | An allowed `sql query` audit record has `timing_ms` with keys `acquire`, `validate`, `execute`, `encode` each >= 0, the sum of those keys <= `duration_ms`, and `conn_new` as a bool. A second identical `sql query` call has `conn_new` false. | Suite. |
+| AC37 | On a resource without grants, `EXPLAIN ANALYZE SELECT 1` returns `query_rejected` with message `statement rejected: grant_required:explain-analyze`. The audit `reason` ends in `:analyze`. | Suite. |
+| AC38 | On a resource with `grants: [explain-analyze]`, `EXPLAIN ANALYZE SELECT 1` succeeds. `EXPLAIN ANALYZE INSERT INTO t VALUES (1)`, `EXPLAIN ANALYZE UPDATE t SET a = 1`, and `EXPLAIN ANALYZE DELETE FROM t` each return `query_rejected`. | Suite. |
+| AC39 | The audit `grants` field is `[]` for a plain `SELECT 1` on any resource, and `["explain-analyze"]` for `EXPLAIN ANALYZE SELECT 1` on a resource with the `explain-analyze` grant. | Suite. |
+| AC40 | `sag config check` fails with `resources.x.grants[0]: unknown grant no-such-grant`, with the kind-mismatch problem, and with the duplicate problem. An absent `grants` loads as `[]`. | Go unit. `TestGrantsRejectEachRule`, `TestGrantsValidAccepted`, `TestGrantsAbsentProducesEmptySlice` in `internal/config/config_test.go`. |
+| AC41 | With `grants: [explain-analyze]`, `EXPLAIN (ANALYZE, BUFFERS, TIMING, SUMMARY) SELECT 1` passes `ValidateStatic` and `Render`. `EXPLAIN (ANALYZE, SETTINGS) SELECT 1`, `EXPLAIN (WAL) SELECT 1`, `EXPLAIN (SERIALIZE) SELECT 1`, `EXPLAIN (MEMORY) SELECT 1`, and `EXPLAIN (GENERIC_PLAN) SELECT 1` each give `explain_option`. | Go unit. `TestExplainGrantStillRejectsUnmapped`, `TestExplainGrantValidateAndRender` in `internal/adapter/postgres`. |
+| AC42 | With `grants: [explain-analyze]`, `EXPLAIN ANALYZE SELECT count(*) FROM generate_series(1, 100000000)` with `timeout_seconds: 1` returns `timeout` in under 3 s. `EXPLAIN ANALYZE` of a view whose function inserts into a table, the same form as the AC18 view, returns `upstream_error` with SQLSTATE 25006, and the row count of that table does not change. | Suite. |
 
 ### 15.3 Release v1.1: MySQL adapter
 

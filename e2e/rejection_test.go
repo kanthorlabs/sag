@@ -13,7 +13,7 @@ import (
 
 const rejectionPrefix = "statement rejected: "
 
-var closedDetailRules = map[string]bool{"statement_count": true, "statement": true, "node": true, "depth": true}
+var closedDetailRules = map[string]bool{"statement_count": true, "statement": true, "node": true, "depth": true, "grant_required": true}
 
 func rejectionMessage(reason string) string {
 	rule, _, _ := strings.Cut(reason, ":")

@@ -199,6 +199,10 @@ func (p *Pipeline) record(req Request, start time.Time, res core.Result, err err
 	rec.SQL = trace.Input
 	rec.SQLSHA256 = trace.InputSHA256
 	rec.RenderedSHA256 = trace.RenderedSHA256
+	rec.Grants = trace.Grants
+	if rec.Grants == nil {
+		rec.Grants = []string{}
+	}
 	return rec
 }
 
@@ -214,6 +218,10 @@ func reason(err error) string {
 	var ce *core.Error
 	if errors.As(err, &ce) && ce.Code != "" {
 		code = ce.Code
+	}
+	var ar interface{ AuditReason() string }
+	if errors.As(err, &ar) {
+		return string(code) + ":" + ar.AuditReason()
 	}
 	var r interface{ Reason() string }
 	if errors.As(err, &r) {

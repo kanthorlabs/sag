@@ -181,6 +181,7 @@ func TestAuditRecordFields(t *testing.T) {
 		SQLSHA256:      "in-sha",
 		RenderedSHA256: "out-sha",
 		Decision:       audit.DecisionAllow,
+		Grants:         []string{},
 		Rows:           2,
 		Bytes:          42,
 		Truncated:      true,
@@ -238,6 +239,7 @@ func TestListedAuditsAllow(t *testing.T) {
 		JTI:        ptr("01JTI"),
 		Operation:  "list_resources",
 		Decision:   audit.DecisionAllow,
+		Grants:     []string{},
 		Rows:       3,
 	}
 	got := (*records)[0]

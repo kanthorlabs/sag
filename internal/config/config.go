@@ -102,6 +102,7 @@ type Resource struct {
 	Agents        []string
 	Limits        Limits
 	RedactColumns []string
+	Grants        []string
 }
 
 const (
@@ -744,6 +745,26 @@ func buildResource(name string, raw rawResource, defaults rawLimits, redact []st
 	}
 	checkLimits(path+".limits", raw.Limits, true, p)
 	checkGlobs(p, path+".redact.columns", raw.Redact.Columns)
+	r.Grants = []string{}
+	seen := map[string]int{}
+	for i, name := range raw.Grants {
+		grantPath := fmt.Sprintf("%s.grants[%d]", path, i)
+		g, ok := core.LookupGrant(name)
+		if !ok {
+			p.add(grantPath, "unknown grant "+name)
+			continue
+		}
+		if r.Kind != "" && !slices.Contains(g.Kinds, r.Kind) {
+			p.add(grantPath, fmt.Sprintf("grant %s does not apply to kind %s", name, r.Kind))
+			continue
+		}
+		if prev, dup := seen[name]; dup {
+			p.add(grantPath, fmt.Sprintf("duplicates grants[%d]", prev))
+			continue
+		}
+		seen[name] = i
+		r.Grants = append(r.Grants, name)
+	}
 	return r
 }
 

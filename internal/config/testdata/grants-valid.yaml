@@ -1,0 +1,10 @@
+version: 1
+server:
+  tls_cert: secret:sag-tls-cert
+  tls_key: secret:sag-tls-key
+resources:
+  db:
+    kind: postgres
+    connection: secret:sag-db
+    agents: [ag]
+    grants: [explain-analyze]

@@ -17,6 +17,7 @@ func TestRejectionReason(t *testing.T) {
 		{Rejection{Rule: ruleStatementCount, Name: "2"}, "statement_count:2", "statement rejected: statement_count:2"},
 		{Rejection{Rule: ruleExplainOption, Name: "analyze"}, "explain_option:analyze", "statement rejected: explain_option"},
 		{Rejection{Rule: ruleRender, Name: "x"}, "render:x", "statement rejected: render"},
+		{Rejection{Rule: ruleGrantRequired, Name: "explain-analyze"}, "grant_required:explain-analyze", "statement rejected: grant_required:explain-analyze"},
 	}
 	for _, c := range cases {
 		if got := c.rejection.Reason(); got != c.want {
@@ -28,6 +29,20 @@ func TestRejectionReason(t *testing.T) {
 		if got := c.rejection.Error(); got != "statement rejected: "+c.want {
 			t.Fatalf("Error() = %q", got)
 		}
+	}
+}
+
+func TestRejectionAuditReason(t *testing.T) {
+	r := Rejection{Rule: ruleGrantRequired, Name: "explain-analyze", Option: "analyze"}
+	if got := r.AuditReason(); got != "grant_required:explain-analyze:analyze" {
+		t.Fatalf("AuditReason() = %q; want grant_required:explain-analyze:analyze", got)
+	}
+	if got := r.Reason(); got != "grant_required:explain-analyze" {
+		t.Fatalf("Reason() = %q; want grant_required:explain-analyze", got)
+	}
+	noOption := Rejection{Rule: ruleGrantRequired, Name: "explain-analyze"}
+	if got := noOption.AuditReason(); got != "grant_required:explain-analyze" {
+		t.Fatalf("AuditReason() without option = %q; want grant_required:explain-analyze", got)
 	}
 }
 

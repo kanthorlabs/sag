@@ -27,6 +27,7 @@ type pgTree struct {
 	FieldNames []qualifiedName
 	Operators  []qualifiedName
 	Validated  bool
+	GrantsUsed []string
 }
 
 func eachMessage(m protoreflect.Message, fn func(protoreflect.Message) error) error {

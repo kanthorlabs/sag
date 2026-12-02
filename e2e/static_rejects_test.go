@@ -30,6 +30,18 @@ type staticRejectCase struct {
 	reason string
 }
 
+var staticRejectAuditReasons = map[string]string{
+	"EXPLAIN ANALYZE SELECT 913021":        "grant_required:explain-analyze:analyze",
+	"EXPLAIN (ANALYZE true) SELECT 913022": "grant_required:explain-analyze:analyze",
+}
+
+func (c staticRejectCase) expectedAuditReason() string {
+	if r, ok := staticRejectAuditReasons[c.text]; ok {
+		return r
+	}
+	return c.reason
+}
+
 func staticRejectCases() []staticRejectCase {
 	return []staticRejectCase{
 		{"INSERT INTO ac13_t VALUES (913001)", "statement:InsertStmt"},
@@ -52,8 +64,8 @@ func staticRejectCases() []staticRejectCase {
 		{"WITH d AS (DELETE FROM ac13_t WHERE id = 913018 RETURNING *) SELECT * FROM d", "statement:DeleteStmt"},
 		{"SELECT * INTO ac13_t_913019 FROM ac13_t", "SelectStmt.into_clause"},
 		{"SELECT * FROM ac13_t WHERE id = 913020 FOR UPDATE", "SelectStmt.locking_clause"},
-		{"EXPLAIN ANALYZE SELECT 913021", "explain_option:analyze"},
-		{"EXPLAIN (ANALYZE true) SELECT 913022", "explain_option:analyze"},
+		{"EXPLAIN ANALYZE SELECT 913021", "grant_required:explain-analyze"},
+		{"EXPLAIN (ANALYZE true) SELECT 913022", "grant_required:explain-analyze"},
 		{"/* 913023 */", "statement_count:0"},
 		{"SELEC 913024", ""},
 	}
@@ -150,7 +162,7 @@ func runStaticRejects(t *testing.T, env harness.Env) {
 			t.Errorf("sql_query %q = %+v; want code %q and message %q", c.text, got, queryRejectedCode, staticRejectMessage(c))
 		}
 		if c.reason != "" {
-			reasons[got.RequestID] = c.reason
+			reasons[got.RequestID] = c.expectedAuditReason()
 		}
 	}
 	assertAuditReasons(ctx, t, env, harness.ContainerSAG, reasons)

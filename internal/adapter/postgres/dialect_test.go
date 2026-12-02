@@ -185,7 +185,7 @@ func assertStaticReason(t *testing.T, text, want string) {
 func TestValidateStaticEachCheckOnPath(t *testing.T) {
 	for _, c := range []struct{ check, text, want string }{
 		{"checkStatementShape", "SELECT 1; SELECT 2", "statement_count:2"},
-		{"checkStatementShape", "EXPLAIN (ANALYZE) SELECT 1", "explain_option:analyze"},
+		{"checkStatementShape", "EXPLAIN (ANALYZE) SELECT 1", "grant_required:explain-analyze"},
 		{"walkAllowlist", "SELECT $1", "node:ParamRef"},
 		{"walkAllowlist", "SELECT B'1'", "A_Const.bsval"},
 		{"walkAllowlist", "SELECT * FROM t TABLESAMPLE SYSTEM (50)", "node:RangeTableSample"},
@@ -246,4 +246,20 @@ func TestDeepTreeRejected(t *testing.T) {
 		}
 		assertStaticReason(t, shapes["plus"](246), "depth:500")
 	})
+}
+
+func dialectWithGrant(grant string) *dialect {
+	return newDialect(core.ResourceConfig{Grants: []string{grant}}, approval.Target{})
+}
+
+func TestExplainGrantValidateAndRender(t *testing.T) {
+	d := dialectWithGrant("explain-analyze")
+	text := "EXPLAIN (ANALYZE, BUFFERS, TIMING, SUMMARY) SELECT 1"
+	tree := mustParseTree(t, text)
+	if err := d.ValidateStatic(tree); err != nil {
+		t.Fatalf("ValidateStatic(%q) = %v; want nil", text, err)
+	}
+	if _, err := d.Render(tree); err != nil {
+		t.Fatalf("Render(%q) = %v; want nil", text, err)
+	}
 }

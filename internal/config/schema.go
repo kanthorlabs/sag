@@ -95,4 +95,5 @@ type rawResource struct {
 	Agents      []string  `yaml:"agents"`
 	Limits      rawLimits `yaml:"limits"`
 	Redact      rawRedact `yaml:"redact"`
+	Grants      []string  `yaml:"grants"`
 }

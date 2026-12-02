@@ -64,6 +64,7 @@ type ResourceConfig struct {
 	IdleInTransactionSessionTimeout time.Duration
 	Approvals                       ApprovalVerifier
 	Dial                            func(ctx context.Context, network, addr string) (net.Conn, error)
+	Grants                          []string
 }
 
 type PreflightCheck struct {

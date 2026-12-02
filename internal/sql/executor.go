@@ -72,6 +72,12 @@ func (e *executor) Execute(ctx context.Context, capability, operation string, in
 	if err != nil {
 		return core.Result{}, withTrace(rejected(err), trace)
 	}
+	if gr, ok := e.dialect.(GrantReporter); ok {
+		trace.Grants = gr.GrantsUsed(tree)
+	}
+	if trace.Grants == nil {
+		trace.Grants = []string{}
+	}
 	result, timing, err := e.runTimed(ctx, tree, rendered, lim, timing)
 	if err != nil && !errors.Is(err, errTruncatedRead) {
 		return core.Result{}, withTrace(engineFailure(err), trace)

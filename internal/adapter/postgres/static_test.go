@@ -9,7 +9,7 @@ import (
 
 func assertShapeReason(t *testing.T, text, want string) {
 	t.Helper()
-	err := checkStatementShape(mustParseTree(t, text))
+	_, err := checkStatementShape(mustParseTree(t, text), nil)
 	var rejection *Rejection
 	if !errors.As(err, &rejection) {
 		t.Fatalf("checkStatementShape(%q) = %v; want a Rejection %q", text, err, want)
@@ -21,7 +21,7 @@ func assertShapeReason(t *testing.T, text, want string) {
 
 func assertShapeAccepted(t *testing.T, text string) {
 	t.Helper()
-	if err := checkStatementShape(mustParseTree(t, text)); err != nil {
+	if _, err := checkStatementShape(mustParseTree(t, text), nil); err != nil {
 		t.Fatalf("checkStatementShape(%q) = %v; want nil", text, err)
 	}
 }
@@ -51,8 +51,8 @@ func TestStaticQueryRejects(t *testing.T) {
 		{"WITH d AS (DELETE FROM t RETURNING *) SELECT * FROM d", "statement:DeleteStmt"},
 		{"SELECT * INTO t2 FROM t", "SelectStmt.into_clause"},
 		{"SELECT * FROM t FOR UPDATE", "SelectStmt.locking_clause"},
-		{"EXPLAIN ANALYZE SELECT 1", "explain_option:analyze"},
-		{"EXPLAIN (ANALYZE true) SELECT 1", "explain_option:analyze"},
+		{"EXPLAIN ANALYZE SELECT 1", "grant_required:explain-analyze"},
+		{"EXPLAIN (ANALYZE true) SELECT 1", "grant_required:explain-analyze"},
 		{"", "statement_count:0"},
 	}
 	for _, c := range cases {
@@ -123,14 +123,14 @@ func TestExplainOptions(t *testing.T) {
 		assertShapeAccepted(t, text)
 	}
 	for text, want := range map[string]string{
-		"EXPLAIN ANALYZE VERBOSE SELECT 1":                              "explain_option:analyze",
-		"EXPLAIN (VERBOSE, ANALYZE) SELECT 1":                           "explain_option:analyze",
-		"EXPLAIN (ANALYZE false) SELECT 1":                              "explain_option:analyze",
-		"EXPLAIN (BUFFERS) SELECT 1":                                    "explain_option:buffers",
-		"EXPLAIN (TIMING off) SELECT 1":                                 "explain_option:timing",
+		"EXPLAIN ANALYZE VERBOSE SELECT 1":                              "grant_required:explain-analyze",
+		"EXPLAIN (VERBOSE, ANALYZE) SELECT 1":                           "grant_required:explain-analyze",
+		"EXPLAIN (ANALYZE false) SELECT 1":                              "grant_required:explain-analyze",
+		"EXPLAIN (BUFFERS) SELECT 1":                                    "grant_required:explain-analyze",
+		"EXPLAIN (TIMING off) SELECT 1":                                 "grant_required:explain-analyze",
 		"EXPLAIN (SETTINGS) SELECT 1":                                   "explain_option:settings",
 		"EXPLAIN (WAL) SELECT 1":                                        "explain_option:wal",
-		"EXPLAIN (SUMMARY) SELECT 1":                                    "explain_option:summary",
+		"EXPLAIN (SUMMARY) SELECT 1":                                    "grant_required:explain-analyze",
 		"EXPLAIN (GENERIC_PLAN) SELECT 1":                               "explain_option:generic_plan",
 		"EXPLAIN (SERIALIZE) SELECT 1":                                  "explain_option:serialize",
 		"EXPLAIN (MEMORY) SELECT 1":                                     "explain_option:memory",
@@ -195,4 +195,75 @@ func TestRowLocksAndIntoAnyDepth(t *testing.T) {
 	} {
 		assertShapeReason(t, text, want)
 	}
+}
+
+func assertGrantReason(t *testing.T, text string, grants []string, want string) {
+	t.Helper()
+	_, err := checkStatementShape(mustParseTree(t, text), grants)
+	var rejection *Rejection
+	if !errors.As(err, &rejection) {
+		t.Fatalf("checkStatementShape(%q, %v) = %v; want Rejection %q", text, grants, err, want)
+	}
+	if got := rejection.Reason(); got != want {
+		t.Fatalf("checkStatementShape(%q, %v) reason = %q; want %q", text, grants, got, want)
+	}
+}
+
+func assertGrantUsed(t *testing.T, text string, grants []string, wantUsed []string) {
+	t.Helper()
+	used, err := checkStatementShape(mustParseTree(t, text), grants)
+	if err != nil {
+		t.Fatalf("checkStatementShape(%q, %v) = %v; want nil", text, grants, err)
+	}
+	if len(used) != len(wantUsed) {
+		t.Fatalf("used = %v; want %v", used, wantUsed)
+	}
+	for i, g := range wantUsed {
+		if used[i] != g {
+			t.Fatalf("used[%d] = %q; want %q", i, used[i], g)
+		}
+	}
+}
+
+func TestExplainGrantRequired(t *testing.T) {
+	noGrants := []string{}
+	assertGrantReason(t, "EXPLAIN ANALYZE SELECT 1", noGrants, "grant_required:explain-analyze")
+	assertGrantReason(t, "EXPLAIN (ANALYZE true) SELECT 1", noGrants, "grant_required:explain-analyze")
+	assertGrantReason(t, "EXPLAIN (BUFFERS) SELECT 1", noGrants, "grant_required:explain-analyze")
+	assertGrantReason(t, "EXPLAIN (TIMING off) SELECT 1", noGrants, "grant_required:explain-analyze")
+	assertGrantReason(t, "EXPLAIN (SUMMARY) SELECT 1", noGrants, "grant_required:explain-analyze")
+}
+
+func TestExplainGrantAllows(t *testing.T) {
+	withGrant := []string{"explain-analyze"}
+	assertGrantUsed(t, "EXPLAIN ANALYZE SELECT 1", withGrant, []string{"explain-analyze"})
+	assertGrantUsed(t, "EXPLAIN (ANALYZE true, BUFFERS, TIMING, SUMMARY) SELECT 1", withGrant, []string{"explain-analyze"})
+	assertGrantUsed(t, "EXPLAIN SELECT 1", withGrant, nil)
+	assertGrantUsed(t, "EXPLAIN (FORMAT JSON) SELECT 1", withGrant, nil)
+}
+
+func TestExplainWithoutGrantRequiresGrant(t *testing.T) {
+	for _, grants := range [][]string{nil, {}} {
+		assertGrantReason(t, "EXPLAIN ANALYZE SELECT 1", grants, "grant_required:explain-analyze")
+		assertGrantReason(t, "EXPLAIN (BUFFERS) SELECT 1", grants, "grant_required:explain-analyze")
+		assertGrantReason(t, "EXPLAIN (TIMING off) SELECT 1", grants, "grant_required:explain-analyze")
+		assertGrantReason(t, "EXPLAIN (SUMMARY) SELECT 1", grants, "grant_required:explain-analyze")
+	}
+}
+
+func TestExplainGrantStillRejectsUnmapped(t *testing.T) {
+	withGrant := []string{"explain-analyze"}
+	assertGrantReason(t, "EXPLAIN (SETTINGS) SELECT 1", withGrant, "explain_option:settings")
+	assertGrantReason(t, "EXPLAIN (WAL) SELECT 1", withGrant, "explain_option:wal")
+	assertGrantReason(t, "EXPLAIN (GENERIC_PLAN) SELECT 1", withGrant, "explain_option:generic_plan")
+	assertGrantReason(t, "EXPLAIN (SERIALIZE) SELECT 1", withGrant, "explain_option:serialize")
+	assertGrantReason(t, "EXPLAIN (MEMORY) SELECT 1", withGrant, "explain_option:memory")
+	assertGrantReason(t, "EXPLAIN (ANALYZE, SETTINGS) SELECT 1", withGrant, "explain_option:settings")
+}
+
+func TestExplainGrantStillRejectsWriteStatements(t *testing.T) {
+	withGrant := []string{"explain-analyze"}
+	assertGrantReason(t, "EXPLAIN ANALYZE INSERT INTO t VALUES (1)", withGrant, "statement:InsertStmt")
+	assertGrantReason(t, "EXPLAIN ANALYZE UPDATE t SET a = 1", withGrant, "statement:UpdateStmt")
+	assertGrantReason(t, "EXPLAIN ANALYZE DELETE FROM t", withGrant, "statement:DeleteStmt")
 }

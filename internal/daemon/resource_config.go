@@ -19,6 +19,7 @@ func ResourceConfig(name string, r config.Resource, creds map[string]secret.Cred
 		LockTimeout:                     r.Limits.LockTimeout,
 		IdleInTransactionSessionTimeout: r.Limits.IdleInTransactionSessionTimeout,
 		Approvals:                       approvals,
+		Grants:                          r.Grants,
 	}
 	if r.TLSCA != "" {
 		rc.TLSCA = creds[string(r.TLSCA)].Reveal()

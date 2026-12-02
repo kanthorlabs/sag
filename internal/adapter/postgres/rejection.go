@@ -4,6 +4,7 @@ const (
 	ruleStatementCount   = "statement_count"
 	ruleStatement        = "statement"
 	ruleExplainOption    = "explain_option"
+	ruleGrantRequired    = "grant_required"
 	ruleNode             = "node"
 	ruleNameParts        = "name_parts"
 	ruleRelation         = "relation"
@@ -21,10 +22,11 @@ const (
 const rejectionPrefix = "statement rejected: "
 
 type Rejection struct {
-	Node  string
-	Field string
-	Name  string
-	Rule  string
+	Node   string
+	Field  string
+	Name   string
+	Rule   string
+	Option string
 }
 
 func (r *Rejection) Reason() string {
@@ -34,11 +36,19 @@ func (r *Rejection) Reason() string {
 	return r.Node + "." + r.Field
 }
 
+func (r *Rejection) AuditReason() string {
+	if r.Option != "" {
+		return r.Reason() + ":" + r.Option
+	}
+	return r.Reason()
+}
+
 var closedDetailRules = map[string]bool{
 	ruleStatementCount: true,
 	ruleStatement:      true,
 	ruleNode:           true,
 	ruleDepth:          true,
+	ruleGrantRequired:  true,
 }
 
 func (r *Rejection) Message() string {
