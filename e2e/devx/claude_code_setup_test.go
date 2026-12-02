@@ -136,7 +136,7 @@ func DXAC39_ClaudeCodeSetup(t *testing.T, ctx context.Context) {
 	t.Run("sag_entry_exists", func(t *testing.T) {
 		sagRaw, ok := servers[dxh.SuiteNames().MCPServerKey()]
 		if !ok {
-			t.Fatal("DXAC39-B: mcpServers.sag absent")
+			t.Fatal("DXAC39-B: mcpServers." + dxh.SuiteNames().MCPServerKey() + " absent")
 		}
 		if err := json.Unmarshal(sagRaw, &sagEntry); err != nil {
 			t.Fatalf("DXAC39-B: unmarshal sag entry: %v", err)

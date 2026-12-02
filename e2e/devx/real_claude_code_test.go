@@ -184,7 +184,7 @@ func userJWT(t *testing.T, home string) string {
 	}
 	token, ok := strings.CutPrefix(top.MCPServers[dxh.SuiteNames().MCPServerKey()].Headers["Authorization"], "Bearer ")
 	if !ok || token == "" {
-		t.Fatal("DXAC47: mcpServers.sag has no Bearer token")
+		t.Fatal("DXAC47: mcpServers." + dxh.SuiteNames().MCPServerKey() + " has no Bearer token")
 	}
 	return token
 }

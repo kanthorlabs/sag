@@ -40,7 +40,7 @@ func DXAC27_Autostart(t *testing.T, ctx context.Context) {
 			t.Fatal("Quadlet missing [Install] WantedBy=default.target after --autostart yes (step 1)")
 		}
 		if !systemdUnitInDefaultTarget(ctx) {
-			t.Fatal("sag.service not in default.target after --autostart yes (step 1)")
+			t.Fatal(dxh.SuiteNames().SystemdUnit() + " not in default.target after --autostart yes (step 1)")
 		}
 	} else {
 		if !plistExists(home) {
@@ -79,7 +79,7 @@ func DXAC27_Autostart(t *testing.T, ctx context.Context) {
 			t.Fatal("Quadlet has [Install] section after --autostart no (step 2)")
 		}
 		if systemdUnitInDefaultTarget(ctx) {
-			t.Fatal("sag.service in default.target after --autostart no (step 2)")
+			t.Fatal(dxh.SuiteNames().SystemdUnit() + " in default.target after --autostart no (step 2)")
 		}
 	} else {
 		if plistExists(home) {
@@ -111,7 +111,7 @@ func DXAC27_Autostart(t *testing.T, ctx context.Context) {
 			t.Fatal("Quadlet missing [Install] WantedBy=default.target after --autostart yes (step 3)")
 		}
 		if !systemdUnitInDefaultTarget(ctx) {
-			t.Fatal("sag.service not in default.target after --autostart yes (step 3)")
+			t.Fatal(dxh.SuiteNames().SystemdUnit() + " not in default.target after --autostart yes (step 3)")
 		}
 	} else {
 		if !plistExists(home) {

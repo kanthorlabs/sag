@@ -131,8 +131,8 @@ func buildTestHome(t *testing.T, cfgDir string) string {
 	if err := os.MkdirAll(configDir, 0o700); err != nil {
 		t.Fatalf("DXAC41: mkdir .config: %v", err)
 	}
-	if err := os.Symlink(cfgDir, filepath.Join(configDir, "sag")); err != nil {
-		t.Fatalf("DXAC41: symlink .config/sag: %v", err)
+	if err := os.Symlink(cfgDir, filepath.Join(configDir, dxh.SuiteNames().Name)); err != nil {
+		t.Fatalf("DXAC41: symlink .config/%s: %v", dxh.SuiteNames().Name, err)
 	}
 
 	localShareContainers := filepath.Join(testHome, ".local", "share", "containers", "podman")

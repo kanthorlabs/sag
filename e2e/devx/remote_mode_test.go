@@ -232,7 +232,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 func setupTestDirs(t *testing.T, fakeBin string) (xdgDir, binDir string) {
 	t.Helper()
 	xdgDir = t.TempDir()
-	sagDir := filepath.Join(xdgDir, "sag")
+	sagDir := filepath.Join(xdgDir, dxh.SuiteNames().Name)
 	if err := os.MkdirAll(sagDir, 0o700); err != nil {
 		t.Fatalf("DXAC51 setup: mkdir sag dir: %v", err)
 	}
