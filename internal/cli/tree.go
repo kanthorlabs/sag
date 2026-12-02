@@ -47,7 +47,7 @@ var treeCmds = []treeCmd{
 	{
 		path:         []string{"logs", "audit"},
 		kind:         kindHostOnly,
-		synopsisArgs: "[--date <YYYY-MM-DD>]",
+		synopsisArgs: "[--date <YYYY-MM-DD>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>]",
 		newFlags:     logsAuditNewFlags,
 		run:          logsAuditRun,
 	},

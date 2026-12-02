@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"testing"
 
@@ -173,5 +174,104 @@ func TestAuditInvalidDate(t *testing.T) {
 	}
 	if len(captured) != 0 {
 		t.Fatalf("stream called %d times; want 0 for invalid date", len(captured))
+	}
+}
+
+func TestAuditRangeExecsPerDay(t *testing.T) {
+	withFakeUTCToday(t, "2025-07-10")
+	var captured [][]string
+	withFakeNoLockCfg(t, logsFakeCfg())
+	withFakePodmanStream(t, &captured)
+
+	std := IO{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}
+	code := callLogsAudit(t, []string{"--from", "2025-07-08", "--to", "2025-07-10"}, std)
+	if code != ExitOK {
+		t.Fatalf("exit %d; want %d; stderr: %s", code, ExitOK, std.Err.(*bytes.Buffer).String())
+	}
+	wantDates := []string{"2025-07-08", "2025-07-09", "2025-07-10"}
+	if len(captured) != len(wantDates) {
+		t.Fatalf("stream called %d times; want %d", len(captured), len(wantDates))
+	}
+	for i, date := range wantDates {
+		args := captured[i]
+		if args[len(args)-1] != date {
+			t.Fatalf("call[%d]: last arg = %q; want %q (full: %v)", i, args[len(args)-1], date, args)
+		}
+	}
+}
+
+func TestAuditRangeDefaultTo(t *testing.T) {
+	withFakeUTCToday(t, "2025-07-05")
+	var captured [][]string
+	withFakeNoLockCfg(t, logsFakeCfg())
+	withFakePodmanStream(t, &captured)
+
+	std := IO{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}
+	code := callLogsAudit(t, []string{"--from", "2025-07-04"}, std)
+	if code != ExitOK {
+		t.Fatalf("exit %d; want %d; stderr: %s", code, ExitOK, std.Err.(*bytes.Buffer).String())
+	}
+	wantDates := []string{"2025-07-04", "2025-07-05"}
+	if len(captured) != len(wantDates) {
+		t.Fatalf("stream called %d times; want %d", len(captured), len(wantDates))
+	}
+	for i, date := range wantDates {
+		args := captured[i]
+		if args[len(args)-1] != date {
+			t.Fatalf("call[%d]: last arg = %q; want %q (full: %v)", i, args[len(args)-1], date, args)
+		}
+	}
+}
+
+func withFakePodmanStreamErr(t *testing.T, capture *[][]string, failOn string) {
+	t.Helper()
+	old := runPodmanStream
+	runPodmanStream = func(_ context.Context, _, _ io.Writer, _ string, args []string) error {
+		cp := make([]string, len(args))
+		copy(cp, args)
+		*capture = append(*capture, cp)
+		if len(args) > 0 && args[len(args)-1] == failOn {
+			return fmt.Errorf("exec failed for %s", failOn)
+		}
+		return nil
+	}
+	t.Cleanup(func() { runPodmanStream = old })
+}
+
+func TestAuditRangeFailingDayStops(t *testing.T) {
+	withFakeUTCToday(t, "2025-07-10")
+	var captured [][]string
+	withFakeNoLockCfg(t, logsFakeCfg())
+	withFakePodmanStreamErr(t, &captured, "2025-07-09")
+
+	std := IO{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}
+	code := callLogsAudit(t, []string{"--from", "2025-07-08", "--to", "2025-07-10"}, std)
+	if code != ExitFailure {
+		t.Fatalf("exit %d; want %d (ExitFailure)", code, ExitFailure)
+	}
+	if len(captured) != 2 {
+		t.Fatalf("stream called %d times; want 2 (stopped after failure)", len(captured))
+	}
+}
+
+func TestAuditRangeMissingDayContinues(t *testing.T) {
+	withFakeUTCToday(t, "2025-07-10")
+	callCount := 0
+	old := runPodmanStream
+	runPodmanStream = func(_ context.Context, _, _ io.Writer, _ string, args []string) error {
+		callCount++
+		return nil
+	}
+	t.Cleanup(func() { runPodmanStream = old })
+
+	withFakeNoLockCfg(t, logsFakeCfg())
+
+	std := IO{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}
+	code := callLogsAudit(t, []string{"--from", "2025-07-08", "--to", "2025-07-10"}, std)
+	if code != ExitOK {
+		t.Fatalf("exit %d; want %d; stderr: %s", code, ExitOK, std.Err.(*bytes.Buffer).String())
+	}
+	if callCount != 3 {
+		t.Fatalf("stream called %d times; want 3 (one per day)", callCount)
 	}
 }

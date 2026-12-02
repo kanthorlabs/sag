@@ -1,7 +1,9 @@
 exit:0
 --- stdout ---
-usage: sag logs audit [--date <YYYY-MM-DD>]
+usage: sag logs audit [--date <YYYY-MM-DD>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>]
 
 flags:
   --date <YYYY-MM-DD>            YYYY-MM-DD date (default: UTC today)
+  --from <YYYY-MM-DD>            YYYY-MM-DD start of date range (inclusive)
+  --to <YYYY-MM-DD>              YYYY-MM-DD end of date range (inclusive, default: UTC today)
 --- stderr ---
