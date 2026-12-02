@@ -9,11 +9,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
@@ -245,14 +247,85 @@ func DXAC58_UpdateVia(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC58: wait idle: %v", err)
 	}
 
+	pgPublish, err := dxh.PublishAddr(ctx, r)
+	if err != nil {
+		t.Fatalf("DXAC58: publish addr: %v", err)
+	}
+	canaryPort, err := canaryPGPort(ctx, r)
+	if err != nil {
+		t.Fatalf("DXAC58: canary port: %v", err)
+	}
+	pgHostAddr := net.JoinHostPort(pgPublish, canaryPort)
+
+	oidcLn := listenOnRandomPort(t)
+	ssoLn := listenOnRandomPort(t)
+	ssmAPILn := listenOnRandomPort(t)
+	proxyLn := listenOnRandomPort(t)
+
+	var oidcCalls atomic.Int64
+	oidcSrv := startFakeOIDCServer(t, oidcLn, &oidcCalls)
+	ssoSrv := startFakeSSOServer(t, ssoLn)
+	proxy, _ := startFakeSSMAgentProxy(t, proxyLn, pgHostAddr)
+	proxyPort := portFromAddr(proxy.Listener.Addr())
+	ssmAPISrv := startFakeSSMAPIServer(t, ssmAPILn, proxyPort)
+	t.Cleanup(func() {
+		oidcSrv.Close()
+		ssoSrv.Close()
+		ssmAPISrv.Close()
+		proxy.Close()
+	})
+
+	oidcURL := "http://host.containers.internal:" + portFromAddr(oidcSrv.Listener.Addr())
+	t.Setenv("SAG_TEST_AWS_ENDPOINT_SSO_OIDC", oidcURL)
+	t.Setenv("SAG_TEST_AWS_ENDPOINT_SSO", "http://host.containers.internal:"+portFromAddr(ssoSrv.Listener.Addr()))
+	t.Setenv("SAG_TEST_AWS_ENDPOINT_SSM", "http://host.containers.internal:"+portFromAddr(ssmAPISrv.Listener.Addr()))
+
+	ssoJSON := buildSSOSecretJSON(t, oidcURL)
+	depSecret := dxh.SuiteNames().DepSecret("dp29-bastion")
+	if err := createPodmanSecret(ctx, r, depSecret, ssoJSON); err != nil {
+		t.Fatalf("DXAC58: create dep secret: %v", err)
+	}
+	t.Cleanup(func() {
+		r.Output(context.Background(), "podman", "secret", "rm", depSecret)
+	})
+
 	home := os.Getenv("HOME")
 	sagYAMLPath := filepath.Join(dxh.CfgDir(home), "sag.yaml")
-	doc := readSAGYAMLNode(t, sagYAMLPath)
-	deps := findMappingValue(doc, "dependencies")
-	if deps == nil || len(deps.Content) == 0 {
-		t.Skip("DXAC58: no dependencies in sag.yaml; skip")
+	origYAML, readErr := os.ReadFile(sagYAMLPath)
+	if readErr != nil {
+		t.Fatalf("DXAC58: read sag.yaml: %v", readErr)
 	}
-	depName := deps.Content[0].Value
+	t.Cleanup(func() {
+		cctx := context.Background()
+		if wErr := os.WriteFile(sagYAMLPath, origYAML, 0o644); wErr != nil {
+			t.Logf("DXAC58: restore sag.yaml: %v", wErr)
+		}
+		if _, sErr := runSAGOutput(t, cctx, "service", "stop"); sErr != nil {
+			t.Logf("DXAC58: cleanup service stop: %v", sErr)
+		}
+		if _, sErr := runSAGOutput(t, cctx, "service", "start"); sErr != nil {
+			t.Logf("DXAC58: cleanup service start: %v", sErr)
+		}
+		_ = dxh.WaitLaunchAgentIdle(cctx, r, uid)
+	})
+
+	if err := addDependencyToSAGYAML(sagYAMLPath); err != nil {
+		t.Fatalf("DXAC58: add dep to sag.yaml: %v", err)
+	}
+
+	out, svcErr := runSAGOutput(t, ctx, "service", "stop")
+	if svcErr != nil {
+		t.Fatalf("DXAC58: service stop: %v\n%s", svcErr, out)
+	}
+	out, svcErr = runSAGOutput(t, ctx, "service", "start")
+	if svcErr != nil {
+		t.Fatalf("DXAC58: service start: %v\n%s", svcErr, out)
+	}
+	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
+		t.Fatalf("DXAC58: wait idle after restart: %v", err)
+	}
+
+	const depName = "dp29-bastion"
 
 	t.Run("set_via", func(t *testing.T) {
 		code, out := runSAG(t, ctx, nil,
@@ -1041,7 +1114,7 @@ func DXAC69_UpdateRenameAdoptsUnowned(t *testing.T, ctx context.Context) {
 
 	const name = "upd69"
 	const newName = "upd69-renamed"
-	extraSecret := dxh.SuiteNames().Name + "-res-" + newName + ".extra"
+	extraSecret := dxh.SuiteNames().Name + "-res-" + name + ".extra"
 
 	home := os.Getenv("HOME")
 	sagYAMLPath := filepath.Join(dxh.CfgDir(home), "sag.yaml")
@@ -1071,6 +1144,7 @@ func DXAC69_UpdateRenameAdoptsUnowned(t *testing.T, ctx context.Context) {
 		"--label", "sag.resource="+name,
 		"--label", "sag.kind=postgres",
 		"--label", "sag.role=extra",
+		"--label", "sag.instance="+dxh.SuiteNames().Name,
 		extraSecret, "-",
 	)
 	cmd.Stdin = strings.NewReader("extra-value")
