@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 var credentialTests = map[string]func(*testing.T, context.Context){}
@@ -39,6 +40,19 @@ var depsTests = map[string]func(*testing.T, context.Context){}
 var groupTests = map[string]func(*testing.T, context.Context){}
 
 func TestDevxMain(t *testing.T) {
+	freePort, err := dxh.FindFreePort()
+	if err != nil {
+		t.Fatalf("find free port: %v", err)
+	}
+	sagCfgDir := t.TempDir()
+	suiteInst := instance.Names{Name: dxh.SuiteInstanceName, Port: freePort}
+	if err := dxh.WriteSuiteConfig(sagCfgDir, suiteInst); err != nil {
+		t.Fatalf("write suite config: %v", err)
+	}
+	t.Setenv("SAG_CONFIG_DIR", sagCfgDir)
+	dxh.SetSuiteNames(suiteInst)
+	defer dxh.SetSuiteNames(instance.Default())
+
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 
@@ -47,18 +61,23 @@ func TestDevxMain(t *testing.T) {
 	tcfg := dxh.TeardownConfig{
 		Home:   home,
 		UID:    fmt.Sprintf("%d", os.Getuid()),
-		CfgDir: cfgDir(home),
+		CfgDir: sagCfgDir,
+		Names:  suiteInst,
 	}
 	pcfg := dxh.PreconditionConfig{
-		CfgDir:    cfgDir(home),
-		PortHeld:  func() bool { return isPortHeld("127.0.0.1:8443") },
-		CfgExists: func() bool { return pathExists(cfgDir(home)) },
+		CfgDir:   sagCfgDir,
+		PortHeld: func() bool { return isPortHeld(fmt.Sprintf("127.0.0.1:%d", freePort)) },
+		CfgExists: func() bool {
+			_, err := os.Stat(filepath.Join(sagCfgDir, "ca.pem"))
+			return err == nil
+		},
 		LaunchAgentExists: func() bool {
-			return pathExists(filepath.Join(home, "Library", "LaunchAgents", "net.kanthorlabs.sag.plist"))
+			return pathExists(filepath.Join(home, "Library", "LaunchAgents", suiteInst.LaunchAgent()+".plist"))
 		},
 		QuadletExists: func() bool {
-			return pathExists(filepath.Join(home, ".config", "containers", "systemd", "sag.container"))
+			return pathExists(filepath.Join(home, ".config", "containers", "systemd", suiteInst.Quadlet()))
 		},
+		Names: suiteInst,
 	}
 	devDir, err := dxh.SharedDevDir()
 	if err != nil {
@@ -364,8 +383,10 @@ func testHarnessSkeleton(t *testing.T, ctx context.Context, groupDir, binDir str
 		t.Fatalf("file write/remove in ~/.config: %v", err)
 	}
 
-	if err := checkListenerOnPort("127.0.0.1:8443"); err != nil {
-		t.Fatalf("listener on 127.0.0.1:8443: %v", err)
+	suitePort := dxh.SuiteNames().Port
+	suiteAddr := fmt.Sprintf("127.0.0.1:%d", suitePort)
+	if err := checkListenerOnPort(suiteAddr); err != nil {
+		t.Fatalf("listener on %s: %v", suiteAddr, err)
 	}
 
 	if err := checkPTYRoundTrip(ctx, groupDir, binDir); err != nil {

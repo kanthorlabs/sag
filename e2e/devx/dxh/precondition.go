@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 const minFreeGiB = 10
@@ -16,6 +18,14 @@ type PreconditionConfig struct {
 	LaunchAgentExists func() bool
 	QuadletExists     func() bool
 	Marker            bool
+	Names             instance.Names
+}
+
+func (cfg PreconditionConfig) names() instance.Names {
+	if cfg.Names.Name == "" {
+		return instance.Default()
+	}
+	return cfg.Names
 }
 
 func CheckPreconditions(ctx context.Context, r Runner, cfg PreconditionConfig) error {
@@ -28,17 +38,27 @@ func CheckPreconditions(ctx context.Context, r Runner, cfg PreconditionConfig) e
 	if err := checkContainers(ctx, r); err != nil {
 		return err
 	}
+	names := cfg.names()
 	if cfg.PortHeld != nil && cfg.PortHeld() {
-		return fmt.Errorf("precondition: port 8443 is held")
+		return fmt.Errorf("precondition: port %d is held", names.Port)
 	}
-	if err := checkVolumeAbsent(ctx, r); err != nil {
-		return err
-	}
-	if err := checkImageAbsent(ctx, r); err != nil {
-		return err
-	}
-	if err := checkSecrets(ctx, r); err != nil {
-		return err
+	if names.IsDefault() {
+		if err := checkVolumeAbsent(ctx, r); err != nil {
+			return err
+		}
+		if err := checkImageAbsent(ctx, r); err != nil {
+			return err
+		}
+		if err := checkSecrets(ctx, r); err != nil {
+			return err
+		}
+	} else {
+		if err := checkNamedVolumeAbsent(ctx, r, names.Volume()); err != nil {
+			return err
+		}
+		if err := checkNamedSecretsAbsent(ctx, r, names); err != nil {
+			return err
+		}
 	}
 	if err := checkGroupSecretsAbsent(ctx, r); err != nil {
 		return err
@@ -125,6 +145,47 @@ func checkVolumeAbsent(ctx context.Context, r Runner) error {
 	return nil
 }
 
+func checkNamedVolumeAbsent(ctx context.Context, r Runner, volume string) error {
+	_, err := r.Output(ctx, "podman", "volume", "inspect", volume)
+	if err == nil {
+		return fmt.Errorf("precondition: volume %s exists", volume)
+	}
+	return nil
+}
+
+func checkNamedSecretsAbsent(ctx context.Context, r Runner, names instance.Names) error {
+	for _, name := range []string{names.MasterKeySecret(), names.TLSCertSecret(), names.TLSKeySecret(), names.AwsCredentialsSecret()} {
+		out, err := r.Output(ctx, "podman", "secret", "ls", "--filter", "name=^"+name+"$", "--format", "{{.Name}}")
+		if err != nil {
+			return fmt.Errorf("precondition: secret ls %s: %w", name, err)
+		}
+		if strings.TrimSpace(string(out)) != "" {
+			return fmt.Errorf("precondition: secret %s exists", name)
+		}
+	}
+	allOut, err := r.Output(ctx, "podman", "secret", "ls", "--format", "{{.Name}}")
+	if err != nil {
+		return fmt.Errorf("precondition: secret ls sag.resource: %w", err)
+	}
+	for _, sname := range parseLines(allOut) {
+		labelOut, err := r.Output(ctx, "podman", "secret", "inspect", sname, "--format", `{{index .Spec.Labels "sag.resource"}}`)
+		if err != nil {
+			return fmt.Errorf("precondition: secret inspect %s: %w", sname, err)
+		}
+		if strings.TrimSpace(string(labelOut)) == "" {
+			continue
+		}
+		instOut, err := r.Output(ctx, "podman", "secret", "inspect", sname, "--format", `{{index .Spec.Labels "sag.instance"}}`)
+		if err != nil {
+			return fmt.Errorf("precondition: secret inspect %s: %w", sname, err)
+		}
+		if strings.TrimSpace(string(instOut)) == names.Name {
+			return fmt.Errorf("precondition: secrets with sag.resource label exist for instance %s", names.Name)
+		}
+	}
+	return nil
+}
+
 func checkImageAbsent(ctx context.Context, r Runner) error {
 	out, err := r.Output(ctx, "podman", "image", "ls", "--filter", "reference=docker.io/kanthorlabs/sag", "--format", "{{.Repository}}:{{.Tag}}")
 	if err != nil {
@@ -200,17 +261,27 @@ func CheckLinuxPreconditions(ctx context.Context, r Runner, cfg PreconditionConf
 	if err := checkContainers(ctx, r); err != nil {
 		return err
 	}
+	names := cfg.names()
 	if cfg.PortHeld != nil && cfg.PortHeld() {
-		return fmt.Errorf("precondition: port 8443 is held")
+		return fmt.Errorf("precondition: port %d is held", names.Port)
 	}
-	if err := checkVolumeAbsent(ctx, r); err != nil {
-		return err
-	}
-	if err := checkImageAbsent(ctx, r); err != nil {
-		return err
-	}
-	if err := checkSecrets(ctx, r); err != nil {
-		return err
+	if names.IsDefault() {
+		if err := checkVolumeAbsent(ctx, r); err != nil {
+			return err
+		}
+		if err := checkImageAbsent(ctx, r); err != nil {
+			return err
+		}
+		if err := checkSecrets(ctx, r); err != nil {
+			return err
+		}
+	} else {
+		if err := checkNamedVolumeAbsent(ctx, r, names.Volume()); err != nil {
+			return err
+		}
+		if err := checkNamedSecretsAbsent(ctx, r, names); err != nil {
+			return err
+		}
 	}
 	if err := checkGroupSecretsAbsent(ctx, r); err != nil {
 		return err

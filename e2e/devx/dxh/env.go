@@ -10,10 +10,11 @@ import (
 )
 
 var allowedEnvKeys = map[string]bool{
-	"HOME":   true,
-	"TMPDIR": true,
-	"USER":   true,
-	"LANG":   true,
+	"HOME":           true,
+	"TMPDIR":         true,
+	"USER":           true,
+	"LANG":           true,
+	"SAG_CONFIG_DIR": true,
 }
 
 var awsTestEnvKeys = map[string]bool{

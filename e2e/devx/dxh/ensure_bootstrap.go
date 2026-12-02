@@ -35,6 +35,9 @@ func EnsureBootstrapped(t *testing.T) {
 }
 
 func CfgDir(home string) string {
+	if d := os.Getenv("SAG_CONFIG_DIR"); d != "" {
+		return d
+	}
 	return filepath.Join(home, ".config", "sag")
 }
 
@@ -42,7 +45,8 @@ func defaultBootstrapCheck(ctx context.Context, r Runner, cfgDir string) bool {
 	if _, err := os.Stat(cfgDir); err != nil {
 		return false
 	}
-	out, err := r.Output(ctx, "podman", "container", "inspect", "sag", "--format", "{{.State.Running}}")
+	names := SuiteNames()
+	out, err := r.Output(ctx, "podman", "container", "inspect", names.Container(), "--format", "{{.State.Running}}")
 	return err == nil && strings.TrimSpace(string(out)) == "true"
 }
 
