@@ -64,10 +64,10 @@ func TestLoginHookTargetsInstanceConfigDir(t *testing.T) {
 		t.Errorf("PreToolUse matcher = %q; want %q", top.Hooks["PreToolUse"][0].Matcher, inst.AllowPattern())
 	}
 
-	if !loginHookPreToolUsePresent(paths.SettingsFile, inst.AllowPattern(), instanceLoginHookCommand(opts)) {
+	if preToolUseStatus(paths.SettingsFile, inst.AllowPattern(), instanceLoginHookCommand(opts), loginHookPreToolUseTimeout) == hookEntryAbsent {
 		t.Error("presence check does not find the installed instance hook")
 	}
-	if ok, _ := loginHookClaudeCodePresent(paths.SettingsFile, loginHookCommand); ok {
+	if sessionStartStatus(paths.SettingsFile, loginHookCommand, loginHookCommand+loginHookSessionStartSuffix) != hookEntryAbsent {
 		t.Error("default instance hook reported present after only the sag-e2e hook was installed")
 	}
 }

@@ -120,31 +120,33 @@ func installLoginHookClaudeCode(opts Options, paths HarnessPaths) error {
 		return nil
 	}
 
-	if opts.LoginHook != "yes" {
-		if opts.LoginHook == "no" {
-			out.Line(stepline.StatusSkip, "login-hook claude-code", "")
-		}
-		return nil
-	}
-
-	switch ssStatus {
-	case hookEntryAbsent:
-		if err := addSessionStart(settingsPath, newSSCmd, loginHookSessionStartTimeout); err != nil {
-			return err
-		}
-	case hookEntryNeedsUpgrade:
+	if ssStatus == hookEntryNeedsUpgrade {
 		if err := upgradeSessionStart(settingsPath, oldCmd, newSSCmd, loginHookSessionStartTimeout); err != nil {
 			return err
 		}
 	}
-
-	switch ptuStatus {
-	case hookEntryAbsent:
-		if err := addPreToolUse(settingsPath, preToolUseMatcher, oldCmd, loginHookPreToolUseTimeout); err != nil {
+	if ptuStatus == hookEntryNeedsUpgrade {
+		if err := upgradePreToolUseTimeout(settingsPath, preToolUseMatcher, oldCmd, loginHookPreToolUseTimeout); err != nil {
 			return err
 		}
-	case hookEntryNeedsUpgrade:
-		if err := upgradePreToolUseTimeout(settingsPath, preToolUseMatcher, oldCmd, loginHookPreToolUseTimeout); err != nil {
+	}
+
+	if ssStatus == hookEntryAbsent || ptuStatus == hookEntryAbsent {
+		if opts.LoginHook != "yes" {
+			if opts.LoginHook == "no" {
+				out.Line(stepline.StatusSkip, "login-hook claude-code", "")
+			}
+			return nil
+		}
+	}
+
+	if ssStatus == hookEntryAbsent {
+		if err := addSessionStart(settingsPath, newSSCmd, loginHookSessionStartTimeout); err != nil {
+			return err
+		}
+	}
+	if ptuStatus == hookEntryAbsent {
+		if err := addPreToolUse(settingsPath, preToolUseMatcher, oldCmd, loginHookPreToolUseTimeout); err != nil {
 			return err
 		}
 	}
@@ -345,8 +347,12 @@ func upgradePreToolUseTimeout(settingsPath, matcher, cmd string, newTimeout int)
 			}
 			_ = json.Unmarshal(hookRaw, &h)
 			if h.Command == cmd && h.Timeout != newTimeout {
-				h.Timeout = newTimeout
-				replaced, err := marshalNoEscape(h)
+				var fields map[string]any
+				if err := json.Unmarshal(hookRaw, &fields); err != nil {
+					return err
+				}
+				fields["timeout"] = newTimeout
+				replaced, err := marshalNoEscape(fields)
 				if err != nil {
 					return err
 				}
@@ -374,64 +380,6 @@ func upgradePreToolUseTimeout(settingsPath, matcher, cmd string, newTimeout int)
 	}
 
 	return writeJSONFn(settingsPath, []string{"hooks", "PreToolUse"}, updated)
-}
-
-func loginHookClaudeCodePresent(settingsPath, command string) (bool, error) {
-	data, err := os.ReadFile(settingsPath)
-	if err != nil {
-		return false, nil
-	}
-	var top struct {
-		Hooks struct {
-			SessionStart []struct {
-				Hooks []struct {
-					Command string `json:"command"`
-				} `json:"hooks"`
-			} `json:"SessionStart"`
-		} `json:"hooks"`
-	}
-	if err := json.Unmarshal(data, &top); err != nil {
-		return false, nil
-	}
-	for _, matcher := range top.Hooks.SessionStart {
-		for _, h := range matcher.Hooks {
-			if h.Command == command {
-				return true, nil
-			}
-		}
-	}
-	return false, nil
-}
-
-func loginHookPreToolUsePresent(settingsPath, matcher, command string) bool {
-	data, err := os.ReadFile(settingsPath)
-	if err != nil {
-		return false
-	}
-	var top struct {
-		Hooks struct {
-			PreToolUse []struct {
-				Matcher string `json:"matcher"`
-				Hooks   []struct {
-					Command string `json:"command"`
-				} `json:"hooks"`
-			} `json:"PreToolUse"`
-		} `json:"hooks"`
-	}
-	if err := json.Unmarshal(data, &top); err != nil {
-		return false
-	}
-	for _, m := range top.Hooks.PreToolUse {
-		if m.Matcher != matcher {
-			continue
-		}
-		for _, h := range m.Hooks {
-			if h.Command == command {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func installLoginHookPi(opts Options, paths HarnessPaths) error {
