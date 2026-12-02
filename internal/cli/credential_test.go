@@ -46,9 +46,12 @@ func callCredentialRefresh(args []string, std IO) int {
 }
 
 func callCredentialLogin(args []string, std IO) int {
-	fs := credentialLoginNewFlags()
-	positionals, _ := parseInterspersed(fs, args)
-	return credentialLoginRun(fs, positionals, std)
+	for _, tc := range treeCmds {
+		if len(tc.path) == 2 && tc.path[0] == "credential" && tc.path[1] == "login" {
+			return dispatchTree(tc, args, std)
+		}
+	}
+	panic("credential login not found in tree")
 }
 
 func callCredentialUpdate(args []string, std IO) int {

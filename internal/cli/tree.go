@@ -9,12 +9,14 @@ import (
 )
 
 type treeCmd struct {
-	path         []string
-	kind         commandKind
-	synopsisArgs string
-	newFlags     func() *flag.FlagSet
-	run          func(fs *flag.FlagSet, positionals []string, std IO) int
-	hidden       bool
+	path          []string
+	kind          commandKind
+	synopsisArgs  string
+	newFlags      func() *flag.FlagSet
+	run           func(fs *flag.FlagSet, positionals []string, std IO) int
+	dispatch      func(tc treeCmd, args []string, std IO) int
+	quietFallback bool
+	hidden        bool
 }
 
 var treeCmds = []treeCmd{
@@ -97,13 +99,15 @@ var treeCmds = []treeCmd{
 		synopsisArgs: "aws/<profile> -- <argv>...",
 		newFlags:     credentialLoginNewFlags,
 		run:          credentialLoginRun,
+		dispatch:     credentialLoginDispatch,
 	},
 	{
-		path:         []string{"credential", "refresh"},
-		kind:         kindHostOnly,
-		synopsisArgs: "<dep>\n       sag credential refresh --expired [--quiet] [--detach]",
-		newFlags:     credentialRefreshNewFlags,
-		run:          credentialRefreshRun,
+		path:          []string{"credential", "refresh"},
+		kind:          kindHostOnly,
+		synopsisArgs:  "<dep>\n       sag credential refresh --expired [--quiet] [--detach]",
+		newFlags:      credentialRefreshNewFlags,
+		run:           credentialRefreshRun,
+		quietFallback: true,
 	},
 	{
 		path:         []string{"credential", "update"},
@@ -118,7 +122,19 @@ func matchesTree(args []string, tc treeCmd) bool {
 	return len(args) >= len(tc.path) && slices.Equal(args[:len(tc.path)], tc.path)
 }
 
+func rawHasFlag(args []string, name string) bool {
+	for _, a := range args {
+		if a == "--"+name || a == "-"+name {
+			return true
+		}
+	}
+	return false
+}
+
 func dispatchTree(tc treeCmd, args []string, std IO) int {
+	if tc.dispatch != nil {
+		return tc.dispatch(tc, args, std)
+	}
 	fs := tc.newFlags()
 	fs.SetOutput(io.Discard)
 	positionals, err := parseInterspersed(fs, args)
@@ -128,6 +144,9 @@ func dispatchTree(tc treeCmd, args []string, std IO) int {
 			return ExitOK
 		}
 		fmt.Fprintln(std.Err, synopsisLine(tc))
+		if tc.quietFallback && rawHasFlag(args, "quiet") {
+			return ExitFailure
+		}
 		return ExitUsage
 	}
 	return tc.run(fs, positionals, std)

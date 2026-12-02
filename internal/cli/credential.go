@@ -772,7 +772,45 @@ const credentialLoginUsage = "usage: sag credential login aws/<profile> -- <argv
 func credentialLoginNewFlags() *flag.FlagSet {
 	fs := flag.NewFlagSet("sag credential login", flag.ContinueOnError)
 	fs.Bool("default", false, "restore the default login command")
+	fs.Bool("has-separator", false, "")
 	return fs
+}
+
+func credentialLoginDispatch(tc treeCmd, args []string, std IO) int {
+	hasSep := false
+	sepIdx := -1
+	for i, a := range args {
+		if a == "--" {
+			hasSep = true
+			sepIdx = i
+			break
+		}
+	}
+
+	flagArgs := args
+	var afterSep []string
+	if hasSep {
+		flagArgs = args[:sepIdx]
+		afterSep = args[sepIdx+1:]
+	}
+
+	fs := tc.newFlags()
+	fs.SetOutput(io.Discard)
+	positionals, err := parseInterspersed(fs, flagArgs)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			renderHelp(tc, std.Out)
+			return ExitOK
+		}
+		fmt.Fprintln(std.Err, synopsisLine(tc))
+		return ExitUsage
+	}
+
+	if hasSep {
+		_ = fs.Set("has-separator", "true")
+	}
+	positionals = append(positionals, afterSep...)
+	return tc.run(fs, positionals, std)
 }
 
 func credentialLoginRun(fs *flag.FlagSet, positionals []string, std IO) int {
@@ -782,6 +820,7 @@ func credentialLoginRun(fs *flag.FlagSet, positionals []string, std IO) int {
 	}
 	key := positionals[0]
 	useDefault := fs.Lookup("default").Value.String() == "true"
+	hasSep := fs.Lookup("has-separator").Value.String() == "true"
 
 	if useDefault {
 		cfg, release, err := buildCfgFn()
@@ -794,6 +833,11 @@ func credentialLoginRun(fs *flag.FlagSet, positionals []string, std IO) int {
 		}
 		fmt.Fprintf(std.Out, "ok login %s default\n", key)
 		return ExitOK
+	}
+
+	if !hasSep {
+		fmt.Fprintln(std.Err, credentialLoginUsage)
+		return ExitUsage
 	}
 
 	argv := positionals[1:]

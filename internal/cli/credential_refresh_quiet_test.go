@@ -16,13 +16,29 @@ func refreshTestIO() IO {
 	}
 }
 
+func treeDispatchRefresh(args []string, std IO) int {
+	for _, tc := range treeCmds {
+		if len(tc.path) == 2 && tc.path[0] == "credential" && tc.path[1] == "refresh" {
+			return dispatchTree(tc, args, std)
+		}
+	}
+	panic("credential refresh not found in tree")
+}
+
 func TestCredentialRefreshQuietNeverExitsUsage(t *testing.T) {
 	cases := [][]string{
+		{"--expired", "--quiet", "--unknown-flag"},
 		{"--quiet"},
 	}
 	for _, args := range cases {
-		if code := callCredentialRefresh(args, refreshTestIO()); code != ExitFailure {
-			t.Errorf("callCredentialRefresh(%v) = %d; want %d", args, code, ExitFailure)
+		if code := treeDispatchRefresh(args, refreshTestIO()); code != ExitFailure {
+			t.Errorf("treeDispatchRefresh(%v) = %d; want %d", args, code, ExitFailure)
 		}
+	}
+}
+
+func TestCredentialRefreshUsageErrorWithoutQuiet(t *testing.T) {
+	if code := treeDispatchRefresh([]string{"--expired", "--unknown-flag"}, refreshTestIO()); code != ExitUsage {
+		t.Fatalf("treeDispatchRefresh without --quiet = %d; want %d", code, ExitUsage)
 	}
 }

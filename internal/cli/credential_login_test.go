@@ -55,6 +55,18 @@ func TestLoginUsage(t *testing.T) {
 	dir := setupLoginCfgDir(t)
 	withFakeLockCfgDir(t, dir)
 
+	t.Run("no_separator", func(t *testing.T) {
+		var errBuf bytes.Buffer
+		std := IO{Out: &bytes.Buffer{}, Err: &errBuf}
+		code := callCredentialLogin([]string{"aws/myprofile", "aws", "sso", "login"}, std)
+		if code != ExitUsage {
+			t.Fatalf("want ExitUsage, got %d", code)
+		}
+		if !strings.Contains(errBuf.String(), "usage:") {
+			t.Errorf("want usage line; got %q", errBuf.String())
+		}
+	})
+
 	t.Run("separator_no_argv", func(t *testing.T) {
 		var errBuf bytes.Buffer
 		std := IO{Out: &bytes.Buffer{}, Err: &errBuf}
