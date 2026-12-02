@@ -47,6 +47,7 @@ type Record struct {
 	RenderedSHA256 string    `json:"rendered_sha256"`
 	Decision       Decision  `json:"decision"`
 	Reason         string    `json:"reason"`
+	Grants         []string  `json:"grants"`
 	Rows           int       `json:"rows"`
 	Bytes          int       `json:"bytes"`
 	Truncated      bool      `json:"truncated"`

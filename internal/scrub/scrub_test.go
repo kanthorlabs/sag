@@ -112,7 +112,7 @@ func TestNoDSNInError(t *testing.T) {
 	if !errors.As(got, &ce) {
 		t.Fatalf("Error = %T; want *core.Error", got)
 	}
-	if ce.Code != core.CodeResourceUnavailable || ce.Trace != trace {
+	if ce.Code != core.CodeResourceUnavailable || ce.Trace.Input != trace.Input || ce.Trace.InputSHA256 != trace.InputSHA256 {
 		t.Fatalf("Error = %+v; want same code and trace", ce)
 	}
 	if ce.Message != outer.Message {

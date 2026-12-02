@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-var prdFields = []string{"ts", "request_id", "remote_addr", "sub", "jti", "auth_cause", "resource", "capability", "operation", "sql", "sql_sha256", "rendered_sha256", "decision", "reason", "rows", "bytes", "truncated", "duration_ms", "timing_ms", "conn_new"}
+var prdFields = []string{"ts", "request_id", "remote_addr", "sub", "jti", "auth_cause", "resource", "capability", "operation", "sql", "sql_sha256", "rendered_sha256", "decision", "reason", "grants", "rows", "bytes", "truncated", "duration_ms", "timing_ms", "conn_new"}
 
 func newWriter(t *testing.T) (*FileWriter, string) {
 	t.Helper()
