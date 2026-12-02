@@ -46,8 +46,13 @@ func WriteSuiteConfig(cfgDir string, names instance.Names) error {
 	}
 	content := "version: 1\n" +
 		"server:\n" +
+		"  listen: 0.0.0.0:8443\n" +
 		"  tls_cert: secret:" + names.TLSCertSecret() + "\n" +
 		"  tls_key: secret:" + names.TLSKeySecret() + "\n" +
+		"auth:\n" +
+		"  version: 1\n" +
+		"  token_lifetime: 8760h\n" +
+		"resources: {}\n" +
 		"instance:\n" +
 		"  name: " + names.Name + "\n" +
 		"  port: " + strconv.Itoa(names.Port) + "\n"

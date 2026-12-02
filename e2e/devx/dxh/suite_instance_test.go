@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
+	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/instance"
 )
 
@@ -45,7 +46,7 @@ func TestWriteSuiteConfig(t *testing.T) {
 		t.Fatalf("read sag.yaml: %v", err)
 	}
 	content := string(data)
-	for _, want := range []string{"version: 1\n", "  name: sag-e2e\n", "  port: 19443\n", "sag-e2e-tls-cert", "sag-e2e-tls-key", "  image: " + dxh.TestImage + "\n"} {
+	for _, want := range []string{"version: 1\n", "  listen: 0.0.0.0:8443\n", "  name: sag-e2e\n", "  port: 19443\n", "sag-e2e-tls-cert", "sag-e2e-tls-key", "  image: " + dxh.TestImage + "\n", "auth:\n", "resources: {}\n"} {
 		if !strings.Contains(content, want) {
 			t.Errorf("sag.yaml missing %q; got:\n%s", want, content)
 		}
@@ -78,6 +79,21 @@ func TestSuiteNamesRoundTrip(t *testing.T) {
 	}
 	if dxh.SuiteNames().Port != 19443 {
 		t.Errorf("after SetSuiteNames: port = %d, want 19443", dxh.SuiteNames().Port)
+	}
+}
+
+func TestWriteSuiteConfigLoadable(t *testing.T) {
+	dir := t.TempDir()
+	names := instance.Names{Name: "sag-e2e", Port: 19443}
+	if err := dxh.WriteSuiteConfig(dir, names); err != nil {
+		t.Fatalf("WriteSuiteConfig: %v", err)
+	}
+	cfg, err := config.Load(filepath.Join(dir, "sag.yaml"))
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	if cfg.Instance.Name != "sag-e2e" || cfg.Instance.Port != 19443 {
+		t.Errorf("config.Load instance = %+v; want name=sag-e2e port=19443", cfg.Instance)
 	}
 }
 
