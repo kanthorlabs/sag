@@ -383,6 +383,7 @@ func TestGolden(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			blockHostProcesses(t)
 			if tc.setup != nil {
 				tc.setup(t)
 			}
