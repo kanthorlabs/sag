@@ -13,7 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
+	"regexp"
 	"testing"
 	"time"
 
@@ -124,9 +124,10 @@ func DXAC32_AWSUnavailable(t *testing.T, ctx context.Context) {
 		awsTestResource1, awsSSMPath1, awsTestLocalAgent,
 		awsTestResource2, awsSSMPath2, awsTestLocalAgent,
 		awsTestResource3, awsSSMPath3, awsTestLocalAgent)
-	modified := strings.Replace(string(sagYAML), "resources: {}", resourceBlock, 1)
+	resourcesRe := regexp.MustCompile(`(?m)^resources:[^\n]*(?:\n[ \t][^\n]*)*`)
+	modified := resourcesRe.ReplaceAllString(string(sagYAML), resourceBlock)
 	if modified == string(sagYAML) {
-		t.Fatal("DXAC32: sag.yaml does not contain 'resources: {}'; cannot add ac32 resources")
+		t.Fatal("DXAC32: sag.yaml does not contain a resources section; cannot add ac32 resources")
 	}
 	if err := os.WriteFile(sagYAMLPath, []byte(modified), 0o644); err != nil {
 		t.Fatalf("DXAC32: write sag.yaml: %v", err)

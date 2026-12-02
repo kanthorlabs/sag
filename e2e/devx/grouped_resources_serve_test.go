@@ -54,8 +54,8 @@ func SGAC09_GroupedResources(t *testing.T, ctx context.Context) {
 	if err != nil {
 		t.Fatalf("SGAC09: start jwt tty: %v", err)
 	}
-	if err := tty.Expect(ctx, "\n"); err != nil {
-		t.Fatal("SGAC09: jwt generate did not print a line")
+	if err := tty.Expect(ctx, "eyJ"); err != nil {
+		t.Fatal("SGAC09: jwt generate did not print a JWT")
 	}
 	raw := tty.RawOutput()
 	jwtRe := regexp.MustCompile(`eyJ[A-Za-z0-9+/=_-]+\.[A-Za-z0-9+/=_-]+\.[A-Za-z0-9+/=_-]+`)

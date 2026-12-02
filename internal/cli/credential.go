@@ -771,9 +771,10 @@ func credentialDelete(args []string, std IO) int {
 		ServiceStart: func(ctx context.Context, out io.Writer) error {
 			return startFn(ctx, cfg, stepline.New(out))
 		},
-		Out:   std.Out,
-		Err:   std.Err,
-		Image: cfg.Image,
+		Out:      std.Out,
+		Err:      std.Err,
+		Image:    cfg.Image,
+		Instance: cfg.ResolveInstance(),
 	}
 
 	err = credential.Delete(context.Background(), name, tty, opts)

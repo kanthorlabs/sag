@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/kanthorlabs/sag/internal/instance"
@@ -38,6 +39,23 @@ func FindFreePort() (int, error) {
 	port := ln.Addr().(*net.TCPAddr).Port
 	ln.Close()
 	return port, nil
+}
+
+func StripInstanceHeader(output string) string {
+	n := SuiteNames()
+	if n.IsDefault() {
+		return output
+	}
+	prefix := "instance " + n.Name + " ("
+	idx := strings.Index(output, "\n")
+	if idx < 0 {
+		return output
+	}
+	first := output[:idx]
+	if strings.HasPrefix(first, prefix) {
+		return output[idx+1:]
+	}
+	return output
 }
 
 func WriteSuiteConfig(cfgDir string, names instance.Names) error {

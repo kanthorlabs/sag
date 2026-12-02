@@ -214,7 +214,7 @@ func runBinaryBootstrap(t *testing.T, ctx context.Context, bin, registry string)
 	filtered := make([]string, 0, len(childEnv))
 	for _, e := range childEnv {
 		key, _, _ := strings.Cut(e, "=")
-		if key == "SAG_TEST_IMAGE" {
+		if key == "SAG_TEST_IMAGE" || key == "SAG_CONFIG_DIR" {
 			continue
 		}
 		filtered = append(filtered, e)

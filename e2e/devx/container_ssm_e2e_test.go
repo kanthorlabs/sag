@@ -179,8 +179,8 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	if err != nil {
 		t.Fatalf("DPAC29: start tty for jwt: %v", err)
 	}
-	if err := tty.Expect(ctx, "\n"); err != nil {
-		t.Fatal("DPAC29: jwt generate did not print a line")
+	if err := tty.Expect(ctx, "eyJ"); err != nil {
+		t.Fatal("DPAC29: jwt generate did not print a JWT")
 	}
 	raw := tty.RawOutput()
 	jwtRe29 := regexp.MustCompile(`eyJ[A-Za-z0-9+/=_-]+\.[A-Za-z0-9+/=_-]+\.[A-Za-z0-9+/=_-]+`)

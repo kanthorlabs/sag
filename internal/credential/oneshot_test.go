@@ -3,6 +3,7 @@ package credential
 import (
 	"context"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/kanthorlabs/sag/internal/deploy"
@@ -45,6 +46,31 @@ func TestOneShotRunsCorrectArgs(t *testing.T) {
 		if arg == "canary" || len(arg) > 10 && arg[:7] == "eyJ" {
 			t.Errorf("arg[%d] holds canary or JWT: %q", i, arg)
 		}
+	}
+}
+
+func TestOneShotNonDefaultInstanceMasterKey(t *testing.T) {
+	cmd := &fakePodmanCmd{}
+	const image = "sag:test"
+	const resName = "myres"
+	inst := instance.Names{Name: "sag-e2e", Port: 8444}
+
+	err := revokeOneShot(context.Background(), resName, cmd, image, inst, "/cfg/sag-e2e/sag.yaml")
+	if err != nil {
+		t.Fatalf("revokeOneShot: %v", err)
+	}
+	if len(cmd.args) == 0 {
+		t.Fatal("no podman run call")
+	}
+
+	p := deploy.DefaultFlags.Product
+	wantMasterKey := p.Secret(inst.MasterKeySecret(), inst.MasterKeySecret(), "")
+	if !slices.Contains(cmd.args[0], wantMasterKey) {
+		t.Errorf("one-shot run args = %v; want --secret %q", cmd.args[0], wantMasterKey)
+	}
+	defaultMasterKey := p.Secret(secret.MasterKeyName, secret.MasterKeyName, "")
+	if slices.Contains(cmd.args[0], defaultMasterKey) {
+		t.Errorf("one-shot run args = %v; must not contain default master key %q", cmd.args[0], defaultMasterKey)
 	}
 }
 

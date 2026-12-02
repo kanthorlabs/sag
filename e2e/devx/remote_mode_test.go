@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -36,10 +37,8 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 
 	fakeBin := buildFakePodmanHarness(t, ctx)
 
-	const (
-		testURL = "https://127.0.0.1:8443/mcp"
-		testSub = "remote-a"
-	)
+	testURL := "https://127.0.0.1:" + strconv.Itoa(dxh.SuiteNames().Port) + "/mcp"
+	const testSub = "remote-a"
 
 	t.Run("pty-exits-0-entry-no-podman", func(t *testing.T) {
 		xdgDir, binDir := setupTestDirs(t, fakeBin)

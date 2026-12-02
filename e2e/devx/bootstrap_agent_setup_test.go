@@ -40,7 +40,7 @@ func DXAC46_BootstrapAgentSetup(t *testing.T, ctx context.Context) {
 	cfgDir := dxh.CfgDir(home)
 	uid := fmt.Sprintf("%d", os.Getuid())
 	r := dxh.NewRunner()
-	tcfg := dxh.TeardownConfig{Home: home, UID: uid, CfgDir: cfgDir}
+	tcfg := dxh.TeardownConfig{Home: home, UID: uid, CfgDir: cfgDir, Names: dxh.SuiteNames()}
 
 	t.Run("happy", func(t *testing.T) {
 		assertSetupPrecondition(t, ctx, r, cfgDir)

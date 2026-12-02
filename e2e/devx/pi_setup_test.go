@@ -243,6 +243,7 @@ func assertSecondRunOkOnly(t *testing.T, ctx context.Context, bin, binDir, cfgDi
 
 func assertOnlyOkLines(t *testing.T, label, output string) {
 	t.Helper()
+	output = dxh.StripInstanceHeader(output)
 	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {

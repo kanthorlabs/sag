@@ -106,8 +106,8 @@ func SGAC24_AWSGroupContainerE2E(t *testing.T, ctx context.Context) {
 	if err != nil {
 		t.Fatalf("SGAC24: start jwt tty: %v", err)
 	}
-	if err := tty.Expect(ctx, "\n"); err != nil {
-		t.Fatal("SGAC24: jwt generate did not print a line")
+	if err := tty.Expect(ctx, "eyJ"); err != nil {
+		t.Fatal("SGAC24: jwt generate did not print a JWT")
 	}
 	jwt := jwtRe.FindString(tty.RawOutput())
 	if jwt != "" {
