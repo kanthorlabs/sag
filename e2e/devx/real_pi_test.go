@@ -71,9 +71,11 @@ func DXAC48_RealPi(t *testing.T, ctx context.Context) {
 		defer cancel()
 		mcpCmd := exec.CommandContext(mcpCtx, shell, "-i", "-c", piPath+" mcp list --json")
 		mcpCmd.Env = loginShellEnv(home, shell)
+		var mcpErr bytes.Buffer
+		mcpCmd.Stderr = &mcpErr
 		out, err := mcpCmd.Output()
 		if err != nil {
-			t.Fatalf("DXAC48-A: pi mcp list --json: %v", err)
+			t.Fatalf("DXAC48-A: pi mcp list --json: %v\n%s\n%s", err, dxh.FilterNoJWT(string(out)), dxh.FilterNoJWT(mcpErr.String()))
 		}
 		if err := dxh.ParsePiMCPListSAG(dxh.FilterNoJWT(string(out))); err != nil {
 			t.Errorf("DXAC48-A: %v\n%s", err, dxh.FilterNoJWT(string(out)))
