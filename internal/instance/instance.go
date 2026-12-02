@@ -134,6 +134,14 @@ func (n Names) Label() string {
 	return "sag.instance=" + n.Name
 }
 
+func (n Names) AwsCredentialsSecret() string {
+	return n.Name + "-aws-credentials"
+}
+
+func (n Names) PiLoginHookFile() string {
+	return n.Name + "-login.ts"
+}
+
 func (n Names) ParseDepSecret(secretName string) (dep string, ok bool) {
 	prefix := n.Name + "-dep-"
 	const suffix = ".sso"
