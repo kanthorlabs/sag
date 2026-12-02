@@ -14,6 +14,7 @@ func TestIsServeRule(t *testing.T) {
 		match bool
 	}{
 		{[]string{"--bg", "--tcp", "8443", "tcp://127.0.0.1:8443"}, true},
+		{[]string{"--bg", "--tcp", "9090", "tcp://127.0.0.1:9090"}, true},
 		{[]string{"--bg", "--tcp", "8443", "tcp://127.0.0.1:9090"}, false},
 		{[]string{"--bg", "--tcp", "8443"}, false},
 		{[]string{"status", "--json"}, false},
@@ -85,7 +86,7 @@ func TestHandleServeApply(t *testing.T) {
 
 func TestHandleServeStatusAfterApply(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "ts_rule"), []byte("served\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "ts_rule"), []byte("8443\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var stdout bytes.Buffer
@@ -96,6 +97,22 @@ func TestHandleServeStatusAfterApply(t *testing.T) {
 	out := stdout.String()
 	if !strings.Contains(out, "127.0.0.1:8443") {
 		t.Fatalf("serve status after apply missing SAG rule; got %q", out)
+	}
+}
+
+func TestHandleServeStatusAfterApplyCustomPort(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ts_rule"), []byte("9090\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout bytes.Buffer
+	code := dispatch(&stdout, &bytes.Buffer{}, dir, []string{"serve", "status", "--json"})
+	if code != 0 {
+		t.Fatalf("exit %d; want 0", code)
+	}
+	out := stdout.String()
+	if !strings.Contains(out, "127.0.0.1:9090") {
+		t.Fatalf("serve status missing custom port rule; got %q", out)
 	}
 }
 

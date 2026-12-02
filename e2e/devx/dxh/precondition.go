@@ -35,10 +35,10 @@ func CheckPreconditions(ctx context.Context, r Runner, cfg PreconditionConfig) e
 	if err := CheckFreeSpace(ctx, r); err != nil {
 		return err
 	}
-	if err := checkContainers(ctx, r); err != nil {
+	names := cfg.names()
+	if err := checkContainers(ctx, r, names); err != nil {
 		return err
 	}
-	names := cfg.names()
 	if cfg.PortHeld != nil && cfg.PortHeld() {
 		return fmt.Errorf("precondition: port %d is held", names.Port)
 	}
@@ -124,8 +124,8 @@ func checkMachine(ctx context.Context, r Runner) error {
 	return nil
 }
 
-func checkContainers(ctx context.Context, r Runner) error {
-	for _, name := range []string{"sag", "sag-dev", "sag-dev-pg"} {
+func checkContainers(ctx context.Context, r Runner, names instance.Names) error {
+	for _, name := range []string{names.Container(), "sag-dev", "sag-dev-pg"} {
 		out, err := r.Output(ctx, "podman", "ps", "-a", "--filter", "name=^"+name+"$", "--format", "{{.Names}}")
 		if err != nil {
 			return fmt.Errorf("precondition: podman ps %s: %w", name, err)
@@ -258,10 +258,10 @@ func CheckLinuxPreconditions(ctx context.Context, r Runner, cfg PreconditionConf
 	if err := CheckLinuxFreeSpace(ctx, r); err != nil {
 		return err
 	}
-	if err := checkContainers(ctx, r); err != nil {
+	names := cfg.names()
+	if err := checkContainers(ctx, r, names); err != nil {
 		return err
 	}
-	names := cfg.names()
 	if cfg.PortHeld != nil && cfg.PortHeld() {
 		return fmt.Errorf("precondition: port %d is held", names.Port)
 	}
@@ -295,7 +295,7 @@ func CheckLinuxPreconditions(ctx context.Context, r Runner, cfg PreconditionConf
 	if cfg.QuadletExists() {
 		return fmt.Errorf("precondition: quadlet file exists")
 	}
-	return checkLinuxUnit(ctx, r)
+	return checkLinuxUnit(ctx, r, names)
 }
 
 func CheckLinuxFreeSpace(ctx context.Context, r Runner) error {
@@ -335,13 +335,14 @@ func CheckLinuxPreconditionsWithRecovery(ctx context.Context, r Runner, cfg Prec
 	return CheckLinuxPreconditions(ctx, r, cfg)
 }
 
-func checkLinuxUnit(ctx context.Context, r Runner) error {
-	out, err := r.Output(ctx, "systemctl", "--user", "show", "-p", "LoadState", "--value", "sag.service")
+func checkLinuxUnit(ctx context.Context, r Runner, names instance.Names) error {
+	unit := names.SystemdUnit() + ".service"
+	out, err := r.Output(ctx, "systemctl", "--user", "show", "-p", "LoadState", "--value", unit)
 	if err != nil {
-		return fmt.Errorf("precondition: systemctl --user show sag.service: %w", err)
+		return fmt.Errorf("precondition: systemctl --user show %s: %w", unit, err)
 	}
 	if state := strings.TrimSpace(string(out)); state != "not-found" {
-		return fmt.Errorf("precondition: unit sag.service exists (LoadState %s)", state)
+		return fmt.Errorf("precondition: unit %s exists (LoadState %s)", unit, state)
 	}
 	return nil
 }
