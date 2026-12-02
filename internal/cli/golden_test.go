@@ -281,7 +281,7 @@ func TestGolden(t *testing.T) {
 		{name: "credential_check_help_flag", args: []string{"credential", "check", "--help"}, mode: ModeContainer},
 
 		// audit read: fs.SetOutput(std.Err) then fs.Parse → flag writes to stderr → ExitUsage
-		{name: "audit_read_help_flag", args: []string{"audit", "read", "--help"}, mode: ModeContainer},
+		{name: "audit_read_help_flag", args: []string{"audit", "read", "--help"}, mode: ModeContainer, setup: func(t *testing.T) { withFakeUTCToday(t, "2026-01-02") }},
 
 		// credential refresh: flag writes to stderr → ExitUsage (--quiet check: not in args → ExitUsage)
 		{name: "credential_refresh_help_flag", args: []string{"credential", "refresh", "--help"}, mode: ModeHost},

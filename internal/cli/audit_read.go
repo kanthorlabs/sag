@@ -12,7 +12,7 @@ import (
 const auditDateFormat = "2006-01-02"
 
 func auditRead(args []string, std IO) int {
-	defaultDate := time.Now().UTC().Format(auditDateFormat)
+	defaultDate := utcToday()
 	fs := flag.NewFlagSet("audit read", flag.ContinueOnError)
 	fs.SetOutput(std.Err)
 	date := fs.String("date", defaultDate, "")
