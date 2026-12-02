@@ -46,34 +46,55 @@ func TestRecordsArgsEnvDir(t *testing.T) {
 	}
 }
 
-func TestClaudeLineMatchesRecord(t *testing.T) {
+func statusLine(text string) string {
+	for _, line := range strings.Split(text, "\n") {
+		if trimmed := strings.TrimSpace(line); strings.HasPrefix(trimmed, "Status: ") {
+			return trimmed
+		}
+	}
+	return ""
+}
+
+func TestClaudeStatusMatchesRecord(t *testing.T) {
 	dir := t.TempDir()
 	var stdout bytes.Buffer
-	code := runClaude(&stdout, &bytes.Buffer{}, dir, []string{"mcp", "list"})
+	code := runClaude(&stdout, &bytes.Buffer{}, dir, []string{"mcp", "get", "sag"})
 	if code != 0 {
 		t.Fatalf("exit %d; want 0", code)
 	}
-	got := strings.TrimSpace(stdout.String())
-	if got != claudeSagLine {
-		t.Errorf("output = %q; want %q", got, claudeSagLine)
+	if !strings.HasPrefix(stdout.String(), "sag:\n") {
+		t.Errorf("output %q; want the server name line first", stdout.String())
+	}
+	got := statusLine(stdout.String())
+	if got != claudeSagStatus {
+		t.Errorf("status = %q; want %q", got, claudeSagStatus)
 	}
 
 	harnessForms, err := os.ReadFile("../../../../e2e/devx/testdata/harness-forms.txt")
 	if err != nil {
 		t.Fatalf("read harness-forms.txt: %v", err)
 	}
-	var sagLine string
-	for _, line := range strings.Split(string(harnessForms), "\n") {
-		if strings.HasPrefix(line, "sag: ") {
-			sagLine = strings.TrimSpace(line)
-			break
-		}
+	recorded := statusLine(string(harnessForms))
+	if recorded == "" {
+		t.Fatal("harness-forms.txt has no Status: line")
 	}
-	if sagLine == "" {
-		t.Fatal("harness-forms.txt has no sag: line")
+	if got != recorded {
+		t.Errorf("fakeharness claude status %q != harness-forms.txt status %q", got, recorded)
 	}
-	if got != sagLine {
-		t.Errorf("fakeharness claude output %q != harness-forms.txt sag line %q", got, sagLine)
+}
+
+func TestClaudeStatusOverride(t *testing.T) {
+	dir := t.TempDir()
+	const failed = "Status: ✗ Failed to connect"
+	if err := os.WriteFile(filepath.Join(dir, "claude_sag_status"), []byte(failed+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout bytes.Buffer
+	if code := runClaude(&stdout, &bytes.Buffer{}, dir, []string{"mcp", "get", "sag"}); code != 0 {
+		t.Fatalf("exit %d; want 0", code)
+	}
+	if got := statusLine(stdout.String()); got != failed {
+		t.Errorf("status = %q; want %q", got, failed)
 	}
 }
 

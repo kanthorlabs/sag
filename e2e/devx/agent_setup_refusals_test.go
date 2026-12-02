@@ -360,10 +360,10 @@ func assertClaudeSagLine(t *testing.T, ctx context.Context, bin, podmanPath stri
 		t.Fatal(err)
 	}
 
-	const failedSagLine = "sag: https://localhost:8443/mcp (HTTP) - ✗ Failed to connect"
-	sagLinePath := filepath.Join(binDir, "claude_sag_line")
+	const failedSagLine = "Status: ✗ Failed to connect"
+	sagLinePath := filepath.Join(binDir, "claude_sag_status")
 	if err := os.WriteFile(sagLinePath, []byte(failedSagLine+"\n"), 0o600); err != nil {
-		t.Fatalf("DXAC43 claude-sag-line: write claude_sag_line: %v", err)
+		t.Fatalf("DXAC43 claude-sag-line: write claude_sag_status: %v", err)
 	}
 
 	env := agentConflictBaseEnv(claudeDir, piDir, binDir)

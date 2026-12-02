@@ -962,7 +962,7 @@ Steps:
 | Skill | `<dir>/skills/sag/SKILL.md` | `<dir>/skills/sag/SKILL.md` |
 | CA trust | `env.NODE_EXTRA_CA_CERTS` in `<dir>/settings.json` | One `export` line in the shell profile |
 | Command control | `permissions.deny` in `<dir>/settings.json` | `<dir>/extensions/sag-guard.ts` |
-| Verify command | `claude mcp list` | `pi mcp list --json` |
+| Verify command | `claude mcp get sag` | `pi mcp list --json` |
 
 - The shell profile of pi depends on the base name of `$SHELL`:
 
@@ -1143,12 +1143,13 @@ pi guard:
 
 ### 12.8 Verification
 
-- After the writes, agent setup runs `claude mcp list` or `pi mcp list --json` with a timeout of 60 s.
+- After the writes, agent setup runs `claude mcp get sag` or `pi mcp list --json` with a timeout of 60 s.
 - The child runs in a new empty temporary directory. Its environment holds no JWT.
 - For Claude Code, the child environment holds no `NODE_EXTRA_CA_CERTS`. Thus the check proves the value of `settings.json`.
 - For pi, the child environment holds `NODE_EXTRA_CA_CERTS=<cfg>/ca.pem`.
-- The check starts each MCP server in the configuration of the harness.
-- Claude Code result: the output line that starts with `sag: `. `claude mcp list` exits 0 also when a server fails.
+- For Claude Code, the check connects only to the server `sag`. The time of the check does not depend on the other servers of the harness.
+- For pi, the check starts each MCP server in the configuration of pi. pi has no command that checks one server.
+- Claude Code result: the output line that starts with `Status: `. The connected value contains `✔ Connected`.
 - pi result: the `state` of the element of `servers` with the `name` `sag`. The connected value is `connected`. `pi mcp list --json` exits 1 when another enabled server is not connected.
 - When `sag` is connected, agent setup writes `ok verify <harness>`. Otherwise it writes `fail verify <harness>` with the result of `sag` and exits 1. The writes stay.
 - The last line is `ok agent <harness>; restart <harness>`. For pi, the line adds `from a new shell`.
@@ -1277,7 +1278,7 @@ Each criterion has one e2e test, except DX-AC44, which is a Node test, and DX-AC
 | DX-AC36 | `sag agent issue a`, `sag credential check`, and `sag serve` on the host exit 2. A host command exits 1 while another process holds `<cfg>/lock`. Phase B: each host command as UID 0 exits 1. | Phase B clause: `sudo -n` | A, B |
 | DX-AC37 | `create --tls-ca <file>` against a PostgreSQL with a private CA exits 0, and `sag resource test` passes. The CA secret has the label `sag.role=tls_ca`. A test hook makes step 3 fail after step 2, and both new secrets are absent. `delete` removes both secrets. | TLS PostgreSQL container | A, B |
 | DX-AC38 | A test flag marks `podman` absent, and a test flag stops `bootstrap` before the install command. `bootstrap` downloads the pinned pkg, accepts its SHA-256, exits 0, and prints the path of the verified file. `installer` does not run. With a wrong test SHA-256, `bootstrap` exits 1 and the file is absent. | macOS, test build | A |
-| DX-AC39 | With `CLAUDE_CONFIG_DIR` set to a test directory whose `.claude.json` and `settings.json` hold other keys, `agent setup claude-code --deny-rules no` exits 0. `.claude.json` has mode 0600 and has `mcpServers.sag` with `type` `http`, the endpoint URL, an `Authorization` header, and no `command` key. The input holds one integer above 2^53, one `\u` escape, `<`, and `&`. After a compact step, each other value of `.claude.json` equals the input. `settings.json` is a symbolic link to a target with mode 0640. The link stays, and its target has `env.NODE_EXTRA_CA_CERTS` equal to `<cfg>/ca.pem` and mode 0640. `skills/sag/SKILL.md` holds the marker and `--agent claude-code`. The JWT of the entry authenticates at `/mcp` with `sub` `claude-code`. The stub `claude` received `mcp list` in an empty directory, with no `NODE_EXTRA_CA_CERTS` in its environment. Without `CLAUDE_CONFIG_DIR`, the entry goes to `~/.claude.json` and the skill to `~/.claude/skills/sag/SKILL.md`. In phase A, this default path case runs with the real-harness criteria (section 17.1). | Harness stubs | A, B |
+| DX-AC39 | With `CLAUDE_CONFIG_DIR` set to a test directory whose `.claude.json` and `settings.json` hold other keys, `agent setup claude-code --deny-rules no` exits 0. `.claude.json` has mode 0600 and has `mcpServers.sag` with `type` `http`, the endpoint URL, an `Authorization` header, and no `command` key. The input holds one integer above 2^53, one `\u` escape, `<`, and `&`. After a compact step, each other value of `.claude.json` equals the input. `settings.json` is a symbolic link to a target with mode 0640. The link stays, and its target has `env.NODE_EXTRA_CA_CERTS` equal to `<cfg>/ca.pem` and mode 0640. `skills/sag/SKILL.md` holds the marker and `--agent claude-code`. The JWT of the entry authenticates at `/mcp` with `sub` `claude-code`. The stub `claude` received `mcp get sag` in an empty directory, with no `NODE_EXTRA_CA_CERTS` in its environment. Without `CLAUDE_CONFIG_DIR`, the entry goes to `~/.claude.json` and the skill to `~/.claude/skills/sag/SKILL.md`. In phase A, this default path case runs with the real-harness criteria (section 17.1). | Harness stubs | A, B |
 | DX-AC40 | After DX-AC39 and DX-AC41, a search for each issued JWT finds no match outside the MCP configuration files. The search covers the output of `agent setup`, the arguments and environment of each child process, `podman logs sag`, the audit file, `<cfg>`, and the service log of DX-AC10. | Harness stubs | A, B |
 | DX-AC41 | With `PI_CODING_AGENT_DIR` set to a test directory and `SHELL=/bin/bash`, `agent setup pi --shell-profile yes --guard yes` exits 0. `mcp.json` has mode 0600 and `mcpServers.sag` with `url`, `headers`, `exposure` `direct`, and no `command` key. The skill holds the marker and `--agent pi`. `extensions/sag-guard.ts` exists with the marker in line 1. The bash profile of section 12.2 holds the `export` line one time: phase A `~/.bash_profile`, phase B `~/.bashrc`. The stub `pi` received `mcp list --json` with `NODE_EXTRA_CA_CERTS=<cfg>/ca.pem`. A second run without a terminal and without flags writes only `ok` lines. With `SHELL=/bin/zsh` and `ZDOTDIR` set to a test directory, the line goes to `$ZDOTDIR/.zshrc`. | Harness stubs | A, B |
 | DX-AC42 | With `NODE_EXTRA_CA_CERTS` set to another file, `agent setup pi` exits 1, prints the bundle command, and changes no file. After the bundle command and `NODE_EXTRA_CA_CERTS` set to the bundle, `agent setup pi` exits 0. The same holds for `env.NODE_EXTRA_CA_CERTS` in the `settings.json` of Claude Code. | Harness stubs | A, B |
@@ -1396,7 +1397,7 @@ Phase A, on the macOS development machine:
 | 2 | `bootstrap` and `service` on macOS: pins, the pkg download and check, the Podman machine rule, certificate and its renewal sequence with unit tests and a fake clock, LaunchAgent, Tailscale serve rule, port check with `lsof`. | DX-AC1 to DX-AC4, DX-AC6 to DX-AC8, DX-AC27, DX-AC28, DX-AC33, DX-AC36, DX-AC50, DX-AC53 |
 | 3 | `credential create`, `list`, `inspect`, `credential check` | DX-AC9 to DX-AC17, DX-AC29, DX-AC37 |
 | 4 | `credential delete`, host forms, `logs`, `audit read` | DX-AC18 to DX-AC25 |
-| 5 | On the macOS machine, record the connected `sag` line of `claude mcp list` 2.1.332 before the stub work. `agent setup` in the local and remote modes, `agent issue`, skill, pi guard, bootstrap step 14. | DX-AC26, DX-AC39 without its default path case, DX-AC40 to DX-AC46, DX-AC49, DX-AC51 |
+| 5 | On the macOS machine, record the connected `Status:` line of `claude mcp get sag` 2.1.332 before the stub work. `agent setup` in the local and remote modes, `agent issue`, skill, pi guard, bootstrap step 14. | DX-AC26, DX-AC39 without its default path case, DX-AC40 to DX-AC46, DX-AC49, DX-AC51 |
 | 6 | Release workflow, image selection | DX-AC30 |
 | 7 | AWS Secrets Manager backend | DX-AC31, DX-AC32 |
 | 8 | macOS, real harnesses, Tailscale on macOS | DX-AC34, DX-AC35, DX-AC38, DX-AC47, DX-AC48, DX-AC52, the default path case of DX-AC39 |
