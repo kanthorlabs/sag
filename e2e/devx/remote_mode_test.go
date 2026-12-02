@@ -257,7 +257,7 @@ func testEnvWithDirs(xdgDir, claudeDir, binDir string) []string {
 	for _, e := range os.Environ() {
 		key, _, _ := strings.Cut(e, "=")
 		switch key {
-		case "HOME", "TMPDIR", "USER", "LANG":
+		case "HOME", "TMPDIR", "USER", "LANG", "SAG_CONFIG_DIR":
 			env = append(env, e)
 		}
 	}

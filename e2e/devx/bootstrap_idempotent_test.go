@@ -68,6 +68,9 @@ func DXAC03_BootstrapIdempotent(t *testing.T, ctx context.Context) {
 	if out, err := runSAGOutput(t, ctx, "service", "start"); err != nil {
 		t.Fatalf("service start after resource add: %v\n%s", err, out)
 	}
+	if err := healthzOK(ctx, filepath.Join(cfgDir, "ca.pem")); err != nil {
+		t.Fatalf("healthz after service start: %v", err)
+	}
 
 	groupDir := t.TempDir()
 	binDir := t.TempDir()
@@ -94,9 +97,9 @@ func DXAC03_BootstrapIdempotent(t *testing.T, ctx context.Context) {
 		t.Fatal("jwt generate: no JWT found in terminal output")
 	}
 
-	secretOut, err := r.Output(ctx, "podman", "secret", "inspect", "sag-master-key", "--format", "{{.CreatedAt}}")
+	secretOut, err := r.Output(ctx, "podman", "secret", "inspect", dxh.SuiteNames().MasterKeySecret(), "--format", "{{.CreatedAt}}")
 	if err != nil {
-		t.Fatalf("secret inspect sag-master-key: %v", err)
+		t.Fatalf("secret inspect %s: %v", dxh.SuiteNames().MasterKeySecret(), err)
 	}
 	masterKeyCreatedAt := strings.TrimSpace(string(secretOut))
 
@@ -141,9 +144,9 @@ func DXAC03_BootstrapIdempotent(t *testing.T, ctx context.Context) {
 		t.Fatalf("second bootstrap: 'ok port-%s' count = %d; want 1; output:\n%s", dxh.SuiteNames().PortStr(), okPortCount, out)
 	}
 
-	secretOut2, err := r.Output(ctx, "podman", "secret", "inspect", "sag-master-key", "--format", "{{.CreatedAt}}")
+	secretOut2, err := r.Output(ctx, "podman", "secret", "inspect", dxh.SuiteNames().MasterKeySecret(), "--format", "{{.CreatedAt}}")
 	if err != nil {
-		t.Fatalf("secret inspect sag-master-key after second bootstrap: %v", err)
+		t.Fatalf("secret inspect %s after second bootstrap: %v", dxh.SuiteNames().MasterKeySecret(), err)
 	}
 	if got := strings.TrimSpace(string(secretOut2)); got != masterKeyCreatedAt {
 		t.Fatalf("master-key CreatedAt changed: before=%q after=%q", masterKeyCreatedAt, got)

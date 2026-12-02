@@ -216,7 +216,7 @@ func healthzOK(ctx context.Context, caPath string) error {
 
 	deadline := time.Now().Add(30 * time.Second)
 	for {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://localhost:8443/healthz", nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, dxh.SuiteNames().HealthzURL(), nil)
 		if err != nil {
 			return err
 		}

@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -17,7 +18,7 @@ import (
 func testBootstrapNoTerminal(t *testing.T, ctx context.Context, groupDir, binDir string) {
 	t.Helper()
 	home := os.Getenv("HOME")
-	cfg := cfgDir(home)
+	caPath := filepath.Join(dxh.CfgDir(home), "ca.pem")
 
 	sagBin, err := dxh.TestBinary()
 	if err != nil {
@@ -60,12 +61,12 @@ func testBootstrapNoTerminal(t *testing.T, ctx context.Context, groupDir, binDir
 		t.Fatalf("DXAC04: output does not name --autostart; stdout=%s stderr=%s", stdoutBuf.String(), stderrBuf.String())
 	}
 
-	if _, statErr := os.Stat(cfg); statErr == nil {
-		t.Fatalf("DXAC04: cfg dir %s exists after exit 3; want absent", cfg)
+	if _, statErr := os.Stat(caPath); statErr == nil {
+		t.Fatalf("DXAC04: ca.pem exists after exit 3; want absent")
 	}
 
 	r := dxh.NewRunner()
-	for _, name := range []string{"sag-master-key", "sag-tls-cert", "sag-tls-key"} {
+	for _, name := range []string{dxh.SuiteNames().MasterKeySecret(), dxh.SuiteNames().TLSCertSecret(), dxh.SuiteNames().TLSKeySecret()} {
 		out, err := r.Output(ctx, "podman", "secret", "ls", "--filter", "name=^"+name+"$", "--format", "{{.Name}}")
 		if err != nil {
 			t.Fatalf("DXAC04: podman secret ls %s: %v", name, err)

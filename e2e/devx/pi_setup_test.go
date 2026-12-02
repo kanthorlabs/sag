@@ -388,7 +388,7 @@ func baseEnvWithHome(t *testing.T, home, piDir, binDir string) []string {
 	for _, e := range os.Environ() {
 		key, _, _ := strings.Cut(e, "=")
 		switch key {
-		case "TMPDIR", "USER", "LANG":
+		case "TMPDIR", "USER", "LANG", "SAG_CONFIG_DIR":
 			env = append(env, e)
 		case "XDG_RUNTIME_DIR":
 			if runtime.GOOS == "linux" {
@@ -413,7 +413,7 @@ func shellInstallBaseEnv(t *testing.T, piDir, binDir string) []string {
 	for _, e := range os.Environ() {
 		key, _, _ := strings.Cut(e, "=")
 		switch key {
-		case "HOME", "TMPDIR", "USER", "LANG":
+		case "HOME", "TMPDIR", "USER", "LANG", "SAG_CONFIG_DIR":
 			env = append(env, e)
 		default:
 			if strings.HasPrefix(key, "SAG_TEST_") {

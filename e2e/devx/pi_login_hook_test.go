@@ -120,7 +120,7 @@ func piLoginBaseEnv(t *testing.T, home, piDir, binDir string) []string {
 	for _, e := range os.Environ() {
 		key, _, _ := strings.Cut(e, "=")
 		switch key {
-		case "TMPDIR", "USER", "LANG":
+		case "TMPDIR", "USER", "LANG", "SAG_CONFIG_DIR":
 			env = append(env, e)
 		case "XDG_RUNTIME_DIR":
 			if runtime.GOOS == "linux" {
