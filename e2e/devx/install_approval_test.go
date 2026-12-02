@@ -35,6 +35,8 @@ func DXAC06_InstallApproval(t *testing.T, ctx context.Context) {
 	if err != nil {
 		t.Fatalf("DXAC06: child env: %v", err)
 	}
+	freshCfgDir := filepath.Join(t.TempDir(), "cfg")
+	childEnv = append(childEnv, "SAG_CONFIG_DIR="+freshCfgDir)
 	childEnv = append(childEnv, "PATH="+dxh.TestPATH(binDir))
 
 	runNoTerminal := func(extraArgs ...string) (stdout, stderr string, code int) {
@@ -63,9 +65,6 @@ func DXAC06_InstallApproval(t *testing.T, ctx context.Context) {
 		return stdoutBuf.String(), stderrBuf.String(), code
 	}
 
-	home := os.Getenv("HOME")
-	caPath := filepath.Join(dxh.CfgDir(home), "ca.pem")
-
 	stdout, stderr, code := runNoTerminal()
 	if code != 3 {
 		t.Fatalf("DXAC06 no-approval: exit code = %d; want 3\nstdout=%s\nstderr=%s", code, stdout, stderr)
@@ -78,8 +77,8 @@ func DXAC06_InstallApproval(t *testing.T, ctx context.Context) {
 	if !strings.Contains(stderr, wantStderr) {
 		t.Fatalf("DXAC06 no-approval: stderr = %q; want %q", stderr, wantStderr)
 	}
-	if _, err := os.Stat(caPath); err == nil {
-		t.Fatalf("DXAC06 no-approval: ca.pem exists after exit 3")
+	if _, err := os.Stat(freshCfgDir); err == nil {
+		t.Fatalf("DXAC06 no-approval: SAG_CONFIG_DIR %s exists after exit 3; want absent", freshCfgDir)
 	}
 
 	stdout, stderr, code = runNoTerminal("--auto-approve", "testpkg@0.0.1")
@@ -96,7 +95,7 @@ func DXAC06_InstallApproval(t *testing.T, ctx context.Context) {
 	if !strings.Contains(stderr, wantStderr) {
 		t.Fatalf("DXAC06 wrong-version: stderr = %q; want %q", stderr, wantStderr)
 	}
-	if _, err := os.Stat(caPath); err == nil {
-		t.Fatalf("DXAC06 wrong-version: ca.pem exists after exit 3")
+	if _, err := os.Stat(freshCfgDir); err == nil {
+		t.Fatalf("DXAC06 wrong-version: SAG_CONFIG_DIR %s exists after exit 3; want absent", freshCfgDir)
 	}
 }

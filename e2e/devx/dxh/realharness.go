@@ -45,21 +45,22 @@ func AgentVersionGate(gateErr error, accept string) (string, error) {
 }
 
 func ParseClaudeMCPListSAG(output string) error {
+	prefix := SuiteNames().Name + ":"
 	scanner := bufio.NewScanner(strings.NewReader(output))
 	for scanner.Scan() {
 		line := scanner.Text()
-		if !strings.HasPrefix(line, "sag:") {
+		if !strings.HasPrefix(line, prefix) {
 			continue
 		}
 		if strings.Contains(line, "Failed to connect") || strings.Contains(line, "Needs authentication") {
-			return fmt.Errorf("sag mcp server not connected: %s", strings.TrimSpace(line))
+			return fmt.Errorf("%s mcp server not connected: %s", SuiteNames().Name, strings.TrimSpace(line))
 		}
 		if strings.Contains(line, "Connected") {
 			return nil
 		}
-		return fmt.Errorf("sag mcp server unknown state: %s", strings.TrimSpace(line))
+		return fmt.Errorf("%s mcp server unknown state: %s", SuiteNames().Name, strings.TrimSpace(line))
 	}
-	return fmt.Errorf("sag mcp server not found in claude mcp list output")
+	return fmt.Errorf("%s mcp server not found in claude mcp list output", SuiteNames().Name)
 }
 
 func ParseClaudeListResources(output, name string) error {

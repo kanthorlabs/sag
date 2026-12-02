@@ -375,6 +375,29 @@ func TestTeardownSkipsUnlabeledSecret(t *testing.T) {
 	}
 }
 
+func TestTeardownRestoresSuiteConfig(t *testing.T) {
+	cfgDir := filepath.Join(t.TempDir(), "cfg")
+	inst := instance.Names{Name: "sag-e2e", Port: 9999}
+	r, cfg := newCleanTeardownFakeE2E("/home/u", "1000", cfgDir)
+	cfg.Names = inst
+
+	if err := dxh.Teardown(context.Background(), r, cfg); err != nil {
+		t.Fatalf("Teardown: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(cfgDir, "sag.yaml"))
+	if err != nil {
+		t.Fatalf("sag.yaml not restored after teardown: %v", err)
+	}
+	content := string(data)
+	if !strings.Contains(content, "sag-e2e") {
+		t.Errorf("restored sag.yaml has no instance name sag-e2e:\n%s", content)
+	}
+	if !strings.Contains(content, "9999") {
+		t.Errorf("restored sag.yaml has no port 9999:\n%s", content)
+	}
+}
+
 func firstIndexContaining(calls [][]string, text string) int {
 	for i, call := range calls {
 		if strings.Contains(strings.Join(call, " "), text) {
@@ -465,7 +488,8 @@ func newCleanTeardownFakeE2E(home, uid, cfgDir string) (*fakeRunner, dxh.Teardow
 }
 
 func TestTeardownWithNonDefaultNamesUsesE2ETargets(t *testing.T) {
-	r, cfg := newCleanTeardownFakeE2E("/home/u", "1000", "/home/u/.config/sag-e2e")
+	cfgDir := filepath.Join(t.TempDir(), "cfg")
+	r, cfg := newCleanTeardownFakeE2E("/home/u", "1000", cfgDir)
 
 	if err := dxh.Teardown(context.Background(), r, cfg); err != nil {
 		t.Fatal(err)
@@ -491,7 +515,8 @@ func TestTeardownWithNonDefaultNamesUsesE2ETargets(t *testing.T) {
 }
 
 func TestTeardownNonDefaultNamesNeverTouchesDefault(t *testing.T) {
-	r, cfg := newCleanTeardownFakeE2E("/home/u", "1000", "/home/u/.config/sag-e2e")
+	cfgDir := filepath.Join(t.TempDir(), "cfg")
+	r, cfg := newCleanTeardownFakeE2E("/home/u", "1000", cfgDir)
 
 	if err := dxh.Teardown(context.Background(), r, cfg); err != nil {
 		t.Fatal(err)
