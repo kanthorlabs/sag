@@ -637,3 +637,55 @@ func TestPlanKeepsStoredTailscaleIPAndCertGetsDetected(t *testing.T) {
 		t.Fatalf("certificate step got TailscaleIP %q; want the detected address", certIP)
 	}
 }
+
+func TestStepPlanSetsInstanceFromYAML(t *testing.T) {
+	dir := t.TempDir()
+	cfgDir := filepath.Join(dir, "sag")
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	yamlContent := "version: 1\nserver:\n  tls_cert: secret:sag-e2e-tls-cert\n  tls_key: secret:sag-e2e-tls-key\ninstance:\n  name: sag-e2e\n  port: 19443\n  image: localhost/sag:devx-e2e\n"
+	if err := os.WriteFile(filepath.Join(cfgDir, "sag.yaml"), []byte(yamlContent), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	deps := baseDeps(dir)
+	s := &State{
+		Flags:    Flags{Autostart: "yes"},
+		Asker:    deps.Asker,
+		Out:      deps.Out,
+		Instance: instance.Default(),
+	}
+
+	if err := deps.stepPlan(context.Background(), s); err != nil {
+		t.Fatalf("stepPlan: %v", err)
+	}
+	if s.Instance.Name != "sag-e2e" {
+		t.Errorf("s.Instance.Name = %q; want sag-e2e", s.Instance.Name)
+	}
+	if s.Instance.Port != 19443 {
+		t.Errorf("s.Instance.Port = %d; want 19443", s.Instance.Port)
+	}
+	if s.Instance.Image != "localhost/sag:devx-e2e" {
+		t.Errorf("s.Instance.Image = %q; want localhost/sag:devx-e2e", s.Instance.Image)
+	}
+}
+
+func TestStepPlanDefaultInstanceWhenNoYAML(t *testing.T) {
+	dir := t.TempDir()
+	deps := baseDeps(dir)
+	s := &State{
+		Flags:    Flags{Autostart: "yes"},
+		Asker:    deps.Asker,
+		Out:      deps.Out,
+		Instance: instance.Default(),
+	}
+
+	if err := deps.stepPlan(context.Background(), s); err != nil {
+		t.Fatalf("stepPlan: %v", err)
+	}
+	want := instance.Default()
+	if s.Instance != want {
+		t.Errorf("s.Instance = %+v; want %+v", s.Instance, want)
+	}
+}

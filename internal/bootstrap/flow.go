@@ -285,6 +285,12 @@ func (d Deps) stepPlan(ctx context.Context, s *State) error {
 		return err
 	}
 	s.Paths = paths
+	cfg, err := config.Load(filepath.Join(paths.Cfg, "sag.yaml"))
+	if err == nil {
+		s.Instance = cfg.Instance
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
 	return d.planOnce(ctx, s)
 }
 
@@ -309,15 +315,10 @@ func (d Deps) stepPlanAgain(ctx context.Context, s *State) error {
 func (d Deps) stepImage(ctx context.Context, s *State) error {
 	pm := d.PodmanCmd(s.PodmanPath)
 	ref := d.ImageRef()
-	sagYAML := filepath.Join(s.Paths.Cfg, "sag.yaml")
-	cfg, err := config.Load(sagYAML)
-	if err == nil && cfg.Instance.Image != "" {
-		ref = cfg.Instance.Image
-		s.Instance.Image = ref
-	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	if s.Instance.Image != "" {
+		ref = s.Instance.Image
 	}
-	_, err = d.ImageEnsure(ctx, pm, ref, s.Out)
+	_, err := d.ImageEnsure(ctx, pm, ref, s.Out)
 	return err
 }
 
@@ -506,6 +507,10 @@ func (d Deps) planOnce(ctx context.Context, s *State) error {
 }
 
 func (d Deps) svcConfig(s *State) service.Config {
+	img := d.ImageRef()
+	if s.Instance.Image != "" {
+		img = s.Instance.Image
+	}
 	return service.Config{
 		Instance: s.Instance,
 		Podman:   d.PodmanCmd(s.PodmanPath),
@@ -513,6 +518,6 @@ func (d Deps) svcConfig(s *State) service.Config {
 		UID:      s.UID,
 		Home:     s.Home,
 		BinPath:  s.SAGPath,
-		Image:    d.ImageRef(),
+		Image:    img,
 	}
 }

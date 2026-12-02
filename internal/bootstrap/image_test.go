@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/stepline"
 )
@@ -39,15 +40,10 @@ func TestStepImageUsesDefaultRefWhenNoConfig(t *testing.T) {
 	}
 }
 
-const instanceImageSAGYAML = "version: 1\nserver:\n  tls_cert: secret:sag-tls-cert\n  tls_key: secret:sag-tls-key\ninstance:\n  image: localhost/sag:devx-e2e\n"
-
 func TestStepImageUsesInstanceImageFromConfig(t *testing.T) {
 	dir := t.TempDir()
 	cfgDir := filepath.Join(dir, "sag")
 	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(cfgDir, "sag.yaml"), []byte(instanceImageSAGYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -58,7 +54,7 @@ func TestStepImageUsesInstanceImageFromConfig(t *testing.T) {
 		return false, nil
 	}
 
-	s := &State{Out: stepline.New(io.Discard)}
+	s := &State{Out: stepline.New(io.Discard), Instance: instance.Names{Image: "localhost/sag:devx-e2e"}}
 	s.Paths.Cfg = cfgDir
 
 	if err := deps.stepImage(context.Background(), s); err != nil {
@@ -66,8 +62,5 @@ func TestStepImageUsesInstanceImageFromConfig(t *testing.T) {
 	}
 	if usedRef != "localhost/sag:devx-e2e" {
 		t.Errorf("stepImage used ref %q; want localhost/sag:devx-e2e", usedRef)
-	}
-	if s.Instance.Image != "localhost/sag:devx-e2e" {
-		t.Errorf("s.Instance.Image = %q; want localhost/sag:devx-e2e", s.Instance.Image)
 	}
 }
