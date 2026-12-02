@@ -4,6 +4,7 @@ package devx_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -104,9 +105,9 @@ func testProductIgnoresTesthooks(t *testing.T, ctx context.Context, groupDir, bi
 
 	r := dxh.NewRunner()
 	t.Cleanup(func() {
-		ctx2 := context.Background()
-		for _, args := range dxh.ProductInstanceCleanup(names) {
-			r.Output(ctx2, "podman", args...)
+		tcfg := dxh.TeardownConfig{Home: os.Getenv("HOME"), UID: fmt.Sprintf("%d", os.Getuid()), Names: names}
+		if err := dxh.Teardown(context.Background(), r, tcfg); err != nil {
+			t.Errorf("DXAC33: product instance teardown: %v", err)
 		}
 	})
 
