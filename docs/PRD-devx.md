@@ -80,7 +80,7 @@ devx v1 targets developer machines only:
 - `--help` or `-h` on any command prints its synopsis and flags (when present) to standard output and exits 0.
 - A usage error prints the synopsis to standard error and exits 2.
 - Flags appear before or after positional arguments. `--` stops flag parsing; all arguments after it are positional.
-- The three rules above apply to `version`, `serve` and `config check`. Each other command keeps its current help and argument behavior until it moves to the command tree.
+- The three rules above apply to `version`, `serve`, `config check`, `logs daemon`, `logs audit`, `service start`, and `service stop`. Each other command keeps its current help and argument behavior until it moves to the command tree.
 - A prompt goes to `/dev/tty`, never to standard output.
 - For a prompt, "a terminal" means that the process can open `/dev/tty`. Section 1.2 has a stricter rule for two host forms.
 - Human output of `bootstrap`, `service`, `credential`, and `agent setup` commands is one line per step: `<status> <item> <detail>`. The status is `ok`, `warn`, `install`, `skip`, or `fail`.

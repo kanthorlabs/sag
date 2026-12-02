@@ -1,6 +1,7 @@
-exit:2
+exit:0
 --- stdout ---
+usage: sag logs audit [--date <YYYY-MM-DD>]
+
+flags:
+  --date <YYYY-MM-DD>            YYYY-MM-DD date (default: UTC today)
 --- stderr ---
-Usage of logs audit:
-  -date string
-    	 (default "2026-12-01")

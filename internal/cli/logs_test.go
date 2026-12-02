@@ -33,6 +33,26 @@ func logsFakeCfg() service.Config {
 	return service.Config{Podman: podman.Runner{Path: "/dev/null"}}
 }
 
+func callLogsDaemon(t *testing.T, args []string, std IO) int {
+	t.Helper()
+	fs := logsDaemonNewFlags()
+	positionals, err := parseInterspersed(fs, args)
+	if err != nil {
+		return ExitUsage
+	}
+	return logsDaemonRun(fs, positionals, std)
+}
+
+func callLogsAudit(t *testing.T, args []string, std IO) int {
+	t.Helper()
+	fs := logsAuditNewFlags()
+	positionals, err := parseInterspersed(fs, args)
+	if err != nil {
+		return ExitUsage
+	}
+	return logsAuditRun(fs, positionals, std)
+}
+
 func TestDaemonFlagsPassed(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -72,7 +92,7 @@ func TestDaemonFlagsPassed(t *testing.T) {
 			withFakePodmanStream(t, &captured)
 
 			std := IO{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}
-			code := logsDaemon(tc.args, std)
+			code := callLogsDaemon(t, tc.args, std)
 			if code != ExitOK {
 				t.Fatalf("exit %d; want %d; stderr: %s", code, ExitOK, std.Err.(*bytes.Buffer).String())
 			}
@@ -121,7 +141,7 @@ func TestAuditArgs(t *testing.T) {
 			withFakePodmanStream(t, &captured)
 
 			std := IO{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}
-			code := logsAudit(tc.args, std)
+			code := callLogsAudit(t, tc.args, std)
 			if code != ExitOK {
 				t.Fatalf("exit %d; want %d; stderr: %s", code, ExitOK, std.Err.(*bytes.Buffer).String())
 			}
@@ -147,7 +167,7 @@ func TestAuditInvalidDate(t *testing.T) {
 	withFakePodmanStream(t, &captured)
 
 	std := IO{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}
-	code := logsAudit([]string{"--date", "baddate"}, std)
+	code := callLogsAudit(t, []string{"--date", "baddate"}, std)
 	if code != ExitUsage {
 		t.Fatalf("exit %d; want %d (ExitUsage)", code, ExitUsage)
 	}

@@ -58,8 +58,8 @@ func TestServiceStartSucceeds(t *testing.T) {
 
 	std, _ := testIO()
 	std.Mode = ModeHost
-	if code := serviceStart(nil, std); code != ExitOK {
-		t.Fatalf("serviceStart = %d; want 0", code)
+	if code := serviceStartRun(nil, nil, std); code != ExitOK {
+		t.Fatalf("serviceStartRun = %d; want 0", code)
 	}
 	if gotCfg.Image != "localhost/sag:test" {
 		t.Fatalf("startFn received wrong image %q", gotCfg.Image)
@@ -72,8 +72,8 @@ func TestServiceStartFailsOnBuildError(t *testing.T) {
 
 	std, errOut := testIO()
 	std.Mode = ModeHost
-	if code := serviceStart(nil, std); code != ExitFailure {
-		t.Fatalf("serviceStart = %d; want %d", code, ExitFailure)
+	if code := serviceStartRun(nil, nil, std); code != ExitFailure {
+		t.Fatalf("serviceStartRun = %d; want %d", code, ExitFailure)
 	}
 	if !strings.Contains(errOut.String(), "build failed") {
 		t.Fatalf("stderr = %q; want 'build failed'", errOut.String())
@@ -97,9 +97,9 @@ func TestServiceStartReleasesOnError(t *testing.T) {
 
 	std, _ := testIO()
 	std.Mode = ModeHost
-	code := serviceStart(nil, std)
+	code := serviceStartRun(nil, nil, std)
 	if code != ExitFailure {
-		t.Fatalf("serviceStart = %d; want %d", code, ExitFailure)
+		t.Fatalf("serviceStartRun = %d; want %d", code, ExitFailure)
 	}
 	if !released {
 		t.Fatal("release not called on start error")
@@ -121,8 +121,8 @@ func TestServiceStopSucceeds(t *testing.T) {
 
 	std, _ := testIO()
 	std.Mode = ModeHost
-	if code := serviceStop(nil, std); code != ExitOK {
-		t.Fatalf("serviceStop = %d; want 0", code)
+	if code := serviceStopRun(nil, nil, std); code != ExitOK {
+		t.Fatalf("serviceStopRun = %d; want 0", code)
 	}
 	if gotCfg.Image != "localhost/sag:test" {
 		t.Fatalf("stopFn received wrong image %q", gotCfg.Image)
@@ -135,8 +135,8 @@ func TestServiceStopFailsOnBuildError(t *testing.T) {
 
 	std, errOut := testIO()
 	std.Mode = ModeHost
-	if code := serviceStop(nil, std); code != ExitFailure {
-		t.Fatalf("serviceStop = %d; want %d", code, ExitFailure)
+	if code := serviceStopRun(nil, nil, std); code != ExitFailure {
+		t.Fatalf("serviceStopRun = %d; want %d", code, ExitFailure)
 	}
 	if !strings.Contains(errOut.String(), "build failed") {
 		t.Fatalf("stderr = %q; want 'build failed'", errOut.String())
@@ -160,9 +160,9 @@ func TestServiceStopReleasesOnError(t *testing.T) {
 
 	std, _ := testIO()
 	std.Mode = ModeHost
-	code := serviceStop(nil, std)
+	code := serviceStopRun(nil, nil, std)
 	if code != ExitFailure {
-		t.Fatalf("serviceStop = %d; want %d", code, ExitFailure)
+		t.Fatalf("serviceStopRun = %d; want %d", code, ExitFailure)
 	}
 	if !released {
 		t.Fatal("release not called on stop error")
@@ -173,8 +173,8 @@ func TestServiceStartRejectsPositionalArgs(t *testing.T) {
 	withFakeCfgErr(t, fmt.Errorf("should not reach build"))
 	std, errOut := testIO()
 	std.Mode = ModeHost
-	if code := serviceStart([]string{"extra"}, std); code != ExitUsage {
-		t.Fatalf("serviceStart(extra) = %d; want %d", code, ExitUsage)
+	if code := serviceStartRun(nil, []string{"extra"}, std); code != ExitUsage {
+		t.Fatalf("serviceStartRun(extra) = %d; want %d", code, ExitUsage)
 	}
 	if strings.Contains(errOut.String(), "should not reach build") {
 		t.Fatal("buildCfgFn called despite unexpected args")
@@ -185,8 +185,8 @@ func TestServiceStopRejectsPositionalArgs(t *testing.T) {
 	withFakeCfgErr(t, fmt.Errorf("should not reach build"))
 	std, errOut := testIO()
 	std.Mode = ModeHost
-	if code := serviceStop([]string{"extra"}, std); code != ExitUsage {
-		t.Fatalf("serviceStop(extra) = %d; want %d", code, ExitUsage)
+	if code := serviceStopRun(nil, []string{"extra"}, std); code != ExitUsage {
+		t.Fatalf("serviceStopRun(extra) = %d; want %d", code, ExitUsage)
 	}
 	if strings.Contains(errOut.String(), "should not reach build") {
 		t.Fatal("buildCfgFn called despite unexpected args")
@@ -198,8 +198,8 @@ func TestServiceStartRejectsUnsupportedPlatform(t *testing.T) {
 	withFakeCfgErr(t, fmt.Errorf("should not reach build"))
 	std, errOut := testIO()
 	std.Mode = ModeHost
-	if code := serviceStart(nil, std); code != ExitFailure {
-		t.Fatalf("serviceStart on darwin/amd64 = %d; want %d", code, ExitFailure)
+	if code := serviceStartRun(nil, nil, std); code != ExitFailure {
+		t.Fatalf("serviceStartRun on darwin/amd64 = %d; want %d", code, ExitFailure)
 	}
 	if !strings.Contains(errOut.String(), "unsupported platform darwin/amd64") {
 		t.Fatalf("stderr = %q; want unsupported platform", errOut.String())
@@ -211,8 +211,8 @@ func TestServiceStopRejectsUnsupportedPlatform(t *testing.T) {
 	withFakeCfgErr(t, fmt.Errorf("should not reach build"))
 	std, errOut := testIO()
 	std.Mode = ModeHost
-	if code := serviceStop(nil, std); code != ExitFailure {
-		t.Fatalf("serviceStop on darwin/amd64 = %d; want %d", code, ExitFailure)
+	if code := serviceStopRun(nil, nil, std); code != ExitFailure {
+		t.Fatalf("serviceStopRun on darwin/amd64 = %d; want %d", code, ExitFailure)
 	}
 	if !strings.Contains(errOut.String(), "unsupported platform darwin/amd64") {
 		t.Fatalf("stderr = %q; want unsupported platform", errOut.String())

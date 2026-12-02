@@ -78,8 +78,6 @@ type command struct {
 
 var commands = []command{
 	{path: []string{"bootstrap"}, run: bootstrapCmd, kind: kindHostOnly},
-	{path: []string{"service", "start"}, run: serviceStart, kind: kindHostOnly},
-	{path: []string{"service", "stop"}, run: serviceStop, kind: kindHostOnly},
 	{path: []string{"credential", "create"}, run: credentialCreate, kind: kindHostOnly},
 	{path: []string{"credential", "login"}, run: credentialLogin, kind: kindHostOnly},
 	{path: []string{"credential", "refresh"}, run: credentialRefresh, kind: kindHostOnly},
@@ -88,8 +86,6 @@ var commands = []command{
 	{path: []string{"credential", "delete"}, run: credentialDelete, kind: kindHostOnly},
 	{path: []string{"credential", "update"}, run: credentialUpdate, kind: kindHostOnly},
 	{path: []string{"storage", "login"}, run: storageLogin, kind: kindHostOnly},
-	{path: []string{"logs", "daemon"}, run: logsDaemon, kind: kindHostOnly},
-	{path: []string{"logs", "audit"}, run: logsAudit, kind: kindHostOnly},
 	{path: []string{"agent", "setup"}, run: agentSetup, kind: kindHostOnly},
 	{path: []string{"resource", "test"}, run: resourceTest, kind: kindHostOnly},
 	{path: []string{"jwt", "generate"}, run: jwtGenerate, kind: kindHostOnly},
