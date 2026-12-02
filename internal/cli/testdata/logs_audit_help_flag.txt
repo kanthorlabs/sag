@@ -3,4 +3,4 @@ exit:2
 --- stderr ---
 Usage of logs audit:
   -date string
-    	 (default "2026-12-01")
+    	 (default "2026-12-02")
