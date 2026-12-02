@@ -152,23 +152,26 @@ func TestTeardownKeepsCanonicalImages(t *testing.T) {
 	}
 }
 
-func TestTeardownRemovesDevxLabeledImage(t *testing.T) {
+func TestTeardownRemovesSuiteImageTagAndKeepsTestImage(t *testing.T) {
 	r, cfg := newCleanTeardownFake("/home/u", "1000", "/home/u/.config/sag")
-	r.set("podman image ls --filter label=sag.devx-e2e=1 --format {{.Repository}}:{{.Tag}}", []byte("localhost/sag:devx-e2e\n"), nil)
-	r.set("podman rmi localhost/sag:devx-e2e", nil, nil)
+	r.set("podman image ls --filter label=sag.devx-e2e=1 --format {{.Repository}}:{{.Tag}}", []byte(dxh.TestImage+"\ndocker.io/kanthorlabs/sag:main\n"), nil)
+	r.set("podman rmi docker.io/kanthorlabs/sag:main", nil, nil)
 
 	if err := dxh.Teardown(context.Background(), r, cfg); err != nil {
 		t.Fatal(err)
 	}
 
-	removed := false
+	removedTag := false
 	for _, call := range r.calls {
-		if slices.Contains(call, "rmi") && slices.Contains(call, "localhost/sag:devx-e2e") {
-			removed = true
+		if slices.Contains(call, "rmi") && slices.Contains(call, dxh.TestImage) {
+			t.Errorf("teardown removed the test image: %v", call)
+		}
+		if slices.Contains(call, "rmi") && slices.Contains(call, "docker.io/kanthorlabs/sag:main") {
+			removedTag = true
 		}
 	}
-	if !removed {
-		t.Error("teardown did not remove devx-e2e labeled image")
+	if !removedTag {
+		t.Error("teardown did not remove the suite tag of the test image")
 	}
 }
 

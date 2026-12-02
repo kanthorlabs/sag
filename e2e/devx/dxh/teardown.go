@@ -185,6 +185,9 @@ func removeLabeledObjects(ctx context.Context, r Runner) error {
 		return err
 	}
 	for _, ref := range parseLines(images) {
+		if ref == TestImage {
+			continue
+		}
 		if _, err := r.Output(ctx, "podman", "rmi", ref); err != nil {
 			return err
 		}
@@ -270,22 +273,6 @@ func removeGroupSecrets(ctx context.Context, r Runner) error {
 			continue
 		}
 		if _, err := r.Output(ctx, "podman", "secret", "rm", name); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func removeSAGImages(ctx context.Context, r Runner) error {
-	out, err := r.Output(ctx, "podman", "image", "ls", "--filter", "reference=docker.io/kanthorlabs/sag", "--format", "{{.Repository}}:{{.Tag}}")
-	if err != nil {
-		return err
-	}
-	for _, ref := range parseLines(out) {
-		if !strings.HasPrefix(ref, "docker.io/kanthorlabs/sag:") && !strings.HasPrefix(ref, "docker.io/kanthorlabs/sag@") {
-			continue
-		}
-		if _, err := r.Output(ctx, "podman", "rmi", ref); err != nil {
 			return err
 		}
 	}
