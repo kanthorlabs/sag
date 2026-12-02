@@ -47,7 +47,7 @@ func testHostGuards(t *testing.T, ctx context.Context, groupDir, binDir string) 
 		}
 
 		home := os.Getenv("HOME")
-		cfgDir := filepath.Join(home, ".config", "sag")
+		cfgDir := dxh.CfgDir(home)
 		if err := os.MkdirAll(cfgDir, 0o700); err != nil {
 			t.Fatalf("MkdirAll cfg dir: %v", err)
 		}

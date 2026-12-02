@@ -43,7 +43,7 @@ func DXAC09_CreateCanary(t *testing.T, ctx context.Context) {
 	}
 
 	r := dxh.NewRunner()
-	testOut, testErr := r.Output(ctx, "podman", "exec", "sag", "sag", "resource", "test", "canary")
+	testOut, testErr := r.Output(ctx, "podman", "exec", dxh.SuiteNames().Container(), "sag", "resource", "test", "canary")
 	if testErr != nil {
 		t.Fatalf("DXAC09: sag resource test canary: %v\n%s", testErr, testOut)
 	}

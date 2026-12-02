@@ -40,13 +40,13 @@ func DXAC01_Bootstrap(t *testing.T, ctx context.Context) {
 		if depErr != nil {
 			t.Fatalf("systemctl --user list-dependencies default.target: %v\n%s", depErr, depOut)
 		}
-		if !strings.Contains(string(depOut), "sag.service") {
-			t.Fatalf("sag.service not in default.target dependencies:\n%s", depOut)
+		if !strings.Contains(string(depOut), dxh.SuiteNames().SystemdUnit()+".service") {
+			t.Fatalf("%s not in default.target dependencies:\n%s", dxh.SuiteNames().SystemdUnit()+".service", depOut)
 		}
 	} else {
-		lOut, lErr := r.Output(ctx, "launchctl", "print", "gui/"+uid+"/net.kanthorlabs.sag")
+		lOut, lErr := r.Output(ctx, "launchctl", "print", "gui/"+uid+"/"+dxh.SuiteNames().LaunchAgent())
 		if lErr != nil {
-			t.Fatalf("launchctl print gui/%s/net.kanthorlabs.sag: %v\n%s", uid, lErr, lOut)
+			t.Fatalf("launchctl print gui/%s/%s: %v\n%s", uid, dxh.SuiteNames().LaunchAgent(), lErr, lOut)
 		}
 	}
 }

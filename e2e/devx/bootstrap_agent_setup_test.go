@@ -265,12 +265,12 @@ func assertClaudeMCPEntry(t *testing.T, claudeDir string) {
 		t.Errorf("claude .claude.json parse: %v", err)
 		return
 	}
-	if _, ok := top.MCPServers["sag"]; !ok {
+	if _, ok := top.MCPServers[dxh.SuiteNames().MCPServerKey()]; !ok {
 		var keys []string
 		for k := range top.MCPServers {
 			keys = append(keys, k)
 		}
-		t.Errorf("claude .claude.json missing mcpServers.sag; got keys: %v", keys)
+		t.Errorf("claude .claude.json missing mcpServers.%s; got keys: %v", dxh.SuiteNames().MCPServerKey(), keys)
 	}
 }
 
@@ -284,8 +284,8 @@ func assertPiDirUnchanged(t *testing.T, piDir string, before map[string]fileSnap
 	}
 	mcpFile := filepath.Join(piDir, "mcp.json")
 	if data, err := os.ReadFile(mcpFile); err == nil {
-		if strings.Contains(string(data), `"sag"`) {
-			t.Errorf("pi mcp.json has sag entry; want absent (pi=no)")
+		if strings.Contains(string(data), `"`+dxh.SuiteNames().MCPServerKey()+`"`) {
+			t.Errorf("pi mcp.json has %s entry; want absent (pi=no)", dxh.SuiteNames().MCPServerKey())
 		}
 	}
 	guardFile := filepath.Join(piDir, "extensions", "sag-guard.ts")

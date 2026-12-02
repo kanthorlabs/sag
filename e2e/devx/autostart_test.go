@@ -145,9 +145,9 @@ func DXAC27_Autostart(t *testing.T, ctx context.Context) {
 
 	if runtime.GOOS == "linux" {
 		t.Logf("step 5 (systemctl start) at %s", time.Now().Format(time.RFC3339))
-		startOut, err := r.Output(ctx, "systemctl", "--user", "start", "sag")
+		startOut, err := r.Output(ctx, "systemctl", "--user", "start", dxh.SuiteNames().SystemdUnit())
 		if err != nil {
-			t.Fatalf("systemctl --user start sag: %v\n%s", err, startOut)
+			t.Fatalf("systemctl --user start %s: %v\n%s", dxh.SuiteNames().SystemdUnit(), err, startOut)
 		}
 		if err := healthzOK(ctx, caPath); err != nil {
 			t.Fatalf("healthz after systemctl start: %v", err)
@@ -155,7 +155,7 @@ func DXAC27_Autostart(t *testing.T, ctx context.Context) {
 	} else {
 		t.Logf("step 5 (kickstart) at %s", time.Now().Format(time.RFC3339))
 		kickOut, err := r.Output(ctx, "launchctl", "kickstart", "-k",
-			"gui/"+uid+"/net.kanthorlabs.sag")
+			"gui/"+uid+"/"+dxh.SuiteNames().LaunchAgent())
 		if err != nil {
 			t.Fatalf("launchctl kickstart: %v\n%s", err, kickOut)
 		}

@@ -215,7 +215,7 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	}
 
 	mcpBody := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sql_query","arguments":{"resource":"dp29-db","sql":"SELECT 1 AS n"}}}`
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp",
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dxh.SuiteNames().MCPURL(),
 		strings.NewReader(mcpBody))
 	if err != nil {
 		t.Fatalf("DPAC29: build MCP request: %v", err)
@@ -276,7 +276,7 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	}
 
 	t.Run("CLAC15_DaemonReloadDepReady", func(t *testing.T) {
-		reloadCmd := exec.CommandContext(ctx, "podman", "exec", "-i", "sag", "sag", "dep", "reload", "dp29-bastion")
+		reloadCmd := exec.CommandContext(ctx, "podman", "exec", "-i", dxh.SuiteNames().Container(), "sag", "dep", "reload", "dp29-bastion")
 		reloadCmd.Stdin = bytes.NewReader(ssoJSON)
 		reloadOut, err := reloadCmd.CombinedOutput()
 		if err != nil {
@@ -284,7 +284,7 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 		}
 
 		select1Body := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"sql_query","arguments":{"resource":"dp29-db","sql":"SELECT 1 AS n"}}}`
-		req2, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp",
+		req2, err := http.NewRequestWithContext(ctx, http.MethodPost, dxh.SuiteNames().MCPURL(),
 			strings.NewReader(select1Body))
 		if err != nil {
 			t.Fatalf("CLAC15: build MCP request: %v", err)

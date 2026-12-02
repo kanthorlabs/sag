@@ -185,7 +185,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 		mcpFile := filepath.Join(claudeDir, ".claude.json")
 		entry := map[string]any{
 			"mcpServers": map[string]any{
-				"sag": map[string]any{
+				dxh.SuiteNames().MCPServerKey(): map[string]any{
 					"type": "http",
 					"url":  testURL,
 					"headers": map[string]string{
@@ -293,15 +293,15 @@ func assertMCPURL(t *testing.T, mcpFile, wantURL string) {
 	if err := json.Unmarshal(serversRaw, &servers); err != nil {
 		t.Fatalf("DXAC51: parse mcpServers: %v", err)
 	}
-	entryRaw, ok := servers["sag"]
+	entryRaw, ok := servers[dxh.SuiteNames().MCPServerKey()]
 	if !ok {
-		t.Fatal("DXAC51: mcpServers.sag missing")
+		t.Fatalf("DXAC51: mcpServers.%s missing", dxh.SuiteNames().MCPServerKey())
 	}
 	var entry struct {
 		URL string `json:"url"`
 	}
 	if err := json.Unmarshal(entryRaw, &entry); err != nil {
-		t.Fatalf("DXAC51: parse sag entry: %v", err)
+		t.Fatalf("DXAC51: parse %s entry: %v", dxh.SuiteNames().MCPServerKey(), err)
 	}
 	if entry.URL != wantURL {
 		t.Fatalf("DXAC51: entry url = %q; want %q", entry.URL, wantURL)

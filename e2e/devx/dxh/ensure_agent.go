@@ -132,6 +132,12 @@ func BuildFakeHarness(root, binDir string) error {
 			return fmt.Errorf("symlink %s: %w", name, err)
 		}
 	}
+	if err := os.WriteFile(filepath.Join(binDir, "suite_port"), []byte(SuiteNames().PortStr()), 0o600); err != nil {
+		return fmt.Errorf("write suite_port: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(binDir, "suite_mcp_key"), []byte(SuiteNames().MCPServerKey()), 0o600); err != nil {
+		return fmt.Errorf("write suite_mcp_key: %w", err)
+	}
 	return nil
 }
 

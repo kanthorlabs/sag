@@ -19,7 +19,6 @@ import (
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
 	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/deploy"
-	"github.com/kanthorlabs/sag/internal/secret"
 )
 
 var oidNameConstraints = asn1.ObjectIdentifier{2, 5, 29, 30}
@@ -44,14 +43,14 @@ func DXAC02_ContainerAndCert(t *testing.T, ctx context.Context) {
 
 	r := dxh.NewRunner()
 
-	out, err := r.Output(ctx, "podman", "exec", "sag", "sag", "config", "check")
+	out, err := r.Output(ctx, "podman", "exec", dxh.SuiteNames().Container(), "sag", "config", "check")
 	if err != nil {
-		t.Fatalf("podman exec sag config check: %v\n%s", err, out)
+		t.Fatalf("podman exec %s config check: %v\n%s", dxh.SuiteNames().Container(), err, out)
 	}
 
-	out, err = r.Output(ctx, "podman", "container", "inspect", "sag")
+	out, err = r.Output(ctx, "podman", "container", "inspect", dxh.SuiteNames().Container())
 	if err != nil {
-		t.Fatalf("podman container inspect sag: %v", err)
+		t.Fatalf("podman container inspect %s: %v", dxh.SuiteNames().Container(), err)
 	}
 	var inspected []inspectResult
 	if err := json.Unmarshal(out, &inspected); err != nil {
@@ -76,7 +75,7 @@ func DXAC02_ContainerAndCert(t *testing.T, ctx context.Context) {
 		t.Fatalf("load <cfg>/sag.yaml: %v", err)
 	}
 
-	wantSecretNames := []string{secret.MasterKeyName, "sag-tls-cert", "sag-tls-key"}
+	wantSecretNames := []string{dxh.SuiteNames().MasterKeySecret(), dxh.SuiteNames().TLSCertSecret(), dxh.SuiteNames().TLSKeySecret()}
 	gotSecrets := len(c.Config.Secrets)
 	if gotSecrets != len(wantSecretNames) {
 		t.Fatalf("secret count = %d; want %d", gotSecrets, len(wantSecretNames))
@@ -131,12 +130,12 @@ func DXAC02_ContainerAndCert(t *testing.T, ctx context.Context) {
 
 	caPool := x509.NewCertPool()
 	caPool.AppendCertsFromPEM(caBytes)
-	conn, err := tls.Dial("tcp", "127.0.0.1:8443", &tls.Config{
+	conn, err := tls.Dial("tcp", dxh.SuiteNames().TCPForward(), &tls.Config{
 		RootCAs:    caPool,
 		ServerName: "localhost",
 	})
 	if err != nil {
-		t.Fatalf("tls dial 127.0.0.1:8443: %v", err)
+		t.Fatalf("tls dial %s: %v", dxh.SuiteNames().TCPForward(), err)
 	}
 	conn.Close()
 	serverCert := conn.ConnectionState().PeerCertificates[0]

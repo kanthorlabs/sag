@@ -118,7 +118,7 @@ func DXAC30_ImageSelection(t *testing.T, ctx context.Context) {
 			t.Fatalf("digest binary also pulled %s", mainRef)
 		}
 
-		r.Output(ctx, "podman", "rm", "-f", "sag")
+		r.Output(ctx, "podman", "rm", "-f", dxh.SuiteNames().Container())
 		removeRegistryRefs()
 	})
 

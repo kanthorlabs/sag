@@ -44,10 +44,10 @@ func CLAC11_PiLoginHook(t *testing.T, ctx context.Context) {
 			t.Fatalf("CLAC11: agent setup pi --login-hook yes: exit %d\n%s", code, out)
 		}
 
-		hookPath := filepath.Join(piDir, "extensions", "sag-login.ts")
+		hookPath := filepath.Join(piDir, "extensions", dxh.SuiteNames().PiLoginHookFile())
 		data, err := os.ReadFile(hookPath)
 		if err != nil {
-			t.Fatalf("CLAC11: sag-login.ts not written: %v", err)
+			t.Fatalf("CLAC11: %s not written: %v", dxh.SuiteNames().PiLoginHookFile(), err)
 		}
 		content := string(data)
 
@@ -72,10 +72,10 @@ func CLAC11_PiLoginHook(t *testing.T, ctx context.Context) {
 	})
 
 	t.Run("idempotent", func(t *testing.T) {
-		hookPath := filepath.Join(piDir, "extensions", "sag-login.ts")
+		hookPath := filepath.Join(piDir, "extensions", dxh.SuiteNames().PiLoginHookFile())
 		before, err := os.ReadFile(hookPath)
 		if err != nil {
-			t.Fatalf("CLAC11: sag-login.ts missing before idempotent run: %v", err)
+			t.Fatalf("CLAC11: %s missing before idempotent run: %v", dxh.SuiteNames().PiLoginHookFile(), err)
 		}
 
 		code, out := runSetsid(ctx, bin, env, "agent", "setup", "pi",
@@ -88,10 +88,10 @@ func CLAC11_PiLoginHook(t *testing.T, ctx context.Context) {
 
 		after, err := os.ReadFile(hookPath)
 		if err != nil {
-			t.Fatalf("CLAC11: sag-login.ts missing after idempotent run: %v", err)
+			t.Fatalf("CLAC11: %s missing after idempotent run: %v", dxh.SuiteNames().PiLoginHookFile(), err)
 		}
 		if string(before) != string(after) {
-			t.Error("CLAC11: sag-login.ts changed on second run; want unchanged")
+			t.Errorf("CLAC11: %s changed on second run; want unchanged", dxh.SuiteNames().PiLoginHookFile())
 		}
 	})
 

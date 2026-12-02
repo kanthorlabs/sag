@@ -159,7 +159,7 @@ func DXAC37_CreateTLSCA(t *testing.T, ctx context.Context) {
 		}
 
 		testR := dxh.NewRunner()
-		testOut, testErr := testR.Output(ctx, "podman", "exec", "sag", "sag", "resource", "test", "mydb-37")
+		testOut, testErr := testR.Output(ctx, "podman", "exec", dxh.SuiteNames().Container(), "sag", "resource", "test", "mydb-37")
 		if testErr != nil {
 			t.Fatalf("DXAC37: sag resource test mydb-37: %v\n%s", testErr, testOut)
 		}

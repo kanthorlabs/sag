@@ -30,7 +30,7 @@ func DXAC20_Delete(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC20: wait launch agent idle: %v", err)
 	}
 
-	out, err := r.Output(ctx, "podman", "container", "inspect", "sag")
+	out, err := r.Output(ctx, "podman", "container", "inspect", dxh.SuiteNames().Container())
 	if err != nil {
 		t.Fatalf("DXAC20: container inspect before delete: %v", err)
 	}
@@ -68,7 +68,7 @@ func DXAC20_Delete(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC20: canary still in sag.yaml")
 	}
 
-	if _, err := r.Output(ctx, "podman", "cp", "sag:/var/lib/sag/approvals/canary.revoked.json", "-"); err != nil {
+	if _, err := r.Output(ctx, "podman", "cp", dxh.SuiteNames().Container()+":/var/lib/sag/approvals/canary.revoked.json", "-"); err != nil {
 		t.Fatalf("DXAC20: tombstone missing: %v", err)
 	}
 
@@ -80,7 +80,7 @@ func DXAC20_Delete(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC20: canary secret still exists: %s", out)
 	}
 
-	out, err = r.Output(ctx, "podman", "container", "inspect", "sag")
+	out, err = r.Output(ctx, "podman", "container", "inspect", dxh.SuiteNames().Container())
 	if err != nil {
 		t.Fatalf("DXAC20: container inspect after delete: %v", err)
 	}

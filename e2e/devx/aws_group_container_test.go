@@ -137,7 +137,7 @@ func awsWaitAndSelect1(t *testing.T, ctx context.Context, client *http.Client, j
 	t.Helper()
 	for {
 		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sql_query","arguments":{"resource":%q,"sql":"SELECT 1 AS n"}}}`, resource)
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp", strings.NewReader(body))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, dxh.SuiteNames().MCPURL(), strings.NewReader(body))
 		if err != nil {
 			t.Fatalf("SGAC24: build request for %s: %v", resource, err)
 		}

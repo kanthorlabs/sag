@@ -79,7 +79,7 @@ func SGAC09_GroupedResources(t *testing.T, ctx context.Context) {
 
 	for _, resource := range []string{"sgac08-orders", "sgac08-users"} {
 		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sql_query","arguments":{"resource":%q,"sql":"SELECT 1 AS n"}}}`, resource)
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp", strings.NewReader(body))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, dxh.SuiteNames().MCPURL(), strings.NewReader(body))
 		if err != nil {
 			t.Fatalf("SGAC09: build MCP request for %s: %v", resource, err)
 		}
@@ -134,7 +134,7 @@ func SGAC09_GroupedResources(t *testing.T, ctx context.Context) {
 	}
 
 	const item = "sag-test-sg-personal"
-	inspectOut, err := r.Output(ctx, "podman", "container", "inspect", "sag")
+	inspectOut, err := r.Output(ctx, "podman", "container", "inspect", dxh.SuiteNames().Container())
 	if err != nil {
 		t.Fatalf("SGAC09: container inspect: %v", err)
 	}

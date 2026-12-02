@@ -268,7 +268,7 @@ func DXAC58_UpdateVia(t *testing.T, ctx context.Context) {
 		if !strings.Contains(string(data), depName) {
 			t.Fatalf("DXAC58: sag.yaml does not contain dep %q after --via", depName)
 		}
-		if _, err := r.Output(ctx, "podman", "exec", "sag", "sag", "resource", "test", "canary"); err != nil {
+		if _, err := r.Output(ctx, "podman", "exec", dxh.SuiteNames().Container(), "sag", "resource", "test", "canary"); err != nil {
 			t.Fatalf("DXAC58: resource test after --via: %v", err)
 		}
 	})
@@ -280,7 +280,7 @@ func DXAC58_UpdateVia(t *testing.T, ctx context.Context) {
 		if code != 0 {
 			t.Fatalf("DXAC58: update --no-via exit %d; output: %s", code, out)
 		}
-		if _, err := r.Output(ctx, "podman", "exec", "sag", "sag", "resource", "test", "canary"); err != nil {
+		if _, err := r.Output(ctx, "podman", "exec", dxh.SuiteNames().Container(), "sag", "resource", "test", "canary"); err != nil {
 			t.Fatalf("DXAC58: resource test after --no-via: %v", err)
 		}
 		doc := readSAGYAMLNode(t, sagYAMLPath)
@@ -580,13 +580,13 @@ func DXAC63_UpdateRename(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC63: label sag.role on %s != connection", newConn)
 	}
 
-	if _, err := r.Output(ctx, "podman", "exec", "sag", "sag", "resource", "test", newName); err != nil {
+	if _, err := r.Output(ctx, "podman", "exec", dxh.SuiteNames().Container(), "sag", "resource", "test", newName); err != nil {
 		t.Fatalf("DXAC63: resource test %s: %v", newName, err)
 	}
 
-	daemonLogs, err := r.Output(ctx, "podman", "logs", "sag")
+	daemonLogs, err := r.Output(ctx, "podman", "logs", dxh.SuiteNames().Container())
 	if err != nil {
-		t.Fatalf("DXAC63: podman logs sag: %v", err)
+		t.Fatalf("DXAC63: podman logs %s: %v", dxh.SuiteNames().Container(), err)
 	}
 	if strings.Contains(string(daemonLogs), "--showsecret") {
 		t.Fatalf("DXAC63: daemon log contains --showsecret")
@@ -1199,7 +1199,7 @@ func DXAC70_UpdateRenameAWS(t *testing.T, ctx context.Context) {
 		"sag.resource": newName,
 		"sag.kind":     "postgres",
 		"sag.role":     "connection",
-		"sag.instance": "sag",
+		"sag.instance": dxh.SuiteNames().Container(),
 	}
 	if !maps.Equal(tags, wantTags) {
 		t.Fatalf("DXAC70: tags of %s = %v; want exactly %v", awsNewConn, tags, wantTags)
@@ -1324,9 +1324,9 @@ func DXAC72_UpdateNoValueLeak(t *testing.T, ctx context.Context) {
 		"update stderr": stderr,
 	}
 
-	daemonLogs, err := r.Output(ctx, "podman", "logs", "sag")
+	daemonLogs, err := r.Output(ctx, "podman", "logs", dxh.SuiteNames().Container())
 	if err != nil {
-		t.Fatalf("DXAC72: podman logs sag: %v", err)
+		t.Fatalf("DXAC72: podman logs %s: %v", dxh.SuiteNames().Container(), err)
 	}
 	namedSources["daemon log"] = string(daemonLogs)
 

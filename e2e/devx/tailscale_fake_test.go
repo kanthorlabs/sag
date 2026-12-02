@@ -131,7 +131,8 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 			t.Fatal("DXAC50 success: ts_rule not written")
 		}
 		args := readState("ts_args")
-		if n := countLine(args, "serve --bg --tcp 8443 tcp://127.0.0.1:8443"); n != 1 {
+		wantServe := "serve --bg --tcp " + dxh.SuiteNames().PortStr() + " tcp://127.0.0.1:" + dxh.SuiteNames().PortStr()
+		if n := countLine(args, wantServe); n != 1 {
 			t.Fatalf("DXAC50 success: serve --bg appears %d times in ts_args; want 1\n%s", n, args)
 		}
 		if strings.Contains(args, "funnel") {
@@ -171,7 +172,8 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC50 idempotent: ok tailscale-serve appears %d times; want 1\nstdout=%q", n, stdout2)
 		}
 		args := readState("ts_args")
-		if n := countLine(args, "serve --bg --tcp 8443 tcp://127.0.0.1:8443"); n != 1 {
+		wantServeI := "serve --bg --tcp " + dxh.SuiteNames().PortStr() + " tcp://127.0.0.1:" + dxh.SuiteNames().PortStr()
+		if n := countLine(args, wantServeI); n != 1 {
 			t.Fatalf("DXAC50 idempotent: serve --bg appears %d times in ts_args; want 1 (first run only)\n%s", n, args)
 		}
 		if strings.Contains(args, "funnel") {
@@ -309,7 +311,7 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 		cleanState()
 		installFake(t)
 		writeState(t, "ts_ip4", fakeTailscaleIP)
-		writeState(t, "ts_serve_status", `{"TCP":{"8443":{"TCPForward":"other:9090"}}}`)
+		writeState(t, "ts_serve_status", `{"TCP":{"`+dxh.SuiteNames().PortStr()+`":{"TCPForward":"other:9090"}}}`)
 
 		cfgSnap := snapshotCfgDir(t, cfgDir)
 		secSnap := snapshotSecrets(t, r, ctx)
@@ -318,10 +320,12 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 		if code != 1 {
 			t.Fatalf("DXAC50 conflict-other-target: exit %d; want 1\nstdout=%s\nstderr=%s", code, stdout, stderr)
 		}
-		if n := countLine(stdout, "fail tailscale TCP 8443 serves another target"); n != 1 {
+		wantFail := "fail tailscale TCP " + dxh.SuiteNames().PortStr() + " serves another target"
+		if n := countLine(stdout, wantFail); n != 1 {
 			t.Fatalf("DXAC50 conflict-other-target: fail line appears %d times; want 1\nstdout=%q", n, stdout)
 		}
-		if !strings.Contains(stderr, "sag: tailscale: TCP 8443 serves another target") {
+		wantErr := dxh.SuiteNames().Container() + ": tailscale: TCP " + dxh.SuiteNames().PortStr() + " serves another target"
+		if !strings.Contains(stderr, wantErr) {
 			t.Fatalf("DXAC50 conflict-other-target: stderr missing sag error; got %q", stderr)
 		}
 		args := readState("ts_args")
@@ -340,7 +344,7 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 		cleanState()
 		installFake(t)
 		writeState(t, "ts_ip4", fakeTailscaleIP)
-		writeState(t, "ts_serve_status", `{"AllowFunnel":{"ts-node:8443":true}}`)
+		writeState(t, "ts_serve_status", `{"AllowFunnel":{"ts-node:`+dxh.SuiteNames().PortStr()+`":true}}`)
 
 		cfgSnap := snapshotCfgDir(t, cfgDir)
 		secSnap := snapshotSecrets(t, r, ctx)
@@ -349,10 +353,12 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 		if code != 1 {
 			t.Fatalf("DXAC50 conflict-funnel: exit %d; want 1\nstdout=%s\nstderr=%s", code, stdout, stderr)
 		}
-		if n := countLine(stdout, "fail tailscale funnel is on for port 8443"); n != 1 {
+		wantFunnelFail := "fail tailscale funnel is on for port " + dxh.SuiteNames().PortStr()
+		if n := countLine(stdout, wantFunnelFail); n != 1 {
 			t.Fatalf("DXAC50 conflict-funnel: fail line appears %d times; want 1\nstdout=%q", n, stdout)
 		}
-		if !strings.Contains(stderr, "sag: tailscale: funnel is on for port 8443") {
+		wantFunnelErr := dxh.SuiteNames().Container() + ": tailscale: funnel is on for port " + dxh.SuiteNames().PortStr()
+		if !strings.Contains(stderr, wantFunnelErr) {
 			t.Fatalf("DXAC50 conflict-funnel: stderr missing sag error; got %q", stderr)
 		}
 		args := readState("ts_args")
@@ -428,9 +434,9 @@ type portBinding struct {
 
 func assertPortBinding(t *testing.T, r dxh.Runner, ctx context.Context) {
 	t.Helper()
-	out, err := r.Output(ctx, "podman", "container", "inspect", "sag", "--format", "{{json .HostConfig.PortBindings}}")
+	out, err := r.Output(ctx, "podman", "container", "inspect", dxh.SuiteNames().Container(), "--format", "{{json .HostConfig.PortBindings}}")
 	if err != nil {
-		t.Fatalf("DXAC50: podman container inspect sag PortBindings: %v", err)
+		t.Fatalf("DXAC50: podman container inspect %s PortBindings: %v", dxh.SuiteNames().Container(), err)
 	}
 	var bindings map[string][]portBinding
 	if err := json.Unmarshal([]byte(strings.TrimSpace(string(out))), &bindings); err != nil {
@@ -443,8 +449,8 @@ func assertPortBinding(t *testing.T, r dxh.Runner, ctx context.Context) {
 	if !ok {
 		t.Fatalf("DXAC50: port binding 8443/tcp not found; got %v", bindings)
 	}
-	if len(entries) != 1 || entries[0].HostIP != "127.0.0.1" || entries[0].HostPort != "8443" {
-		t.Fatalf("DXAC50: port binding 8443/tcp = %v; want [{HostIp:127.0.0.1 HostPort:8443}]", entries)
+	if len(entries) != 1 || entries[0].HostIP != "127.0.0.1" || entries[0].HostPort != dxh.SuiteNames().PortStr() {
+		t.Fatalf("DXAC50: port binding 8443/tcp = %v; want [{HostIp:127.0.0.1 HostPort:%s}]", entries, dxh.SuiteNames().PortStr())
 	}
 }
 
@@ -526,15 +532,15 @@ func buildFakeTailscale(t *testing.T, ctx context.Context) (string, error) {
 
 func assertQuadletPort(t *testing.T, home string) {
 	t.Helper()
-	quadletPath := filepath.Join(home, ".config", "containers", "systemd", "sag.container")
-	data, err := os.ReadFile(quadletPath)
+	qp := filepath.Join(home, ".config", "containers", "systemd", dxh.SuiteNames().Quadlet())
+	data, err := os.ReadFile(qp)
 	if err != nil {
-		t.Fatalf("DXAC50 quadlet-port: read sag.container: %v", err)
+		t.Fatalf("DXAC50 quadlet-port: read %s: %v", dxh.SuiteNames().Quadlet(), err)
 	}
 	content := string(data)
-	wantLine := "PublishPort=127.0.0.1:8443:8443"
+	wantLine := "PublishPort=127.0.0.1:" + dxh.SuiteNames().PortStr() + ":8443"
 	if !strings.Contains(content, wantLine) {
-		t.Fatalf("DXAC50 quadlet-port: sag.container does not contain %q; got:\n%s", wantLine, content)
+		t.Fatalf("DXAC50 quadlet-port: %s does not contain %q; got:\n%s", dxh.SuiteNames().Quadlet(), wantLine, content)
 	}
 	count := 0
 	for _, line := range strings.Split(content, "\n") {
