@@ -324,7 +324,7 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 		if n := countLine(stdout, wantFail); n != 1 {
 			t.Fatalf("DXAC50 conflict-other-target: fail line appears %d times; want 1\nstdout=%q", n, stdout)
 		}
-		wantErr := dxh.SuiteNames().Container() + ": tailscale: TCP " + dxh.SuiteNames().PortStr() + " serves another target"
+		wantErr := "sag: tailscale: TCP " + dxh.SuiteNames().PortStr() + " serves another target"
 		if !strings.Contains(stderr, wantErr) {
 			t.Fatalf("DXAC50 conflict-other-target: stderr missing sag error; got %q", stderr)
 		}
@@ -357,7 +357,7 @@ func DXAC50_TailscaleFake(t *testing.T, ctx context.Context) {
 		if n := countLine(stdout, wantFunnelFail); n != 1 {
 			t.Fatalf("DXAC50 conflict-funnel: fail line appears %d times; want 1\nstdout=%q", n, stdout)
 		}
-		wantFunnelErr := dxh.SuiteNames().Container() + ": tailscale: funnel is on for port " + dxh.SuiteNames().PortStr()
+		wantFunnelErr := "sag: tailscale: funnel is on for port " + dxh.SuiteNames().PortStr()
 		if !strings.Contains(stderr, wantFunnelErr) {
 			t.Fatalf("DXAC50 conflict-funnel: stderr missing sag error; got %q", stderr)
 		}
