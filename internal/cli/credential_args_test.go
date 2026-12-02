@@ -80,9 +80,9 @@ func TestCreateChildProcessesHoldNoValue(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	code := credentialCreate([]string{"argsdb", "--kind", "postgres", "--agent", "agent-a", "--tls", "disable", "--stdin"}, std)
+	code := callCredentialCreate([]string{"argsdb", "--kind", "postgres", "--agent", "agent-a", "--tls", "disable", "--stdin"}, std)
 	if code != ExitOK {
-		t.Fatalf("credentialCreate = %d; want %d; stderr: %s", code, ExitOK, std.Err.(*bytes.Buffer).String())
+		t.Fatalf("callCredentialCreate = %d; want %d; stderr: %s", code, ExitOK, std.Err.(*bytes.Buffer).String())
 	}
 
 	calls := readFakePodmanCalls(t, logDir)

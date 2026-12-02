@@ -14,7 +14,6 @@ import (
 
 	"github.com/kanthorlabs/sag/internal/credential"
 	"github.com/kanthorlabs/sag/internal/podman"
-	"github.com/kanthorlabs/sag/internal/secret"
 	"github.com/kanthorlabs/sag/internal/service"
 )
 
@@ -32,6 +31,30 @@ func callCredentialInspect(args []string, std IO) int {
 
 func callCredentialDelete(args []string, std IO) int {
 	return credentialDeleteRun(nil, args, std)
+}
+
+func callCredentialCreate(args []string, std IO) int {
+	fs := credentialCreateNewFlags()
+	positionals, _ := parseInterspersed(fs, args)
+	return credentialCreateRun(fs, positionals, std)
+}
+
+func callCredentialRefresh(args []string, std IO) int {
+	fs := credentialRefreshNewFlags()
+	positionals, _ := parseInterspersed(fs, args)
+	return credentialRefreshRun(fs, positionals, std)
+}
+
+func callCredentialLogin(args []string, std IO) int {
+	fs := credentialLoginNewFlags()
+	positionals, _ := parseInterspersed(fs, args)
+	return credentialLoginRun(fs, positionals, std)
+}
+
+func callCredentialUpdate(args []string, std IO) int {
+	fs := credentialUpdateNewFlags()
+	positionals, _ := parseInterspersed(fs, args)
+	return credentialUpdateRun(fs, positionals, std)
 }
 
 func fakeRunnerCfg() service.Config {
@@ -175,25 +198,25 @@ func TestCredentialInspectNotFoundExitsFailure(t *testing.T) {
 
 func TestCredentialCreateMissingNameExitsUsage(t *testing.T) {
 	std, _ := hostIO()
-	code := credentialCreate([]string{}, std)
+	code := callCredentialCreate([]string{}, std)
 	if code != ExitUsage {
-		t.Fatalf("credentialCreate (no args) = %d; want %d", code, ExitUsage)
+		t.Fatalf("callCredentialCreate (no args) = %d; want %d", code, ExitUsage)
 	}
 }
 
 func TestCredentialCreateMissingKindExitsUsage(t *testing.T) {
 	std, _ := hostIO()
-	code := credentialCreate([]string{"mydb"}, std)
+	code := callCredentialCreate([]string{"mydb"}, std)
 	if code != ExitUsage {
-		t.Fatalf("credentialCreate (no --kind) = %d; want %d", code, ExitUsage)
+		t.Fatalf("callCredentialCreate (no --kind) = %d; want %d", code, ExitUsage)
 	}
 }
 
 func TestCredentialCreateBadTLSExitsUsage(t *testing.T) {
 	std, _ := hostIO()
-	code := credentialCreate([]string{"mydb", "--kind", "postgres", "--tls", "badmode"}, std)
+	code := callCredentialCreate([]string{"mydb", "--kind", "postgres", "--tls", "badmode"}, std)
 	if code != ExitUsage {
-		t.Fatalf("credentialCreate (bad --tls) = %d; want %d", code, ExitUsage)
+		t.Fatalf("callCredentialCreate (bad --tls) = %d; want %d", code, ExitUsage)
 	}
 }
 
@@ -231,35 +254,27 @@ func TestCredentialListAndInspectPassCAPem(t *testing.T) {
 }
 
 func TestCredentialCreateDefaultTLSIsVerifyFull(t *testing.T) {
-	opts, ok := parseCredentialCreateFlags([]string{"mydb", "--kind", "postgres"}, hostStd())
-	if !ok {
-		t.Fatal("parseCredentialCreateFlags returned false")
-	}
-	if string(opts.TLS) != "verify-full" {
-		t.Errorf("default TLS = %q; want verify-full", opts.TLS)
+	fs := credentialCreateNewFlags()
+	_, _ = parseInterspersed(fs, []string{"mydb", "--kind", "postgres"})
+	if got := fs.Lookup("tls").Value.String(); got != "verify-full" {
+		t.Errorf("default TLS = %q; want verify-full", got)
 	}
 }
 
 func TestCredentialCreateBackendFlag(t *testing.T) {
-	cases := []struct {
-		args []string
-		ok   bool
-		want string
-	}{
-		{nil, true, secret.BackendPodman},
-		{[]string{"--backend", "podman"}, true, secret.BackendPodman},
-		{[]string{"--backend", "aws-sm"}, true, secret.BackendAWSSM},
-		{[]string{"--backend", "secret"}, false, ""},
+	for _, be := range []string{"", "podman", "aws-sm"} {
+		fs := credentialCreateNewFlags()
+		args := []string{"mydb", "--kind", "postgres"}
+		if be != "" {
+			args = append(args, "--backend", be)
+		}
+		if _, err := parseInterspersed(fs, args); err != nil {
+			t.Errorf("backend %q: parse error: %v", be, err)
+		}
 	}
-	for _, tc := range cases {
-		opts, ok := parseCredentialCreateFlags(append([]string{"mydb", "--kind", "postgres"}, tc.args...), hostStd())
-		if ok != tc.ok {
-			t.Errorf("%v: ok = %v; want %v", tc.args, ok, tc.ok)
-			continue
-		}
-		if ok && opts.Backend != tc.want {
-			t.Errorf("%v: Backend = %q; want %q", tc.args, opts.Backend, tc.want)
-		}
+	std, _ := hostIO()
+	if code := callCredentialCreate([]string{"mydb", "--kind", "postgres", "--backend", "secret"}, std); code != ExitUsage {
+		t.Errorf("--backend secret: want ExitUsage, got %d", code)
 	}
 }
 

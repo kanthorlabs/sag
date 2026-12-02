@@ -29,7 +29,7 @@ func makeGroupStdErr() (IO, *bytes.Buffer) {
 func TestCreateGroupValidation(t *testing.T) {
 	t.Run("group_and_backend_exit2", func(t *testing.T) {
 		std, errBuf := makeGroupStdErr()
-		code := credentialCreate([]string{"orders", "--kind", "fakedb", "--group", "personal", "--backend", "podman"}, std)
+		code := callCredentialCreate([]string{"orders", "--kind", "fakedb", "--group", "personal", "--backend", "podman"}, std)
 		if code != ExitUsage {
 			t.Errorf("got exit %d; want %d (ExitUsage)", code, ExitUsage)
 		}
@@ -54,7 +54,7 @@ server:
 		t.Cleanup(func() { buildCfgFn = old })
 
 		std, errBuf := makeGroupStdErr()
-		code := credentialCreate([]string{"orders", "--kind", "postgres", "--group", "personal"}, std)
+		code := callCredentialCreate([]string{"orders", "--kind", "postgres", "--group", "personal"}, std)
 		if code != ExitFailure {
 			t.Errorf("unknown group: got exit %d; want %d (ExitFailure)", code, ExitFailure)
 		}
@@ -85,7 +85,7 @@ storage:
 		t.Cleanup(func() { buildCfgFn = old })
 
 		std, errBuf := makeGroupStdErr()
-		code := credentialCreate([]string{"orders", "--kind", "postgres", "--group", "shared"}, std)
+		code := callCredentialCreate([]string{"orders", "--kind", "postgres", "--group", "shared"}, std)
 		if code != ExitFailure {
 			t.Errorf("ro without existing-key: got exit %d; want %d", code, ExitFailure)
 		}
@@ -116,7 +116,7 @@ storage:
 		t.Cleanup(func() { buildCfgFn = old })
 
 		std, errBuf := makeGroupStdErr()
-		code := credentialCreate([]string{"orders", "--kind", "postgres", "--group", "personal", "--existing-key", "orders.conn"}, std)
+		code := callCredentialCreate([]string{"orders", "--kind", "postgres", "--group", "personal", "--existing-key", "orders.conn"}, std)
 		if code != ExitFailure {
 			t.Errorf("existing-key on writable: got exit %d; want %d", code, ExitFailure)
 		}

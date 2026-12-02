@@ -69,7 +69,7 @@ func TestCreateDepAWSSSMFlagRouting(t *testing.T) {
 		Mode:       ModeHost,
 	}
 
-	code := credentialCreate([]string{
+	code := callCredentialCreate([]string{
 		"bastion", "--kind", "aws-ssm",
 		"--target", "i-0123456789abcdef0",
 		"--region", "eu-central-1",
@@ -78,7 +78,7 @@ func TestCreateDepAWSSSMFlagRouting(t *testing.T) {
 	}, std)
 
 	if code == ExitUsage {
-		t.Fatalf("credentialCreate exited %d (ExitUsage); --kind must be accepted by the aws-ssm path", code)
+		t.Fatalf("callCredentialCreate exited %d (ExitUsage); --kind must be accepted by the aws-ssm path", code)
 	}
 
 	data, err := os.ReadFile(filepath.Join(cfgDir, "sag.yaml"))
@@ -138,10 +138,10 @@ func TestCredentialRefreshFlagRouting(t *testing.T) {
 		Mode:       ModeHost,
 	}
 
-	code := credentialRefresh([]string{"bastion"}, std)
+	code := callCredentialRefresh([]string{"bastion"}, std)
 
 	if code == ExitUsage {
-		t.Fatalf("credentialRefresh exited %d (ExitUsage); 'sag credential refresh <dep>' must route correctly", code)
+		t.Fatalf("callCredentialRefresh exited %d (ExitUsage); 'sag credential refresh <dep>' must route correctly", code)
 	}
 }
 
@@ -167,12 +167,12 @@ func TestCredentialCreateViaFlagRouting(t *testing.T) {
 		Mode:       ModeHost,
 	}
 
-	code := credentialCreate([]string{
+	code := callCredentialCreate([]string{
 		"db", "--kind", "postgres", "--via", "bastion",
 		"--accept-failed-check", "--stdin",
 	}, std)
 
 	if code == ExitUsage {
-		t.Fatalf("credentialCreate exited %d (ExitUsage); --via flag must not produce usage error", code)
+		t.Fatalf("callCredentialCreate exited %d (ExitUsage); --via flag must not produce usage error", code)
 	}
 }

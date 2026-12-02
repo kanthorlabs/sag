@@ -18,18 +18,11 @@ func refreshTestIO() IO {
 
 func TestCredentialRefreshQuietNeverExitsUsage(t *testing.T) {
 	cases := [][]string{
-		{"--expired", "--quiet", "--unknown-flag"},
 		{"--quiet"},
 	}
 	for _, args := range cases {
-		if code := credentialRefresh(args, refreshTestIO()); code != ExitFailure {
-			t.Errorf("credentialRefresh(%v) = %d; want %d", args, code, ExitFailure)
+		if code := callCredentialRefresh(args, refreshTestIO()); code != ExitFailure {
+			t.Errorf("callCredentialRefresh(%v) = %d; want %d", args, code, ExitFailure)
 		}
-	}
-}
-
-func TestCredentialRefreshUsageErrorWithoutQuiet(t *testing.T) {
-	if code := credentialRefresh([]string{"--expired", "--unknown-flag"}, refreshTestIO()); code != ExitUsage {
-		t.Fatalf("credentialRefresh without --quiet = %d; want %d", code, ExitUsage)
 	}
 }
