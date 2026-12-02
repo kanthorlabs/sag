@@ -30,6 +30,10 @@ func newDialect(cfg core.ResourceConfig, target approval.Target) *dialect {
 	return &dialect{cfg: cfg, target: target}
 }
 
+func NewDialect(cfg core.ResourceConfig, target approval.Target) sql.Dialect {
+	return newDialect(cfg, target)
+}
+
 func (d *dialect) EngineGuard() sql.EngineGuard {
 	return sql.EngineGuardTransaction
 }

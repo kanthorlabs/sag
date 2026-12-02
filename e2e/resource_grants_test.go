@@ -75,6 +75,9 @@ func AC37_GrantRequiredRejects(t *testing.T, env harness.Env) {
 	if te.Code != "query_rejected" || te.Message != want {
 		t.Fatalf("error = %+v; want code query_rejected and message %q", te, want)
 	}
+	assertAuditReasons(ctx, t, env, harness.ContainerSAG, map[string]string{
+		te.RequestID: "grant_required:explain-analyze:analyze",
+	})
 }
 
 func AC38_GrantAllowsExplainAnalyze(t *testing.T, env harness.Env) {

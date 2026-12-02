@@ -189,8 +189,8 @@ func TestMarkdownHas36Rows(t *testing.T) {
 			rows++
 		}
 	}
-	if rows != 39 {
-		t.Errorf("markdown has %d AC rows, want 39", rows)
+	if rows != 42 {
+		t.Errorf("markdown has %d AC rows, want 42", rows)
 	}
 }
 
@@ -261,7 +261,7 @@ func TestRunExitCodes(t *testing.T) {
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Schema != 1 || got.Layer != 1 || got.Commit != "abc" || got.Image != "sha256:feed" || got.ImageVersion != "v-abc" || !slices.Equal(got.PGMajors, []int{14, 17}) || len(got.ACs) != 39 || !got.Gate.Passed {
+	if got.Schema != 1 || got.Layer != 1 || got.Commit != "abc" || got.Image != "sha256:feed" || got.ImageVersion != "v-abc" || !slices.Equal(got.PGMajors, []int{14, 17}) || len(got.ACs) != 42 || !got.Gate.Passed {
 		t.Errorf("report = %+v", got)
 	}
 	if _, err := os.Stat(filepath.Join(out, "ac-report.md")); err != nil {
