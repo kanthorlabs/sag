@@ -58,16 +58,14 @@ func checkExplain(s *pg_query.ExplainStmt, grants []string) ([]string, error) {
 		if allowedExplainOptions[name] {
 			continue
 		}
-		if grants != nil {
-			if grant, ok := grantExplainOptions[name]; ok {
-				if slices.Contains(grants, grant) {
-					if !slices.Contains(used, grant) {
-						used = append(used, grant)
-					}
-					continue
+		if grant, ok := grantExplainOptions[name]; ok {
+			if slices.Contains(grants, grant) {
+				if !slices.Contains(used, grant) {
+					used = append(used, grant)
 				}
-				return nil, &Rejection{Rule: ruleGrantRequired, Name: grant, Option: name}
+				continue
 			}
+			return nil, &Rejection{Rule: ruleGrantRequired, Name: grant, Option: name}
 		}
 		return nil, &Rejection{Rule: ruleExplainOption, Name: name}
 	}

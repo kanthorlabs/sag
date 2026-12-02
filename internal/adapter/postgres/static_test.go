@@ -51,8 +51,8 @@ func TestStaticQueryRejects(t *testing.T) {
 		{"WITH d AS (DELETE FROM t RETURNING *) SELECT * FROM d", "statement:DeleteStmt"},
 		{"SELECT * INTO t2 FROM t", "SelectStmt.into_clause"},
 		{"SELECT * FROM t FOR UPDATE", "SelectStmt.locking_clause"},
-		{"EXPLAIN ANALYZE SELECT 1", "explain_option:analyze"},
-		{"EXPLAIN (ANALYZE true) SELECT 1", "explain_option:analyze"},
+		{"EXPLAIN ANALYZE SELECT 1", "grant_required:explain-analyze"},
+		{"EXPLAIN (ANALYZE true) SELECT 1", "grant_required:explain-analyze"},
 		{"", "statement_count:0"},
 	}
 	for _, c := range cases {
@@ -123,14 +123,14 @@ func TestExplainOptions(t *testing.T) {
 		assertShapeAccepted(t, text)
 	}
 	for text, want := range map[string]string{
-		"EXPLAIN ANALYZE VERBOSE SELECT 1":                              "explain_option:analyze",
-		"EXPLAIN (VERBOSE, ANALYZE) SELECT 1":                           "explain_option:analyze",
-		"EXPLAIN (ANALYZE false) SELECT 1":                              "explain_option:analyze",
-		"EXPLAIN (BUFFERS) SELECT 1":                                    "explain_option:buffers",
-		"EXPLAIN (TIMING off) SELECT 1":                                 "explain_option:timing",
+		"EXPLAIN ANALYZE VERBOSE SELECT 1":                              "grant_required:explain-analyze",
+		"EXPLAIN (VERBOSE, ANALYZE) SELECT 1":                           "grant_required:explain-analyze",
+		"EXPLAIN (ANALYZE false) SELECT 1":                              "grant_required:explain-analyze",
+		"EXPLAIN (BUFFERS) SELECT 1":                                    "grant_required:explain-analyze",
+		"EXPLAIN (TIMING off) SELECT 1":                                 "grant_required:explain-analyze",
 		"EXPLAIN (SETTINGS) SELECT 1":                                   "explain_option:settings",
 		"EXPLAIN (WAL) SELECT 1":                                        "explain_option:wal",
-		"EXPLAIN (SUMMARY) SELECT 1":                                    "explain_option:summary",
+		"EXPLAIN (SUMMARY) SELECT 1":                                    "grant_required:explain-analyze",
 		"EXPLAIN (GENERIC_PLAN) SELECT 1":                               "explain_option:generic_plan",
 		"EXPLAIN (SERIALIZE) SELECT 1":                                  "explain_option:serialize",
 		"EXPLAIN (MEMORY) SELECT 1":                                     "explain_option:memory",
@@ -242,11 +242,13 @@ func TestExplainGrantAllows(t *testing.T) {
 	assertGrantUsed(t, "EXPLAIN (FORMAT JSON) SELECT 1", withGrant, nil)
 }
 
-func TestExplainNilGrantsPreservesOldBehavior(t *testing.T) {
-	assertShapeReason(t, "EXPLAIN ANALYZE SELECT 1", "explain_option:analyze")
-	assertShapeReason(t, "EXPLAIN (BUFFERS) SELECT 1", "explain_option:buffers")
-	assertShapeReason(t, "EXPLAIN (TIMING off) SELECT 1", "explain_option:timing")
-	assertShapeReason(t, "EXPLAIN (SUMMARY) SELECT 1", "explain_option:summary")
+func TestExplainWithoutGrantRequiresGrant(t *testing.T) {
+	for _, grants := range [][]string{nil, {}} {
+		assertGrantReason(t, "EXPLAIN ANALYZE SELECT 1", grants, "grant_required:explain-analyze")
+		assertGrantReason(t, "EXPLAIN (BUFFERS) SELECT 1", grants, "grant_required:explain-analyze")
+		assertGrantReason(t, "EXPLAIN (TIMING off) SELECT 1", grants, "grant_required:explain-analyze")
+		assertGrantReason(t, "EXPLAIN (SUMMARY) SELECT 1", grants, "grant_required:explain-analyze")
+	}
 }
 
 func TestExplainGrantStillRejectsUnmapped(t *testing.T) {
