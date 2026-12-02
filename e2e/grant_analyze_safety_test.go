@@ -32,11 +32,11 @@ func init() {
 			Agents:     []string{grantSafetySub},
 			Fragment:   "grants: [explain-analyze]\n",
 		}},
-		Fixture: "CREATE TABLE IF NOT EXISTS public.ac18_t (id int PRIMARY KEY, v text); " +
-			"INSERT INTO public.ac18_t SELECT g, 'v' || g FROM generate_series(1, 5) g ON CONFLICT DO NOTHING; " +
-			"CREATE OR REPLACE FUNCTION public.f_insert() RETURNS SETOF public.ac18_t LANGUAGE plpgsql VOLATILE AS " +
-			"$$BEGIN INSERT INTO public.ac18_t VALUES (18001, 'ac18_write'); RETURN QUERY SELECT * FROM public.ac18_t; END$$; " +
-			"CREATE OR REPLACE VIEW public.v AS SELECT * FROM public.f_insert()",
+		Fixture: "CREATE TABLE IF NOT EXISTS public.ac42_t (id int PRIMARY KEY, v text); " +
+			"INSERT INTO public.ac42_t SELECT g, 'v' || g FROM generate_series(1, 5) g ON CONFLICT DO NOTHING; " +
+			"CREATE OR REPLACE FUNCTION public.f_ac42_insert() RETURNS SETOF public.ac42_t LANGUAGE plpgsql VOLATILE AS " +
+			"$$BEGIN INSERT INTO public.ac42_t VALUES (42001, 'ac42_write'); RETURN QUERY SELECT * FROM public.ac42_t; END$$; " +
+			"CREATE OR REPLACE VIEW public.ac42_v AS SELECT * FROM public.f_ac42_insert()",
 		Run: AC42_GrantAnalyzeSafety,
 	})
 }
@@ -116,21 +116,21 @@ func AC42_GrantAnalyzeSafety(t *testing.T, env harness.Env) {
 		want := expectedViewState()
 		before := readViewTableState(ctx, t, env)
 		if before != want {
-			t.Fatalf("ac18_t before EXPLAIN ANALYZE = %+v; want %+v", before, want)
+			t.Fatalf("ac42_t before EXPLAIN ANALYZE = %+v; want %+v", before, want)
 		}
 
 		res, err := session.CallTool(ctx, &mcp.CallToolParams{
 			Name: "sql_query",
 			Arguments: map[string]any{
 				"resource": grantSafetyRes,
-				"sql":      "EXPLAIN ANALYZE SELECT * FROM v",
+				"sql":      "EXPLAIN ANALYZE SELECT * FROM ac42_v",
 			},
 		})
 		if err != nil {
-			t.Fatalf("sql_query EXPLAIN ANALYZE SELECT * FROM v: %v", err)
+			t.Fatalf("sql_query EXPLAIN ANALYZE SELECT * FROM ac42_v: %v", err)
 		}
 		if !res.IsError {
-			t.Fatalf("EXPLAIN ANALYZE SELECT * FROM v: want error, got success: %s", conformanceText(res))
+			t.Fatalf("EXPLAIN ANALYZE SELECT * FROM ac42_v: want error, got success: %s", conformanceText(res))
 		}
 		var out conformanceToolError
 		if err := json.Unmarshal([]byte(conformanceText(res)), &out); err != nil {
@@ -146,7 +146,7 @@ func AC42_GrantAnalyzeSafety(t *testing.T, env harness.Env) {
 
 		after := readViewTableState(ctx, t, env)
 		if after != want {
-			t.Fatalf("ac18_t after EXPLAIN ANALYZE = %+v; want %+v", after, want)
+			t.Fatalf("ac42_t after EXPLAIN ANALYZE = %+v; want %+v", after, want)
 		}
 	})
 }
