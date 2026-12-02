@@ -309,6 +309,8 @@ func TestGolden(t *testing.T) {
 		{name: "logs_audit_to_without_from", args: []string{"logs", "audit", "--to", "2026-01-01"}, mode: ModeHost},
 		{name: "logs_audit_from_after_to", args: []string{"logs", "audit", "--from", "2026-01-10", "--to", "2026-01-01"}, mode: ModeHost},
 		{name: "logs_audit_range_too_long", args: []string{"logs", "audit", "--from", "2025-01-01", "--to", "2026-01-02"}, mode: ModeHost},
+		{name: "logs_audit_invalid_from", args: []string{"logs", "audit", "--from", "2026-13-01"}, mode: ModeHost},
+		{name: "logs_audit_invalid_to", args: []string{"logs", "audit", "--from", "2026-01-01", "--to", "2026-02-30"}, mode: ModeHost},
 
 		// logs: flag-after-positional and -- with extra args
 		{name: "logs_daemon_extra_then_flag", args: []string{"logs", "daemon", "extra", "--follow"}, mode: ModeHost},
