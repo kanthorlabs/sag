@@ -19,6 +19,8 @@ import (
 	"github.com/kanthorlabs/sag/internal/secret/awssso"
 )
 
+const defaultLoginDeadline = 120 * time.Second
+
 type DepStatusEntry struct {
 	Name  string `json:"name"`
 	State string `json:"state"`
@@ -41,6 +43,8 @@ type RefreshExpiredOptions struct {
 	Instance       instance.Names
 	Out            io.Writer
 	Err            io.Writer
+	LoginDeadline  time.Duration
+	AcquireLockFn  func(ctx context.Context, lockPath string) (*hoststate.Lock, error)
 }
 
 func resolveRefreshExpiredInstance(opts RefreshExpiredOptions) instance.Names {
@@ -64,10 +68,33 @@ func RefreshExpired(ctx context.Context, tty *os.File, opts RefreshExpiredOption
 		byProfile[dep.Profile] = append(byProfile[dep.Profile], name)
 	}
 
+	loginDeadline := opts.LoginDeadline
+	if loginDeadline == 0 {
+		loginDeadline = defaultLoginDeadline
+	}
+
+	acquireLock := opts.AcquireLockFn
+	if acquireLock == nil {
+		acquireLock = hoststate.AcquireLockWaitContext
+	}
+
 	lockPath := filepath.Join(opts.CfgDir, "lock")
-	lock, err := hoststate.AcquireLockWait(lockPath)
-	if err != nil {
-		return fmt.Errorf("acquire refresh lock: %w", err)
+	var lock *hoststate.Lock
+	if opts.Quiet {
+		lockCtx, lockCancel := context.WithTimeout(ctx, loginDeadline)
+		defer lockCancel()
+		lock, err = acquireLock(lockCtx, lockPath)
+		if err != nil {
+			if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+				return fmt.Errorf("refuse lock: run sag credential refresh --expired on a terminal")
+			}
+			return fmt.Errorf("acquire refresh lock: %w", err)
+		}
+	} else {
+		lock, err = hoststate.AcquireLockWait(lockPath)
+		if err != nil {
+			return fmt.Errorf("acquire refresh lock: %w", err)
+		}
 	}
 	defer lock.Release()
 
@@ -239,19 +266,27 @@ func runExpiredLogin(ctx context.Context, profile string, cfg *config.Config, tt
 		argv = []string{"aws", "sso", "login", "--profile", profile}
 	}
 
+	loginDeadline := opts.LoginDeadline
+	if loginDeadline == 0 {
+		loginDeadline = defaultLoginDeadline
+	}
+	loginCtx, loginCancel := context.WithTimeout(ctx, loginDeadline)
+	defer loginCancel()
+
 	var runErr error
 	if opts.RunLogin != nil {
-		runErr = opts.RunLogin(ctx, argv, tty)
+		runErr = opts.RunLogin(loginCtx, argv, tty)
 	} else {
 		var loginStdout io.Writer = opts.Err
 		if !opts.Quiet && tty != nil {
 			loginStdout = opts.Out
 		}
-		runErr = execLogin(ctx, argv, loginStdout, opts.Err)
+		runErr = execLogin(loginCtx, argv, loginStdout, opts.Err)
 	}
 
 	if runErr != nil {
-		if tty == nil {
+		isCtxErr := errors.Is(runErr, context.DeadlineExceeded) || errors.Is(runErr, context.Canceled)
+		if isCtxErr || tty == nil {
 			code := -1
 			var exitErr *exec.ExitError
 			if errors.As(runErr, &exitErr) {

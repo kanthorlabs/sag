@@ -40,16 +40,26 @@ func TestLoginHookTargetsInstanceConfigDir(t *testing.T) {
 	if err := json.Unmarshal(data, &top); err != nil {
 		t.Fatal(err)
 	}
-	want := `SAG_CONFIG_DIR='` + filepath.Dir(cfgDir) + `/it'\''s-e2e' sag credential refresh --expired --quiet`
-	for _, event := range []string{"SessionStart", "PreToolUse"} {
-		entries := top.Hooks[event]
-		if len(entries) != 1 || len(entries[0].Hooks) != 1 {
-			t.Fatalf("%s entries = %+v; want one hook", event, entries)
-		}
-		if got := entries[0].Hooks[0].Command; got != want {
-			t.Errorf("%s command = %q; want %q", event, got, want)
-		}
+	baseCmd := `SAG_CONFIG_DIR='` + filepath.Dir(cfgDir) + `/it'\''s-e2e' sag credential refresh --expired --quiet`
+	wantSS := baseCmd + " --detach"
+	wantPTU := baseCmd
+
+	ssEntries := top.Hooks["SessionStart"]
+	if len(ssEntries) != 1 || len(ssEntries[0].Hooks) != 1 {
+		t.Fatalf("SessionStart entries = %+v; want one hook", ssEntries)
 	}
+	if got := ssEntries[0].Hooks[0].Command; got != wantSS {
+		t.Errorf("SessionStart command = %q; want %q", got, wantSS)
+	}
+
+	ptuEntries := top.Hooks["PreToolUse"]
+	if len(ptuEntries) != 1 || len(ptuEntries[0].Hooks) != 1 {
+		t.Fatalf("PreToolUse entries = %+v; want one hook", ptuEntries)
+	}
+	if got := ptuEntries[0].Hooks[0].Command; got != wantPTU {
+		t.Errorf("PreToolUse command = %q; want %q", got, wantPTU)
+	}
+
 	if top.Hooks["PreToolUse"][0].Matcher != inst.AllowPattern() {
 		t.Errorf("PreToolUse matcher = %q; want %q", top.Hooks["PreToolUse"][0].Matcher, inst.AllowPattern())
 	}

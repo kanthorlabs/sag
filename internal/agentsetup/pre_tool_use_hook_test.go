@@ -50,16 +50,17 @@ func TestPreToolUseHookAddedWithYes(t *testing.T) {
 	if len(top.Hooks.SessionStart) == 0 {
 		t.Fatal("SessionStart entry missing")
 	}
+	wantSSCmd := loginHookCommand + loginHookSessionStartSuffix
 	ssFound := false
 	for _, m := range top.Hooks.SessionStart {
 		for _, h := range m.Hooks {
-			if h.Command == loginHookCommand {
+			if h.Command == wantSSCmd {
 				ssFound = true
 			}
 		}
 	}
 	if !ssFound {
-		t.Errorf("SessionStart hook command %q not found", loginHookCommand)
+		t.Errorf("SessionStart hook command %q not found", wantSSCmd)
 	}
 
 	ptuFound := false
@@ -70,8 +71,8 @@ func TestPreToolUseHookAddedWithYes(t *testing.T) {
 		for _, h := range m.Hooks {
 			if h.Command == loginHookCommand {
 				ptuFound = true
-				if h.Timeout != 300 {
-					t.Errorf("PreToolUse hook timeout = %d; want 300", h.Timeout)
+				if h.Timeout != loginHookPreToolUseTimeout {
+					t.Errorf("PreToolUse hook timeout = %d; want %d", h.Timeout, loginHookPreToolUseTimeout)
 				}
 			}
 		}
