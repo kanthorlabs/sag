@@ -45,7 +45,7 @@ func TestWriteSuiteConfig(t *testing.T) {
 		t.Fatalf("read sag.yaml: %v", err)
 	}
 	content := string(data)
-	for _, want := range []string{"version: 1", "name: sag-e2e", "port: 19443", "sag-e2e-tls-cert", "sag-e2e-tls-key"} {
+	for _, want := range []string{"version: 1\n", "  name: sag-e2e\n", "  port: 19443\n", "sag-e2e-tls-cert", "sag-e2e-tls-key"} {
 		if !strings.Contains(content, want) {
 			t.Errorf("sag.yaml missing %q; got:\n%s", want, content)
 		}
