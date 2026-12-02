@@ -52,8 +52,8 @@ func staticRejectCases() []staticRejectCase {
 		{"WITH d AS (DELETE FROM ac13_t WHERE id = 913018 RETURNING *) SELECT * FROM d", "statement:DeleteStmt"},
 		{"SELECT * INTO ac13_t_913019 FROM ac13_t", "SelectStmt.into_clause"},
 		{"SELECT * FROM ac13_t WHERE id = 913020 FOR UPDATE", "SelectStmt.locking_clause"},
-		{"EXPLAIN ANALYZE SELECT 913021", "explain_option:analyze"},
-		{"EXPLAIN (ANALYZE true) SELECT 913022", "explain_option:analyze"},
+		{"EXPLAIN ANALYZE SELECT 913021", "grant_required:explain-analyze"},
+		{"EXPLAIN (ANALYZE true) SELECT 913022", "grant_required:explain-analyze"},
 		{"/* 913023 */", "statement_count:0"},
 		{"SELEC 913024", ""},
 	}
