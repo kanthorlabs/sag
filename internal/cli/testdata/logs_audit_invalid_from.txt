@@ -1,0 +1,4 @@
+exit:2
+--- stdout ---
+--- stderr ---
+sag: logs audit: invalid date "2026-13-01": use YYYY-MM-DD

@@ -1,10 +1,9 @@
-exit:2
+exit:0
 --- stdout ---
+usage: sag logs daemon [--follow] [--since <duration>] [--tail <n>]
+
+flags:
+  --follow                       stream logs until interrupted
+  --since <duration>             duration to show logs from (e.g. 1h)
+  --tail <n>                     n number of lines to show
 --- stderr ---
-Usage of logs daemon:
-  -follow
-    	
-  -since string
-    	
-  -tail string
-    	

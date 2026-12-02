@@ -37,6 +37,32 @@ var treeCmds = []treeCmd{
 		newFlags:     configCheckNewFlags,
 		run:          configCheckRun,
 	},
+	{
+		path:         []string{"logs", "daemon"},
+		kind:         kindHostOnly,
+		synopsisArgs: "[--follow] [--since <duration>] [--tail <n>]",
+		newFlags:     logsDaemonNewFlags,
+		run:          logsDaemonRun,
+	},
+	{
+		path:         []string{"logs", "audit"},
+		kind:         kindHostOnly,
+		synopsisArgs: "[--date <YYYY-MM-DD>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>]",
+		newFlags:     logsAuditNewFlags,
+		run:          logsAuditRun,
+	},
+	{
+		path:     []string{"service", "start"},
+		kind:     kindHostOnly,
+		newFlags: func() *flag.FlagSet { return flag.NewFlagSet("sag service start", flag.ContinueOnError) },
+		run:      serviceStartRun,
+	},
+	{
+		path:     []string{"service", "stop"},
+		kind:     kindHostOnly,
+		newFlags: func() *flag.FlagSet { return flag.NewFlagSet("sag service stop", flag.ContinueOnError) },
+		run:      serviceStopRun,
+	},
 }
 
 func matchesTree(args []string, tc treeCmd) bool {

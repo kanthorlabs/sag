@@ -373,8 +373,9 @@ func resolveAnswers(opts Options, asker prompt.Asker) (ResolvedAnswers, error) {
 
 	if opts.Harness == HarnessClaudeCode {
 		settingsPath := paths.SettingsFile
-		ssPresent, _ := loginHookClaudeCodePresent(settingsPath, instanceLoginHookCommand(opts))
-		present := ssPresent && loginHookPreToolUsePresent(settingsPath, opts.inst().AllowPattern(), instanceLoginHookCommand(opts))
+		ssStatus := sessionStartStatus(settingsPath, instanceLoginHookCommand(opts), instanceLoginHookSessionStartCommand(opts))
+		ptuStatus := preToolUseStatus(settingsPath, opts.inst().AllowPattern(), instanceLoginHookCommand(opts), loginHookPreToolUseTimeout)
+		present := ssStatus != hookEntryAbsent && ptuStatus != hookEntryAbsent
 		if !present {
 			if hasAWSSSMDep(opts.SAGYamlPath) || opts.LoginHook == "yes" {
 				storedVal := ""

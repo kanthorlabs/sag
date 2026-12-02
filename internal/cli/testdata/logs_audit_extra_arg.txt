@@ -1,4 +1,4 @@
 exit:2
 --- stdout ---
 --- stderr ---
-sag: logs audit: unexpected arguments
+usage: sag logs audit [--date <YYYY-MM-DD>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>]

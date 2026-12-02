@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-const claudeSagLine = "sag: https://localhost:8443/mcp (HTTP) - ✔ Connected"
+const claudeSagStatus = "Status: ✔ Connected"
 
 type callRecord struct {
 	Argv       []string          `json:"argv"`
@@ -85,15 +85,15 @@ func recordCall(dir string, args []string) {
 }
 
 func runClaude(stdout, stderr io.Writer, dir string, args []string) int {
-	if len(args) == 2 && args[0] == "mcp" && args[1] == "list" {
-		line := claudeSagLine
-		if data, err := os.ReadFile(filepath.Join(dir, "claude_sag_line")); err == nil {
+	if len(args) == 3 && args[0] == "mcp" && args[1] == "get" {
+		status := claudeSagStatus
+		if data, err := os.ReadFile(filepath.Join(dir, "claude_sag_status")); err == nil {
 			trimmed := strings.TrimSpace(string(data))
 			if trimmed != "" {
-				line = trimmed
+				status = trimmed
 			}
 		}
-		fmt.Fprintln(stdout, line)
+		fmt.Fprintf(stdout, "%s:\n  Scope: User config (available in all your projects)\n  %s\n  Type: http\n  URL: https://localhost:8443/mcp\n", args[2], status)
 		return 0
 	}
 	fmt.Fprintf(stderr, "fakeharness claude: unknown command %v\n", args)

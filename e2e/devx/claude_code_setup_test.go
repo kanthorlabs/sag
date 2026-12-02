@@ -288,14 +288,14 @@ func DXAC39_ClaudeCodeSetup(t *testing.T, ctx context.Context) {
 		}
 	})
 
-	t.Run("claude_stub_received_mcp_list_in_empty_dir_no_necc", func(t *testing.T) {
+	t.Run("claude_stub_received_mcp_get_in_empty_dir_no_necc", func(t *testing.T) {
 		recs := readHarnessRecords(t, harnessDir)
 		var found bool
 		for _, rec := range recs {
-			if len(rec.Argv) == 2 && rec.Argv[0] == "mcp" && rec.Argv[1] == "list" {
+			if len(rec.Argv) == 3 && rec.Argv[0] == "mcp" && rec.Argv[1] == "get" && rec.Argv[2] == "sag" {
 				found = true
 				if necc := rec.Env["NODE_EXTRA_CA_CERTS"]; necc != "" {
-					t.Errorf("DXAC39-H: claude mcp list had NODE_EXTRA_CA_CERTS=%q; want absent", necc)
+					t.Errorf("DXAC39-H: claude mcp get sag had NODE_EXTRA_CA_CERTS=%q; want absent", necc)
 				}
 				if rec.Dir == claudeDir || rec.Dir == home {
 					t.Errorf("DXAC39-H: claude ran in %q; want an empty temp dir", rec.Dir)
@@ -307,7 +307,7 @@ func DXAC39_ClaudeCodeSetup(t *testing.T, ctx context.Context) {
 			}
 		}
 		if !found {
-			t.Error("DXAC39-H: no 'claude mcp list' call recorded in stub_records.json")
+			t.Error("DXAC39-H: no 'claude mcp get sag' call recorded in stub_records.json")
 		}
 	})
 }

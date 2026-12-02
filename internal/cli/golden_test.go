@@ -262,14 +262,10 @@ func TestGolden(t *testing.T) {
 		{name: "credential_list_unknown_flag_container", args: []string{"credential", "list", "--nope"}, mode: ModeContainer},
 		{name: "credential_list_extra_arg_container", args: []string{"credential", "list", "extra"}, mode: ModeContainer},
 
-		// --help rows: current behavior before PR1 (exit 2 to stderr for all commands below)
-
-		// logs daemon: fs.SetOutput(std.Err) then fs.Parse → flag writes usage to stderr → ExitUsage
+		// --help: tree commands print synopsis+flags to stdout and exit 0
 		{name: "logs_daemon_help_flag", args: []string{"logs", "daemon", "--help"}, mode: ModeHost},
 		{name: "logs_daemon_h_flag", args: []string{"logs", "daemon", "-h"}, mode: ModeHost},
 		{name: "logs_audit_help_flag", args: []string{"logs", "audit", "--help"}, mode: ModeHost},
-
-		// service start/stop: no flag.Parse; --help is treated as an extra arg → ExitUsage
 		{name: "service_start_help_flag", args: []string{"service", "start", "--help"}, mode: ModeHost},
 		{name: "service_stop_help_flag", args: []string{"service", "stop", "--help"}, mode: ModeHost},
 
@@ -285,7 +281,7 @@ func TestGolden(t *testing.T) {
 		{name: "credential_check_help_flag", args: []string{"credential", "check", "--help"}, mode: ModeContainer},
 
 		// audit read: fs.SetOutput(std.Err) then fs.Parse → flag writes to stderr → ExitUsage
-		{name: "audit_read_help_flag", args: []string{"audit", "read", "--help"}, mode: ModeContainer},
+		{name: "audit_read_help_flag", args: []string{"audit", "read", "--help"}, mode: ModeContainer, setup: func(t *testing.T) { withFakeUTCToday(t, "2026-01-02") }},
 
 		// credential refresh: flag writes to stderr → ExitUsage (--quiet check: not in args → ExitUsage)
 		{name: "credential_refresh_help_flag", args: []string{"credential", "refresh", "--help"}, mode: ModeHost},
@@ -308,12 +304,27 @@ func TestGolden(t *testing.T) {
 		{name: "logs_audit_bad_flag", args: []string{"logs", "audit", "--bogus"}, mode: ModeHost},
 		{name: "logs_audit_extra_arg", args: []string{"logs", "audit", "extra"}, mode: ModeHost},
 		{name: "logs_audit_bad_date", args: []string{"logs", "audit", "--date", "not-a-date"}, mode: ModeHost},
+		{name: "logs_audit_date_with_from", args: []string{"logs", "audit", "--date", "2026-01-01", "--from", "2026-01-01"}, mode: ModeHost},
+		{name: "logs_audit_date_with_to", args: []string{"logs", "audit", "--date", "2026-01-01", "--to", "2026-01-02"}, mode: ModeHost},
+		{name: "logs_audit_to_without_from", args: []string{"logs", "audit", "--to", "2026-01-01"}, mode: ModeHost},
+		{name: "logs_audit_from_after_to", args: []string{"logs", "audit", "--from", "2026-01-10", "--to", "2026-01-01"}, mode: ModeHost},
+		{name: "logs_audit_range_too_long", args: []string{"logs", "audit", "--from", "2025-01-01", "--to", "2026-01-02"}, mode: ModeHost},
+		{name: "logs_audit_invalid_from", args: []string{"logs", "audit", "--from", "2026-13-01"}, mode: ModeHost},
+		{name: "logs_audit_invalid_to", args: []string{"logs", "audit", "--from", "2026-01-01", "--to", "2026-02-30"}, mode: ModeHost},
 
-		// service start/stop: extra arg and bad flag (treated as extra arg; no flag parsing)
+		// logs: flag-after-positional and -- with extra args
+		{name: "logs_daemon_extra_then_flag", args: []string{"logs", "daemon", "extra", "--follow"}, mode: ModeHost},
+		{name: "logs_daemon_dashdash_extra", args: []string{"logs", "daemon", "--", "extra"}, mode: ModeHost},
+		{name: "logs_audit_extra_then_flag", args: []string{"logs", "audit", "extra", "--date", "2026-01-01"}, mode: ModeHost},
+		{name: "logs_audit_dashdash_extra", args: []string{"logs", "audit", "--", "extra"}, mode: ModeHost},
+
+		// service start/stop: extra arg, bad flag, and -- with extra args
 		{name: "service_start_extra_arg", args: []string{"service", "start", "extra"}, mode: ModeHost},
 		{name: "service_start_bad_flag", args: []string{"service", "start", "--bogus"}, mode: ModeHost},
 		{name: "service_stop_extra_arg", args: []string{"service", "stop", "extra"}, mode: ModeHost},
 		{name: "service_stop_bad_flag", args: []string{"service", "stop", "--bogus"}, mode: ModeHost},
+		{name: "service_start_dashdash_extra", args: []string{"service", "start", "--", "extra"}, mode: ModeHost},
+		{name: "service_stop_dashdash_extra", args: []string{"service", "stop", "--", "extra"}, mode: ModeHost},
 
 		// agent setup: each failure point before hoststate.ResolvePaths
 		{name: "agent_setup_no_harness_host", args: []string{"agent", "setup"}, mode: ModeHost},

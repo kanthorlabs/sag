@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -142,11 +143,19 @@ func TestNotConnectedExit1(t *testing.T) {
 	}
 }
 
+func claudeMCPGetOutput(status string) string {
+	return "sag:\n  Scope: User config (available in all your projects)\n  " + status + "\n  Type: http\n  URL: https://localhost:8443/mcp\n"
+}
+
 func TestVerifyClaudeCodeConnectedLine(t *testing.T) {
-	const sagLine = "sag: https://localhost:8443/mcp (HTTP) - ✔ Connected"
+	var gotArgs []string
 	origRun := runVerifyChild
 	runVerifyChild = func(_ context.Context, name string, args []string, env []string, dir string) ([]byte, error) {
-		return []byte("other: something\n" + sagLine + "\n"), nil
+		gotArgs = args
+		if !slices.Equal(args, []string{"mcp", "get", "sag"}) {
+			return []byte("other: something\n"), nil
+		}
+		return []byte(claudeMCPGetOutput("Status: ✔ Connected")), nil
 	}
 	defer func() { runVerifyChild = origRun }()
 
@@ -174,13 +183,16 @@ func TestVerifyClaudeCodeConnectedLine(t *testing.T) {
 	if !strings.Contains(out.String(), "ok") {
 		t.Errorf("B83: output %q: missing 'ok' line", out.String())
 	}
+	if !slices.Equal(gotArgs, []string{"mcp", "get", "sag"}) {
+		t.Errorf("verify args = %v; want [mcp get sag]", gotArgs)
+	}
 }
 
 func TestVerifyClaudeCodeFailedLine(t *testing.T) {
-	const sagLine = "sag: https://localhost:8443/mcp (HTTP) - ✗ Failed to connect"
+	const sagLine = "Status: ✗ Failed to connect"
 	origRun := runVerifyChild
 	runVerifyChild = func(_ context.Context, name string, args []string, env []string, dir string) ([]byte, error) {
-		return []byte(sagLine + "\n"), nil
+		return []byte(claudeMCPGetOutput(sagLine)), nil
 	}
 	defer func() { runVerifyChild = origRun }()
 
