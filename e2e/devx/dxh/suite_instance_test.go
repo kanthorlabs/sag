@@ -80,3 +80,21 @@ func TestSuiteNamesRoundTrip(t *testing.T) {
 		t.Errorf("after SetSuiteNames: port = %d, want 19443", dxh.SuiteNames().Port)
 	}
 }
+
+func TestWriteSuiteConfigIsReadableByContainerUser(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "sag.yaml")
+	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := dxh.WriteSuiteConfig(dir, instance.Names{Name: "sag-e2e", Port: 40123}); err != nil {
+		t.Fatalf("WriteSuiteConfig: %v", err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o644 {
+		t.Errorf("sag.yaml mode = %o; want 644", got)
+	}
+}

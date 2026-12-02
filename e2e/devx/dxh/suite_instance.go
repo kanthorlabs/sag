@@ -55,8 +55,11 @@ func WriteSuiteConfig(cfgDir string, names instance.Names) error {
 		content += "  image: " + names.Image + "\n"
 	}
 	p := filepath.Join(cfgDir, "sag.yaml")
-	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
 		return fmt.Errorf("write suite config: %w", err)
+	}
+	if err := os.Chmod(p, 0o644); err != nil {
+		return fmt.Errorf("write suite config: chmod: %w", err)
 	}
 	return nil
 }
