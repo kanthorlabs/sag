@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 )
 
 type treeCmd struct {
@@ -98,7 +99,6 @@ var treeCmds = []treeCmd{
 		kind:         kindHostOnly,
 		synopsisArgs: "aws/<profile> -- <argv>...",
 		newFlags:     credentialLoginNewFlags,
-		run:          credentialLoginRun,
 		dispatch:     credentialLoginDispatch,
 	},
 	{
@@ -124,8 +124,13 @@ func matchesTree(args []string, tc treeCmd) bool {
 
 func rawHasFlag(args []string, name string) bool {
 	for _, a := range args {
-		if a == "--"+name || a == "-"+name {
-			return true
+		if a == "--" {
+			return false
+		}
+		for _, form := range []string{"--" + name, "-" + name} {
+			if a == form || strings.HasPrefix(a, form+"=") {
+				return true
+			}
 		}
 	}
 	return false
