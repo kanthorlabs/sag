@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"os"
 	"runtime"
@@ -22,9 +23,11 @@ var (
 	serviceGOARCH = runtime.GOARCH
 )
 
-func serviceStart(args []string, std IO) int {
-	if len(args) != 0 {
-		fmt.Fprintln(std.Err, "sag: service start: unexpected arguments")
+const serviceStartUsage = "usage: sag service start"
+
+func serviceStartRun(_ *flag.FlagSet, positionals []string, std IO) int {
+	if len(positionals) != 0 {
+		fmt.Fprintln(std.Err, serviceStartUsage)
 		return ExitUsage
 	}
 	if err := service.CheckPlatform(serviceGOOS, serviceGOARCH); err != nil {
@@ -42,9 +45,11 @@ func serviceStart(args []string, std IO) int {
 	return ExitOK
 }
 
-func serviceStop(args []string, std IO) int {
-	if len(args) != 0 {
-		fmt.Fprintln(std.Err, "sag: service stop: unexpected arguments")
+const serviceStopUsage = "usage: sag service stop"
+
+func serviceStopRun(_ *flag.FlagSet, positionals []string, std IO) int {
+	if len(positionals) != 0 {
+		fmt.Fprintln(std.Err, serviceStopUsage)
 		return ExitUsage
 	}
 	if err := service.CheckPlatform(serviceGOOS, serviceGOARCH); err != nil {

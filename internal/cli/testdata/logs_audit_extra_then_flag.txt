@@ -1,0 +1,4 @@
+exit:2
+--- stdout ---
+--- stderr ---
+usage: sag logs audit [--date <YYYY-MM-DD>]

@@ -1,7 +1,4 @@
 exit:2
 --- stdout ---
 --- stderr ---
-flag provided but not defined: -bogus
-Usage of logs audit:
-  -date string
-    	 (default "2026-12-01")
+usage: sag logs audit [--date <YYYY-MM-DD>]

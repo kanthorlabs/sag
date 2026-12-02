@@ -22,17 +22,19 @@ var utcToday = func() string {
 	return time.Now().UTC().Format("2006-01-02")
 }
 
-func logsDaemon(args []string, std IO) int {
-	fs := flag.NewFlagSet("logs daemon", flag.ContinueOnError)
-	fs.SetOutput(std.Err)
-	follow := fs.Bool("follow", false, "")
-	since := fs.String("since", "", "")
-	tail := fs.String("tail", "", "")
-	if err := fs.Parse(args); err != nil {
-		return ExitUsage
-	}
-	if fs.NArg() != 0 {
-		fmt.Fprintln(std.Err, "sag: logs daemon: unexpected arguments")
+const logsDaemonUsage = "usage: sag logs daemon [--follow] [--since <duration>] [--tail <n>]"
+
+func logsDaemonNewFlags() *flag.FlagSet {
+	fs := flag.NewFlagSet("sag logs daemon", flag.ContinueOnError)
+	fs.Bool("follow", false, "stream logs until interrupted")
+	fs.String("since", "", "`duration` to show logs from (e.g. 1h)")
+	fs.String("tail", "", "`n` number of lines to show")
+	return fs
+}
+
+func logsDaemonRun(fs *flag.FlagSet, positionals []string, std IO) int {
+	if len(positionals) != 0 {
+		fmt.Fprintln(std.Err, logsDaemonUsage)
 		return ExitUsage
 	}
 
@@ -51,13 +53,13 @@ func logsDaemon(args []string, std IO) int {
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "follow":
-			if *follow {
+			if f.Value.String() == "true" {
 				logsArgs = append(logsArgs, "--follow")
 			}
 		case "since":
-			logsArgs = append(logsArgs, "--since", *since)
+			logsArgs = append(logsArgs, "--since", f.Value.String())
 		case "tail":
-			logsArgs = append(logsArgs, "--tail", *tail)
+			logsArgs = append(logsArgs, "--tail", f.Value.String())
 		}
 	})
 	logsArgs = append(logsArgs, cfg.ResolveInstance().Container())
@@ -68,21 +70,25 @@ func logsDaemon(args []string, std IO) int {
 	return ExitOK
 }
 
-func logsAudit(args []string, std IO) int {
-	defaultDate := utcToday()
-	fs := flag.NewFlagSet("logs audit", flag.ContinueOnError)
-	fs.SetOutput(std.Err)
-	date := fs.String("date", defaultDate, "")
-	if err := fs.Parse(args); err != nil {
-		return ExitUsage
-	}
-	if fs.NArg() != 0 {
-		fmt.Fprintln(std.Err, "sag: logs audit: unexpected arguments")
-		return ExitUsage
-	}
+const logsAuditUsage = "usage: sag logs audit [--date <YYYY-MM-DD>]"
 
-	if _, err := time.Parse(auditDateFormat, *date); err != nil {
-		fmt.Fprintf(std.Err, "sag: logs audit: invalid date %q: use YYYY-MM-DD\n", *date)
+func logsAuditNewFlags() *flag.FlagSet {
+	fs := flag.NewFlagSet("sag logs audit", flag.ContinueOnError)
+	fs.String("date", "", "`YYYY-MM-DD` date (default: UTC today)")
+	return fs
+}
+
+func logsAuditRun(fs *flag.FlagSet, positionals []string, std IO) int {
+	if len(positionals) != 0 {
+		fmt.Fprintln(std.Err, logsAuditUsage)
+		return ExitUsage
+	}
+	date := fs.Lookup("date").Value.String()
+	if date == "" {
+		date = utcToday()
+	}
+	if _, err := time.Parse(auditDateFormat, date); err != nil {
+		fmt.Fprintf(std.Err, "sag: logs audit: invalid date %q: use YYYY-MM-DD\n", date)
 		return ExitUsage
 	}
 
@@ -97,7 +103,7 @@ func logsAudit(args []string, std IO) int {
 		return fail(std, errNotImplemented)
 	}
 
-	execArgs := []string{"exec", cfg.ResolveInstance().Container(), "sag", "audit", "read", "--date", *date}
+	execArgs := []string{"exec", cfg.ResolveInstance().Container(), "sag", "audit", "read", "--date", date}
 
 	if err := runPodmanStream(context.Background(), std.Out, std.Err, runner.Path, execArgs); err != nil {
 		return fail(std, err)
