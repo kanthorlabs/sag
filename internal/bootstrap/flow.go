@@ -308,7 +308,16 @@ func (d Deps) stepPlanAgain(ctx context.Context, s *State) error {
 
 func (d Deps) stepImage(ctx context.Context, s *State) error {
 	pm := d.PodmanCmd(s.PodmanPath)
-	_, err := d.ImageEnsure(ctx, pm, d.ImageRef(), s.Out)
+	ref := d.ImageRef()
+	sagYAML := filepath.Join(s.Paths.Cfg, "sag.yaml")
+	cfg, err := config.Load(sagYAML)
+	if err == nil && cfg.Instance.Image != "" {
+		ref = cfg.Instance.Image
+		s.Instance.Image = ref
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	_, err = d.ImageEnsure(ctx, pm, ref, s.Out)
 	return err
 }
 

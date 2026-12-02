@@ -152,26 +152,25 @@ func TestTeardownKeepsCanonicalImages(t *testing.T) {
 	}
 }
 
-func TestTeardownRemovesSuiteImageTagAndKeepsTestImage(t *testing.T) {
+func TestTeardownKeepsCanonicalImagesWhenLabeled(t *testing.T) {
 	r, cfg := newCleanTeardownFake("/home/u", "1000", "/home/u/.config/sag")
 	r.set("podman image ls --filter label=sag.devx-e2e=1 --format {{.Repository}}:{{.Tag}}", []byte(dxh.TestImage+"\ndocker.io/kanthorlabs/sag:main\n"), nil)
-	r.set("podman rmi docker.io/kanthorlabs/sag:main", nil, nil)
 
 	if err := dxh.Teardown(context.Background(), r, cfg); err != nil {
 		t.Fatal(err)
 	}
 
-	removedTag := false
 	for _, call := range r.calls {
+		joined := strings.Join(call, " ")
 		if slices.Contains(call, "rmi") && slices.Contains(call, dxh.TestImage) {
 			t.Errorf("teardown removed the test image: %v", call)
 		}
-		if slices.Contains(call, "rmi") && slices.Contains(call, "docker.io/kanthorlabs/sag:main") {
-			removedTag = true
+		if strings.HasPrefix(joined, "podman rmi") && strings.Contains(joined, "docker.io/kanthorlabs/sag") {
+			t.Errorf("teardown removed or tagged canonical image: %v", call)
 		}
-	}
-	if !removedTag {
-		t.Error("teardown did not remove the suite tag of the test image")
+		if strings.HasPrefix(joined, "podman tag") && strings.Contains(joined, "docker.io/kanthorlabs/sag") {
+			t.Errorf("teardown called podman tag with canonical image: %v", call)
+		}
 	}
 }
 

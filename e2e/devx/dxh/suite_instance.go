@@ -51,6 +51,9 @@ func WriteSuiteConfig(cfgDir string, names instance.Names) error {
 		"instance:\n" +
 		"  name: " + names.Name + "\n" +
 		"  port: " + strconv.Itoa(names.Port) + "\n"
+	if names.Image != "" {
+		content += "  image: " + names.Image + "\n"
+	}
 	p := filepath.Join(cfgDir, "sag.yaml")
 	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
 		return fmt.Errorf("write suite config: %w", err)

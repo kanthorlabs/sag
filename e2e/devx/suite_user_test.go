@@ -47,7 +47,7 @@ func TestDevxUser(t *testing.T) {
 		t.Fatalf("find free port: %v", err)
 	}
 	sagCfgDir := t.TempDir()
-	suiteInst := instance.Names{Name: dxh.SuiteInstanceName, Port: freePort}
+	suiteInst := instance.Names{Name: dxh.SuiteInstanceName, Port: freePort, Image: dxh.TestImage}
 	if err := dxh.WriteSuiteConfig(sagCfgDir, suiteInst); err != nil {
 		t.Fatalf("write suite config: %v", err)
 	}
@@ -100,15 +100,13 @@ func TestDevxUser(t *testing.T) {
 		t.Fatalf("pre-run SAG check: %v", err)
 	}
 
-	tagImage := func() error { return dxh.GroupSetupImage(ctx, r) }
-
 	userHarnessOrder := []string{
 		"DXAC39_DefaultPath",
 		"DXAC47_RealClaudeCode",
 		"DXAC48_RealPi",
 	}
 
-	dxh.RunGroup(t, ctx, r, tcfg, "harness", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "harness", nil, func(t *testing.T) {
 		for _, name := range userHarnessOrder {
 			name := name
 			fn := userHarnessTests[name]

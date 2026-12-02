@@ -195,6 +195,9 @@ func removeLabeledObjects(ctx context.Context, r Runner) error {
 		if ref == TestImage {
 			continue
 		}
+		if strings.HasPrefix(ref, "docker.io/kanthorlabs/sag") {
+			continue
+		}
 		if _, err := r.Output(ctx, "podman", "rmi", ref); err != nil {
 			return err
 		}

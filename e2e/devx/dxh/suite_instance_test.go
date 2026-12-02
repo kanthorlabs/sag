@@ -36,7 +36,7 @@ func TestFindFreePortTwice(t *testing.T) {
 
 func TestWriteSuiteConfig(t *testing.T) {
 	dir := t.TempDir()
-	names := instance.Names{Name: "sag-e2e", Port: 19443}
+	names := instance.Names{Name: "sag-e2e", Port: 19443, Image: dxh.TestImage}
 	if err := dxh.WriteSuiteConfig(dir, names); err != nil {
 		t.Fatalf("WriteSuiteConfig: %v", err)
 	}
@@ -45,7 +45,7 @@ func TestWriteSuiteConfig(t *testing.T) {
 		t.Fatalf("read sag.yaml: %v", err)
 	}
 	content := string(data)
-	for _, want := range []string{"version: 1\n", "  name: sag-e2e\n", "  port: 19443\n", "sag-e2e-tls-cert", "sag-e2e-tls-key"} {
+	for _, want := range []string{"version: 1\n", "  name: sag-e2e\n", "  port: 19443\n", "sag-e2e-tls-cert", "sag-e2e-tls-key", "  image: " + dxh.TestImage + "\n"} {
 		if !strings.Contains(content, want) {
 			t.Errorf("sag.yaml missing %q; got:\n%s", want, content)
 		}
