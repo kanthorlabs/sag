@@ -26,14 +26,18 @@ const (
 )
 
 type staticRejectCase struct {
-	text        string
-	reason      string
-	auditReason string
+	text   string
+	reason string
+}
+
+var staticRejectAuditReasons = map[string]string{
+	"EXPLAIN ANALYZE SELECT 913021":        "grant_required:explain-analyze:analyze",
+	"EXPLAIN (ANALYZE true) SELECT 913022": "grant_required:explain-analyze:analyze",
 }
 
 func (c staticRejectCase) expectedAuditReason() string {
-	if c.auditReason != "" {
-		return c.auditReason
+	if r, ok := staticRejectAuditReasons[c.text]; ok {
+		return r
 	}
 	return c.reason
 }
@@ -60,8 +64,8 @@ func staticRejectCases() []staticRejectCase {
 		{"WITH d AS (DELETE FROM ac13_t WHERE id = 913018 RETURNING *) SELECT * FROM d", "statement:DeleteStmt"},
 		{"SELECT * INTO ac13_t_913019 FROM ac13_t", "SelectStmt.into_clause"},
 		{"SELECT * FROM ac13_t WHERE id = 913020 FOR UPDATE", "SelectStmt.locking_clause"},
-		{"EXPLAIN ANALYZE SELECT 913021", "grant_required:explain-analyze", "grant_required:explain-analyze:analyze"},
-		{"EXPLAIN (ANALYZE true) SELECT 913022", "grant_required:explain-analyze", "grant_required:explain-analyze:analyze"},
+		{"EXPLAIN ANALYZE SELECT 913021", "grant_required:explain-analyze"},
+		{"EXPLAIN (ANALYZE true) SELECT 913022", "grant_required:explain-analyze"},
 		{"/* 913023 */", "statement_count:0"},
 		{"SELEC 913024", ""},
 	}
