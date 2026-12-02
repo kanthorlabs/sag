@@ -141,6 +141,10 @@ func start(ctx context.Context, cfg Config, d linuxDeps, out stepline.Writer) er
 		}
 	}
 
+	if err := ensureVolume(ctx, cfg.Podman, names); err != nil {
+		return fmt.Errorf("ensure volume: %w", err)
+	}
+
 	sagCfg, err := config.Load(filepath.Join(cfg.CfgDir, "sag.yaml"))
 	if err != nil {
 		return fmt.Errorf("load sag.yaml: %w", err)

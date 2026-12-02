@@ -8,6 +8,7 @@ import (
 
 	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/deploy"
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 func loadDevCfg(t *testing.T) *config.Config {
@@ -68,5 +69,26 @@ func TestQuadletAutostartInstallSection(t *testing.T) {
 	})
 	if strings.Contains(without, "[Install]") {
 		t.Error("Quadlet with Autostart=false has [Install] section")
+	}
+}
+
+func TestQuadletLabelForNamedInstance(t *testing.T) {
+	cfg := &config.Config{
+		Instance: instance.Names{Name: "sag-e2e", Port: 8444},
+		Server: config.Server{
+			TLSCert: config.SecretRef("sag-e2e-tls-cert"),
+			TLSKey:  config.SecretRef("sag-e2e-tls-key"),
+		},
+	}
+	out := deploy.Quadlet(cfg, deploy.RunOpts{Image: "img", ConfigSource: "c", RestartPolicy: "on-failure"})
+	if !strings.Contains(out, "Label=sag.instance=sag-e2e\n") {
+		t.Errorf("Quadlet missing Label= for named instance; got:\n%s", out)
+	}
+}
+
+func TestQuadletNoLabelForDefaultInstance(t *testing.T) {
+	out := deploy.Quadlet(loadDevCfg(t), devOpts())
+	if strings.Contains(out, "Label=") {
+		t.Errorf("Quadlet has Label= for default instance; got:\n%s", out)
 	}
 }

@@ -127,6 +127,9 @@ func RunArgs(cfg *config.Config, opts RunOpts) []string {
 	names := resolveInstance(cfg)
 
 	args := []string{"run", "-d", "--replace", "--pull=never", "--name", names.Container()}
+	if !names.IsDefault() {
+		args = append(args, "--label", names.Label())
+	}
 	args = append(args, "--log-driver", l.Driver)
 	args = append(args, "--log-opt", "max-size="+l.MaxSize)
 	args = append(args, p.SecurityArgs()...)
@@ -172,6 +175,9 @@ func Quadlet(cfg *config.Config, opts RunOpts) string {
 	fmt.Fprintln(&b)
 	fmt.Fprintln(&b, "[Container]")
 	fmt.Fprintln(&b, "ContainerName="+names.Container())
+	if !names.IsDefault() {
+		fmt.Fprintln(&b, "Label="+names.Label())
+	}
 	fmt.Fprintln(&b, "Image="+opts.Image)
 	fmt.Fprintln(&b, "Pull=never")
 	fmt.Fprintln(&b, "Exec=serve")

@@ -6,6 +6,7 @@ import (
 
 	"github.com/kanthorlabs/sag/internal/config"
 	"github.com/kanthorlabs/sag/internal/deploy"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/secret"
 )
 
@@ -135,6 +136,33 @@ func containsStr(s, sub string) bool {
 		}
 		return false
 	}()))
+}
+
+func namedCfg() *config.Config {
+	return &config.Config{
+		Instance: instance.Names{Name: "sag-e2e", Port: 8444},
+		Server: config.Server{
+			TLSCert: config.SecretRef("sag-e2e-tls-cert"),
+			TLSKey:  config.SecretRef("sag-e2e-tls-key"),
+		},
+	}
+}
+
+func TestRunArgsLabelForNamedInstance(t *testing.T) {
+	args := deploy.RunArgs(namedCfg(), deploy.RunOpts{Image: "img", ConfigSource: "c"})
+	labels := flagValues(args, "--label")
+	want := "sag.instance=sag-e2e"
+	if !slices.Contains(labels, want) {
+		t.Errorf("RunArgs --label = %v; want %q", labels, want)
+	}
+}
+
+func TestRunArgsNoLabelForDefaultInstance(t *testing.T) {
+	args := deploy.RunArgs(minCfg(t), deploy.RunOpts{Image: "img", ConfigSource: "c"})
+	labels := flagValues(args, "--label")
+	if len(labels) != 0 {
+		t.Errorf("RunArgs --label = %v; want none for default instance", labels)
+	}
 }
 
 func TestRunArgsNeverPull(t *testing.T) {
