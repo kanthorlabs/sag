@@ -74,13 +74,18 @@ func defaultBuildCfgNoLock() (service.Config, func(), error) {
 		return service.Config{}, noop, err
 	}
 	imageRef, _ := sagimage.Reference()
+	inst, err := loadInstanceNames(p.Cfg)
+	if err != nil {
+		return service.Config{}, noop, err
+	}
 	return service.Config{
-		Podman:  podman.Runner{Path: podmanPath},
-		CfgDir:  p.Cfg,
-		UID:     strconv.Itoa(os.Getuid()),
-		Home:    home,
-		BinPath: binPath,
-		Image:   imageRef,
+		Podman:   podman.Runner{Path: podmanPath},
+		CfgDir:   p.Cfg,
+		UID:      strconv.Itoa(os.Getuid()),
+		Home:     home,
+		BinPath:  binPath,
+		Image:    imageRef,
+		Instance: inst,
 	}, noop, nil
 }
 
