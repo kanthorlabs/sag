@@ -61,7 +61,7 @@ func TestCredentialCheckSendsCheckOperation(t *testing.T) {
 	std, _, _ := checkIO()
 	std.In = strings.NewReader(`{"value":"` + checkTestValue + `","tls_ca":"-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n"}`)
 
-	code := credentialCheck([]string{"--kind", "postgres", "--tls", "verify-full", "--via", "bastion", "--name", "orders"}, std)
+	code := resourceCheck([]string{"--kind", "postgres", "--tls", "verify-full", "--via", "bastion", "--name", "orders"}, std)
 	if code != ExitOK {
 		t.Fatalf("exit %d; want %d", code, ExitOK)
 	}
@@ -80,7 +80,7 @@ func TestCredentialCheckPrintsDaemonError(t *testing.T) {
 	std, _, errOut := checkIO()
 	std.In = strings.NewReader(`{"value":"` + checkTestValue + `","tls_ca":null}`)
 
-	code := credentialCheck([]string{"--kind", "postgres", "--tls", "disable"}, std)
+	code := resourceCheck([]string{"--kind", "postgres", "--tls", "disable"}, std)
 	if code != ExitFailure {
 		t.Fatalf("exit %d; want %d", code, ExitFailure)
 	}
@@ -96,7 +96,7 @@ func TestCredentialCheckWithoutDaemonFails(t *testing.T) {
 	std, _, errOut := checkIO()
 	std.In = strings.NewReader(`{"value":"` + checkTestValue + `","tls_ca":null}`)
 
-	code := credentialCheck([]string{"--kind", "postgres", "--tls", "disable"}, std)
+	code := resourceCheck([]string{"--kind", "postgres", "--tls", "disable"}, std)
 	if code != ExitFailure {
 		t.Fatalf("exit %d; want %d", code, ExitFailure)
 	}
@@ -110,9 +110,9 @@ func TestFixedErrorExit1(t *testing.T) {
 	std, _, errOut := checkIO()
 	std.In = strings.NewReader(`{"value":"` + marker + `", broken json here`)
 
-	code := credentialCheck([]string{"--kind", "postgres", "--tls", "disable"}, std)
+	code := resourceCheck([]string{"--kind", "postgres", "--tls", "disable"}, std)
 	if code != ExitFailure {
-		t.Fatalf("credentialCheck exit %d; want %d", code, ExitFailure)
+		t.Fatalf("resourceCheck exit %d; want %d", code, ExitFailure)
 	}
 	if strings.Contains(errOut.String(), marker) {
 		t.Errorf("stderr = %q; contains marker %q", errOut.String(), marker)
@@ -122,8 +122,8 @@ func TestFixedErrorExit1(t *testing.T) {
 func TestMissingFlagsExit2(t *testing.T) {
 	for _, args := range [][]string{{"--tls", "disable"}, {"--kind", "postgres"}, {}} {
 		std, _, _ := checkIO()
-		if code := credentialCheck(args, std); code != ExitUsage {
-			t.Errorf("credentialCheck(%v) exit %d; want %d", args, code, ExitUsage)
+		if code := resourceCheck(args, std); code != ExitUsage {
+			t.Errorf("resourceCheck(%v) exit %d; want %d", args, code, ExitUsage)
 		}
 	}
 }

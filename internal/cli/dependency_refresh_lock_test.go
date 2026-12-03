@@ -33,11 +33,11 @@ func TestCredentialRefreshExpiredDoesNotDeadlockOnHostLock(t *testing.T) {
 
 	done := make(chan int, 1)
 	std := refreshTestIO()
-	go func() { done <- callCredentialRefresh([]string{"--expired", "--quiet"}, std) }()
+	go func() { done <- callDependencyRefresh([]string{"--expired", "--quiet"}, std) }()
 	select {
 	case code := <-done:
 		if code != ExitOK {
-			t.Fatalf("callCredentialRefresh --expired = %d; want %d; stderr: %s", code, ExitOK, std.Err)
+			t.Fatalf("callDependencyRefresh --expired = %d; want %d; stderr: %s", code, ExitOK, std.Err)
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("credentialRefresh --expired did not return within 10 s; it waits on the host lock that it holds")

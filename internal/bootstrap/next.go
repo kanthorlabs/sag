@@ -13,7 +13,7 @@ import (
 func (d Deps) printEndpoint(ctx context.Context, s *State, as *agentRunState) error {
 	fmt.Fprintln(d.Print, s.Instance.MCPURL())
 
-	cmd := "sag credential create <name> --kind postgres"
+	cmd := "sag resource create <name> --kind postgres"
 	if len(as.completed) > 0 {
 		for _, c := range as.completed {
 			cmd += " --agent " + c.sub
@@ -60,7 +60,7 @@ func suggestCloudLogins(w io.Writer, s *State) {
 	}
 	for _, p := range profiles {
 		fmt.Fprintln(w, "info aws profile "+p+" found; to create a dependency:")
-		fmt.Fprintln(w, "info   sag credential create <dep> --kind aws-ssm --profile "+p+" --target <id> --region <region>")
+		fmt.Fprintln(w, "info   sag dependency create <dep> --kind aws-ssm --profile "+p+" --target <id> --region <region>")
 		fmt.Fprintln(w, "info   sag agent setup claude-code --login-hook yes")
 	}
 }
@@ -78,7 +78,7 @@ func printTailscaleSteps(w io.Writer, addr string) {
 		"Second machine steps:",
 		"1. Install sag (see docs/plan/dev-setup.md), without sag bootstrap.",
 		"2. Create <cfg> with mode 0700. Copy <cfg>/ca.pem of this machine to <cfg>/ca.pem on the second machine.",
-		"3. On this machine: sag credential create <name> --kind <kind> --agent <sub>",
+		"3. On this machine: sag resource create <name> --kind <kind> --agent <sub>",
 		"4. On this machine: sag jwt generate <sub>",
 		"5. On the second machine: sag agent setup <harness> --url https://" + addr + ":8443/mcp --sub <sub>",
 		"6. After each certificate renewal, copy <cfg>/ca.pem again.",

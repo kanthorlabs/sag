@@ -1,0 +1,4 @@
+exit:0
+--- stdout ---
+usage: sag resource delete <name>
+--- stderr ---

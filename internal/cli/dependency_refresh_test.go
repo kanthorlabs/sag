@@ -81,7 +81,7 @@ func TestRefreshExpiredQuiet(t *testing.T) {
 
 		var outBuf, errBuf bytes.Buffer
 		std := IO{Out: &outBuf, Err: &errBuf}
-		code := callCredentialRefresh([]string{"--expired", "--quiet"}, std)
+		code := callDependencyRefresh([]string{"--expired", "--quiet"}, std)
 		if code != ExitOK {
 			t.Fatalf("want ExitOK, got %d (err: %s)", code, errBuf.String())
 		}
@@ -114,7 +114,7 @@ func TestRefreshExpiredQuiet(t *testing.T) {
 
 		var outBuf, errBuf bytes.Buffer
 		std := IO{Out: &outBuf, Err: &errBuf}
-		code := callCredentialRefresh([]string{"--expired", "--quiet"}, std)
+		code := callDependencyRefresh([]string{"--expired", "--quiet"}, std)
 		if code != ExitRefusal {
 			t.Fatalf("want ExitRefusal (3), got %d (stdout=%q stderr=%q)", code, outBuf.String(), errBuf.String())
 		}

@@ -25,7 +25,7 @@ var ErrNotFound = errors.New("not found")
 
 var ErrLoginRequired = errors.New(StateLoginRequired)
 
-const LoginCommand = "sag credential refresh --expired"
+const LoginCommand = "sag dependency refresh --expired"
 
 type Entry struct {
 	Name                        string `json:"name"`

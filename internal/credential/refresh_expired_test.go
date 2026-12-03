@@ -193,7 +193,7 @@ func TestRefreshExpiredNoTerminalLoginFails(t *testing.T) {
 		if !strings.HasPrefix(err.Error(), "refuse login aws/myprofile") {
 			t.Fatalf("error must start with 'refuse login aws/myprofile'; got: %q", err.Error())
 		}
-		if !strings.Contains(err.Error(), "run sag credential refresh --expired on a terminal") {
+		if !strings.Contains(err.Error(), "run sag dependency refresh --expired on a terminal") {
 			t.Fatalf("error must contain terminal hint; got: %q", err.Error())
 		}
 		if len(store.puts) != 0 {

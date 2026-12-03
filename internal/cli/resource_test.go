@@ -17,53 +17,60 @@ import (
 	"github.com/kanthorlabs/sag/internal/service"
 )
 
-func callCredentialList(args []string, std IO) int {
-	fs := credentialListNewFlags()
+func callResourceList(args []string, std IO) int {
+	fs := resourceListNewFlags()
 	positionals, _ := parseInterspersed(fs, args)
-	return credentialListRun(fs, positionals, std)
+	return resourceListRun(fs, positionals, std)
 }
 
-func callCredentialInspect(args []string, std IO) int {
-	fs := credentialInspectNewFlags()
+func callResourceInspect(args []string, std IO) int {
+	fs := resourceInspectNewFlags()
 	positionals, _ := parseInterspersed(fs, args)
-	return credentialInspectRun(fs, positionals, std)
+	return resourceInspectRun(fs, positionals, std)
 }
 
-func callCredentialDelete(args []string, std IO) int {
-	return credentialDeleteRun(nil, args, std)
+func callResourceDelete(args []string, std IO) int {
+	return resourceDeleteRun(nil, args, std)
 }
 
-func callCredentialCreate(args []string, std IO) int {
-	fs := credentialCreateNewFlags()
+func callResourceCreate(args []string, std IO) int {
+	fs := resourceCreateNewFlags()
 	positionals, _ := parseInterspersed(fs, args)
-	return credentialCreateRun(fs, positionals, std)
+	return resourceCreateRun(fs, positionals, std)
 }
 
-func callCredentialRefresh(args []string, std IO) int {
-	fs := credentialRefreshNewFlags()
+func callDependencyRefresh(args []string, std IO) int {
+	fs := dependencyRefreshNewFlags()
 	positionals, _ := parseInterspersed(fs, args)
-	return credentialRefreshRun(fs, positionals, std)
+	return dependencyRefreshRun(fs, positionals, std)
 }
 
-func callCredentialLogin(args []string, std IO) int {
+func callDependencyLogin(args []string, std IO) int {
 	for _, tc := range treeCmds {
-		if len(tc.path) == 2 && tc.path[0] == "credential" && tc.path[1] == "login" {
+		if len(tc.path) == 2 && tc.path[0] == "dependency" && tc.path[1] == "login" {
 			return dispatchTree(tc, args, std)
 		}
 	}
-	panic("credential login not found in tree")
+	panic("dependency login not found in tree")
 }
 
-func callCredentialUpdate(args []string, std IO) int {
-	fs := credentialUpdateNewFlags()
+func callResourceUpdate(args []string, std IO) int {
+	fs := resourceUpdateNewFlags()
 	positionals, _ := parseInterspersed(fs, args)
-	return credentialUpdateRun(fs, positionals, std)
+	return resourceUpdateRun(fs, positionals, std)
 }
 
 func fakeRunnerCfg() service.Config {
 	return service.Config{
 		Podman: podman.Runner{Path: "/dev/null"},
 		CfgDir: "/tmp/fakecfg",
+	}
+}
+
+func fakeRunnerCfgDir(cfgDir string) service.Config {
+	return service.Config{
+		Podman: podman.Runner{Path: "/dev/null"},
+		CfgDir: cfgDir,
 	}
 }
 
@@ -94,7 +101,7 @@ func withFakeInspect(t *testing.T, entry credential.Entry, err error) {
 	t.Cleanup(func() { runCredentialInspect = old })
 }
 
-func TestCredentialListJSONEnvelope(t *testing.T) {
+func TestResourceListJSONEnvelope(t *testing.T) {
 	entries := []credential.Entry{
 		{Name: "mydb", Kind: "postgres", TLS: "disable", Agents: []string{"agent-a"}},
 	}
@@ -110,26 +117,26 @@ func TestCredentialListJSONEnvelope(t *testing.T) {
 		Mode:       ModeHost,
 	}
 
-	code := callCredentialList([]string{"--json"}, std)
+	code := callResourceList([]string{"--json"}, std)
 	if code != ExitOK {
-		t.Fatalf("credentialList --json = %d; want %d", code, ExitOK)
+		t.Fatalf("resourceList --json = %d; want %d", code, ExitOK)
 	}
 
 	var result struct {
-		Credentials []map[string]any `json:"credentials"`
+		Resources []map[string]any `json:"resources"`
 	}
 	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
 		t.Fatalf("parse JSON: %v\noutput: %s", err, out.String())
 	}
-	if len(result.Credentials) != 1 {
-		t.Fatalf("want 1 credential, got %d", len(result.Credentials))
+	if len(result.Resources) != 1 {
+		t.Fatalf("want 1 resource, got %d", len(result.Resources))
 	}
-	if result.Credentials[0]["name"] != "mydb" {
-		t.Errorf("want name=mydb, got %v", result.Credentials[0]["name"])
+	if result.Resources[0]["name"] != "mydb" {
+		t.Errorf("want name=mydb, got %v", result.Resources[0]["name"])
 	}
 }
 
-func TestCredentialListExitOnError(t *testing.T) {
+func TestResourceListExitOnError(t *testing.T) {
 	withFakeNoLockCfg(t, fakeRunnerCfg())
 	withFakeList(t, nil, errors.New("storage unavailable"))
 
@@ -140,13 +147,13 @@ func TestCredentialListExitOnError(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	code := callCredentialList([]string{"--json"}, std)
+	code := callResourceList([]string{"--json"}, std)
 	if code != ExitFailure {
-		t.Fatalf("credentialList with error = %d; want %d", code, ExitFailure)
+		t.Fatalf("resourceList with error = %d; want %d", code, ExitFailure)
 	}
 }
 
-func TestCredentialInspectJSONObject(t *testing.T) {
+func TestResourceInspectJSONObject(t *testing.T) {
 	entry := credential.Entry{
 		Name: "mydb", Kind: "postgres", TLS: "disable", Agents: []string{"agent-a"},
 	}
@@ -162,9 +169,9 @@ func TestCredentialInspectJSONObject(t *testing.T) {
 		Mode:       ModeHost,
 	}
 
-	code := callCredentialInspect([]string{"mydb", "--json"}, std)
+	code := callResourceInspect([]string{"mydb", "--json"}, std)
 	if code != ExitOK {
-		t.Fatalf("credentialInspect --json = %d; want %d", code, ExitOK)
+		t.Fatalf("resourceInspect --json = %d; want %d", code, ExitOK)
 	}
 
 	var result map[string]any
@@ -176,7 +183,7 @@ func TestCredentialInspectJSONObject(t *testing.T) {
 	}
 }
 
-func TestCredentialInspectNotFoundExitsFailure(t *testing.T) {
+func TestResourceInspectNotFoundExitsFailure(t *testing.T) {
 	withFakeNoLockCfg(t, fakeRunnerCfg())
 	withFakeInspect(t, credential.Entry{}, fmt.Errorf("resource unknown not found: %w", credential.ErrResourceNotFound))
 
@@ -189,9 +196,9 @@ func TestCredentialInspectNotFoundExitsFailure(t *testing.T) {
 		Mode:       ModeHost,
 	}
 
-	code := callCredentialInspect([]string{"unknown", "--json"}, std)
+	code := callResourceInspect([]string{"unknown", "--json"}, std)
 	if code != ExitFailure {
-		t.Fatalf("credentialInspect not-found = %d; want %d", code, ExitFailure)
+		t.Fatalf("resourceInspect not-found = %d; want %d", code, ExitFailure)
 	}
 	wantLine := "sag: resource unknown not found"
 	if !strings.Contains(errOut.String(), wantLine) {
@@ -199,31 +206,31 @@ func TestCredentialInspectNotFoundExitsFailure(t *testing.T) {
 	}
 }
 
-func TestCredentialCreateMissingNameExitsUsage(t *testing.T) {
+func TestResourceCreateMissingNameExitsUsage(t *testing.T) {
 	std, _ := hostIO()
-	code := callCredentialCreate([]string{}, std)
+	code := callResourceCreate([]string{}, std)
 	if code != ExitUsage {
-		t.Fatalf("callCredentialCreate (no args) = %d; want %d", code, ExitUsage)
+		t.Fatalf("callResourceCreate (no args) = %d; want %d", code, ExitUsage)
 	}
 }
 
-func TestCredentialCreateMissingKindExitsUsage(t *testing.T) {
+func TestResourceCreateMissingKindExitsUsage(t *testing.T) {
 	std, _ := hostIO()
-	code := callCredentialCreate([]string{"mydb"}, std)
+	code := callResourceCreate([]string{"mydb"}, std)
 	if code != ExitUsage {
-		t.Fatalf("callCredentialCreate (no --kind) = %d; want %d", code, ExitUsage)
+		t.Fatalf("callResourceCreate (no --kind) = %d; want %d", code, ExitUsage)
 	}
 }
 
-func TestCredentialCreateBadTLSExitsUsage(t *testing.T) {
+func TestResourceCreateBadTLSExitsUsage(t *testing.T) {
 	std, _ := hostIO()
-	code := callCredentialCreate([]string{"mydb", "--kind", "postgres", "--tls", "badmode"}, std)
+	code := callResourceCreate([]string{"mydb", "--kind", "postgres", "--tls", "badmode"}, std)
 	if code != ExitUsage {
-		t.Fatalf("callCredentialCreate (bad --tls) = %d; want %d", code, ExitUsage)
+		t.Fatalf("callResourceCreate (bad --tls) = %d; want %d", code, ExitUsage)
 	}
 }
 
-func TestCredentialListAndInspectPassCAPem(t *testing.T) {
+func TestResourceListAndInspectPassCAPem(t *testing.T) {
 	withFakeNoLockCfg(t, fakeRunnerCfg())
 	var listCA, inspectCA string
 	oldList, oldInspect := runCredentialList, runCredentialInspect
@@ -244,8 +251,8 @@ func TestCredentialListAndInspectPassCAPem(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	callCredentialList(nil, std)
-	callCredentialInspect([]string{"mydb"}, std)
+	callResourceList(nil, std)
+	callResourceInspect([]string{"mydb"}, std)
 
 	wantList := filepath.Join("/tmp/fakecfg", "ca.pem")
 	if listCA != wantList {
@@ -256,17 +263,17 @@ func TestCredentialListAndInspectPassCAPem(t *testing.T) {
 	}
 }
 
-func TestCredentialCreateDefaultTLSIsVerifyFull(t *testing.T) {
-	fs := credentialCreateNewFlags()
+func TestResourceCreateDefaultTLSIsVerifyFull(t *testing.T) {
+	fs := resourceCreateNewFlags()
 	_, _ = parseInterspersed(fs, []string{"mydb", "--kind", "postgres"})
 	if got := fs.Lookup("tls").Value.String(); got != "verify-full" {
 		t.Errorf("default TLS = %q; want verify-full", got)
 	}
 }
 
-func TestCredentialCreateBackendFlag(t *testing.T) {
+func TestResourceCreateBackendFlag(t *testing.T) {
 	for _, be := range []string{"", "podman", "aws-sm"} {
-		fs := credentialCreateNewFlags()
+		fs := resourceCreateNewFlags()
 		args := []string{"mydb", "--kind", "postgres"}
 		if be != "" {
 			args = append(args, "--backend", be)
@@ -276,12 +283,12 @@ func TestCredentialCreateBackendFlag(t *testing.T) {
 		}
 	}
 	std, _ := hostIO()
-	if code := callCredentialCreate([]string{"mydb", "--kind", "postgres", "--backend", "secret"}, std); code != ExitUsage {
+	if code := callResourceCreate([]string{"mydb", "--kind", "postgres", "--backend", "secret"}, std); code != ExitUsage {
 		t.Errorf("--backend secret: want ExitUsage, got %d", code)
 	}
 }
 
-func TestCredentialListDoesNotUseLock(t *testing.T) {
+func TestResourceListDoesNotUseLock(t *testing.T) {
 	lockCalled := false
 	withFakeNoLockCfg(t, fakeRunnerCfg())
 
@@ -301,13 +308,13 @@ func TestCredentialListDoesNotUseLock(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	callCredentialList(nil, std)
+	callResourceList(nil, std)
 	if lockCalled {
-		t.Error("credentialList called the locking buildCfgFn; it must use buildCfgNoLockFn")
+		t.Error("resourceList called the locking buildCfgFn; it must use buildCfgNoLockFn")
 	}
 }
 
-func TestCredentialInspectDoesNotUseLock(t *testing.T) {
+func TestResourceInspectDoesNotUseLock(t *testing.T) {
 	lockCalled := false
 	withFakeNoLockCfg(t, fakeRunnerCfg())
 
@@ -327,13 +334,13 @@ func TestCredentialInspectDoesNotUseLock(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	callCredentialInspect([]string{"mydb"}, std)
+	callResourceInspect([]string{"mydb"}, std)
 	if lockCalled {
-		t.Error("credentialInspect called the locking buildCfgFn; it must use buildCfgNoLockFn")
+		t.Error("resourceInspect called the locking buildCfgFn; it must use buildCfgNoLockFn")
 	}
 }
 
-func TestCredentialListTextAllFields(t *testing.T) {
+func TestResourceListTextAllFields(t *testing.T) {
 	ts := time.Date(2024, 1, 15, 10, 30, 0, 0, time.UTC)
 	trueBool := true
 	falseBool := false
@@ -368,9 +375,9 @@ func TestCredentialListTextAllFields(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	code := callCredentialList(nil, std)
+	code := callResourceList(nil, std)
 	if code != ExitOK {
-		t.Fatalf("credentialList = %d; want 0", code)
+		t.Fatalf("resourceList = %d; want 0", code)
 	}
 
 	got := out.String()
@@ -394,7 +401,7 @@ func TestCredentialListTextAllFields(t *testing.T) {
 	}
 }
 
-func TestCredentialInspectTextContainerRunning(t *testing.T) {
+func TestResourceInspectTextContainerRunning(t *testing.T) {
 	trueBool := true
 	entry := credential.Entry{
 		Name:             "mydb",
@@ -414,9 +421,9 @@ func TestCredentialInspectTextContainerRunning(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	code := callCredentialInspect([]string{"mydb"}, std)
+	code := callResourceInspect([]string{"mydb"}, std)
 	if code != ExitOK {
-		t.Fatalf("credentialInspect = %d; want 0", code)
+		t.Fatalf("resourceInspect = %d; want 0", code)
 	}
 
 	got := out.String()
@@ -428,7 +435,7 @@ func TestCredentialInspectTextContainerRunning(t *testing.T) {
 	}
 }
 
-func TestCredentialListTextNullFields(t *testing.T) {
+func TestResourceListTextNullFields(t *testing.T) {
 	entries := []credential.Entry{
 		{
 			Name:    "mydb",
@@ -449,7 +456,7 @@ func TestCredentialListTextNullFields(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	callCredentialList(nil, std)
+	callResourceList(nil, std)
 
 	got := out.String()
 	nullCount := strings.Count(got, "-")
@@ -458,7 +465,7 @@ func TestCredentialListTextNullFields(t *testing.T) {
 	}
 }
 
-func TestCredentialInspectTextNullSecretFields(t *testing.T) {
+func TestResourceInspectTextNullSecretFields(t *testing.T) {
 	entry := credential.Entry{
 		Name:    "mydb",
 		Kind:    "postgres",
@@ -477,7 +484,7 @@ func TestCredentialInspectTextNullSecretFields(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	callCredentialInspect([]string{"mydb"}, std)
+	callResourceInspect([]string{"mydb"}, std)
 
 	got := out.String()
 	nullCount := strings.Count(got, "-")
@@ -486,7 +493,7 @@ func TestCredentialInspectTextNullSecretFields(t *testing.T) {
 	}
 }
 
-func TestCredentialListEmptyPrintsNoCredentials(t *testing.T) {
+func TestResourceListEmptyPrintsNoResources(t *testing.T) {
 	withFakeNoLockCfg(t, fakeRunnerCfg())
 	withFakeList(t, nil, nil)
 
@@ -498,17 +505,17 @@ func TestCredentialListEmptyPrintsNoCredentials(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	code := callCredentialList(nil, std)
+	code := callResourceList(nil, std)
 	if code != ExitOK {
-		t.Fatalf("credentialList (empty) = %d; want 0", code)
+		t.Fatalf("resourceList (empty) = %d; want 0", code)
 	}
 	got := out.String()
-	if !strings.Contains(got, "no credentials") {
-		t.Errorf("empty list: want 'no credentials'; got %q", got)
+	if !strings.Contains(got, "no resources") {
+		t.Errorf("empty list: want 'no resources'; got %q", got)
 	}
 }
 
-func TestCredentialInspectPrettyBlockFields(t *testing.T) {
+func TestResourceInspectPrettyBlockFields(t *testing.T) {
 	ts := time.Date(2024, 3, 10, 8, 0, 0, 0, time.UTC)
 	trueBool := true
 	falseBool := false
@@ -542,9 +549,9 @@ func TestCredentialInspectPrettyBlockFields(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	code := callCredentialInspect([]string{"mydb"}, std)
+	code := callResourceInspect([]string{"mydb"}, std)
 	if code != ExitOK {
-		t.Fatalf("credentialInspect = %d; want 0", code)
+		t.Fatalf("resourceInspect = %d; want 0", code)
 	}
 
 	got := out.String()
@@ -565,7 +572,7 @@ func TestCredentialInspectPrettyBlockFields(t *testing.T) {
 	}
 }
 
-func TestCredentialListJSONUnchanged(t *testing.T) {
+func TestResourceListJSONUnchanged(t *testing.T) {
 	ts := time.Date(2024, 3, 10, 8, 0, 0, 0, time.UTC)
 	trueBool := true
 	entries := []credential.Entry{
@@ -588,21 +595,21 @@ func TestCredentialListJSONUnchanged(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	code := callCredentialList([]string{"--json"}, std)
+	code := callResourceList([]string{"--json"}, std)
 	if code != ExitOK {
-		t.Fatalf("credentialList --json = %d; want 0", code)
+		t.Fatalf("resourceList --json = %d; want 0", code)
 	}
 
 	var result struct {
-		Credentials []map[string]any `json:"credentials"`
+		Resources []map[string]any `json:"resources"`
 	}
 	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
 		t.Fatalf("parse JSON: %v\noutput: %s", err, out.String())
 	}
-	if len(result.Credentials) != 1 {
-		t.Fatalf("want 1 credential; got %d", len(result.Credentials))
+	if len(result.Resources) != 1 {
+		t.Fatalf("want 1 resource; got %d", len(result.Resources))
 	}
-	c := result.Credentials[0]
+	c := result.Resources[0]
 	for _, key := range []string{"name", "kind", "tls", "agents", "secrets", "description"} {
 		if _, ok := c[key]; !ok {
 			t.Errorf("--json list entry missing key %q", key)
@@ -616,7 +623,7 @@ func TestCredentialListJSONUnchanged(t *testing.T) {
 	}
 }
 
-func TestCredentialInspectJSONUnchanged(t *testing.T) {
+func TestResourceInspectJSONUnchanged(t *testing.T) {
 	trueBool := true
 	entry := credential.Entry{
 		Name:             "mydb",
@@ -636,9 +643,9 @@ func TestCredentialInspectJSONUnchanged(t *testing.T) {
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
 	}
-	code := callCredentialInspect([]string{"mydb", "--json"}, std)
+	code := callResourceInspect([]string{"mydb", "--json"}, std)
 	if code != ExitOK {
-		t.Fatalf("credentialInspect --json = %d; want 0", code)
+		t.Fatalf("resourceInspect --json = %d; want 0", code)
 	}
 
 	var result map[string]any
@@ -662,5 +669,47 @@ func hostStd() IO {
 		Err:        io.Discard,
 		IsTerminal: func(any) bool { return false },
 		Mode:       ModeHost,
+	}
+}
+
+func TestResourceCreateAWSSSMRefusal(t *testing.T) {
+	errOut := &bytes.Buffer{}
+	std := IO{
+		In:         strings.NewReader(""),
+		Out:        &bytes.Buffer{},
+		Err:        errOut,
+		IsTerminal: func(any) bool { return false },
+		Mode:       ModeHost,
+	}
+	code := callResourceCreate([]string{"bastion", "--kind", "aws-ssm"}, std)
+	if code != ExitUsage {
+		t.Fatalf("resource create --kind aws-ssm = %d; want ExitUsage", code)
+	}
+	if !strings.Contains(errOut.String(), "dependency kind") {
+		t.Errorf("stderr = %q; want 'dependency kind' message", errOut.String())
+	}
+}
+
+func TestResourceInspectDepNameExitsFailure(t *testing.T) {
+	cfgDir, cleanup := setupDepListTest(t)
+	defer cleanup()
+
+	withFakeNoLockCfg(t, fakeRunnerCfgDir(cfgDir))
+	withFakeInspect(t, credential.Entry{}, credential.ErrResourceNotFound)
+
+	errOut := &bytes.Buffer{}
+	std := IO{
+		In:         strings.NewReader(""),
+		Out:        &bytes.Buffer{},
+		Err:        errOut,
+		IsTerminal: func(any) bool { return false },
+		Mode:       ModeHost,
+	}
+	code := callResourceInspect([]string{"bastion"}, std)
+	if code != ExitFailure {
+		t.Fatalf("resource inspect <dep-name> = %d; want ExitFailure", code)
+	}
+	if !strings.Contains(errOut.String(), "resource bastion not found") {
+		t.Errorf("stderr = %q; want 'resource bastion not found'", errOut.String())
 	}
 }

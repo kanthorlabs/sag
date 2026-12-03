@@ -30,7 +30,7 @@ func TestSSOExpiredErrorText(t *testing.T) {
 	if err == nil {
 		t.Fatal("Start must return error when SSO is expired")
 	}
-	want := "aws sso session expired; run sag credential refresh bastion"
+	want := "aws sso session expired; run sag dependency refresh bastion"
 	if !strings.Contains(err.Error(), want) {
 		t.Fatalf("Start error = %q; want it to contain %q", err.Error(), want)
 	}
@@ -69,7 +69,7 @@ func TestOIDCAuthErrorStartText(t *testing.T) {
 	if err == nil {
 		t.Fatal("Start must return error when OIDC returns 401")
 	}
-	want := "aws sso session expired; run sag credential refresh bastion"
+	want := "aws sso session expired; run sag dependency refresh bastion"
 	if err.Error() != want {
 		t.Fatalf("Start error = %q; want %q", err.Error(), want)
 	}

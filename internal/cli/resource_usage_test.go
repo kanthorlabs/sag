@@ -36,28 +36,28 @@ func depFlagSet() *flag.FlagSet {
 	return fs
 }
 
-func TestCredentialCreateResourceUsageContainsAllFlags(t *testing.T) {
+func TestResourceCreateUsageContainsAllFlags(t *testing.T) {
 	fs := resourceFlagSet()
 	fs.VisitAll(func(f *flag.Flag) {
 		needle := "--" + f.Name
-		if !strings.Contains(credentialCreateResourceUsage, needle) {
+		if !strings.Contains(resourceCreateUsage, needle) {
 			t.Errorf("resource usage text missing %s", needle)
 		}
 	})
 }
 
-func TestCredentialCreateDepUsageContainsAllFlags(t *testing.T) {
+func TestDependencyCreateUsageContainsAllFlags(t *testing.T) {
 	fs := depFlagSet()
 	fs.VisitAll(func(f *flag.Flag) {
 		needle := "--" + f.Name
-		if !strings.Contains(credentialCreateDepUsage, needle) {
+		if !strings.Contains(dependencyCreateUsage, needle) {
 			t.Errorf("dep usage text missing %s", needle)
 		}
 	})
 }
 
-func TestCredentialCreateDepUsageDoesNotContainTarget(t *testing.T) {
-	if strings.Contains(credentialCreateDepUsage, "--target") {
+func TestDependencyCreateUsageDoesNotContainTarget(t *testing.T) {
+	if strings.Contains(dependencyCreateUsage, "--target") {
 		t.Skip("--target is intentionally in dep usage; this test verifies the value is placeholder only")
 	}
 }

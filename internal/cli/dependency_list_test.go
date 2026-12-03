@@ -49,11 +49,9 @@ func setupDepListTest(t *testing.T) (cfgDir string, cleanup func()) {
 		return map[string]string{"bastion": "ready"}
 	}
 	oldListDeps := runListDeps
-	oldList := runCredentialList
 	return cfgDir, func() {
 		fetchDepStatesFn = oldFetchFn
 		runListDeps = oldListDeps
-		runCredentialList = oldList
 	}
 }
 
@@ -69,7 +67,19 @@ func newDepListIO() (IO, *bytes.Buffer, *bytes.Buffer) {
 	}, outBuf, errBuf
 }
 
-func TestCredentialListDepsSection(t *testing.T) {
+func callDependencyList(args []string, std IO) int {
+	fs := dependencyListNewFlags()
+	positionals, _ := parseInterspersed(fs, args)
+	return dependencyListRun(fs, positionals, std)
+}
+
+func callDependencyInspect(args []string, std IO) int {
+	fs := dependencyInspectNewFlags()
+	positionals, _ := parseInterspersed(fs, args)
+	return dependencyInspectRun(fs, positionals, std)
+}
+
+func TestDependencyListShowsDep(t *testing.T) {
 	cfgDir, cleanup := setupDepListTest(t)
 	defer cleanup()
 
@@ -77,19 +87,13 @@ func TestCredentialListDepsSection(t *testing.T) {
 		Podman: podman.Runner{Path: "/dev/null"},
 		CfgDir: cfgDir,
 	})
-	withFakeList(t, []credential.Entry{
-		{Name: "db", Kind: "postgres", TLS: "disable", Agents: []string{"claude-code"}},
-	}, nil)
 
 	std, out, _ := newDepListIO()
-	code := callCredentialList(nil, std)
+	code := callDependencyList(nil, std)
 	if code != ExitOK {
-		t.Fatalf("credentialList = %d; want %d", code, ExitOK)
+		t.Fatalf("dependencyList = %d; want %d", code, ExitOK)
 	}
 	text := out.String()
-	if !strings.Contains(text, "dependencies") {
-		t.Errorf("output missing 'dependencies' section:\n%s", text)
-	}
 	if !strings.Contains(text, "bastion") {
 		t.Errorf("output missing dep name 'bastion':\n%s", text)
 	}
@@ -98,7 +102,7 @@ func TestCredentialListDepsSection(t *testing.T) {
 	}
 }
 
-func TestCredentialListNoCredsNoDeps(t *testing.T) {
+func TestDependencyListEmptyPrintsNoDependencies(t *testing.T) {
 	cfgDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(cfgDir, "sag.yaml"), []byte(`version: 1
 server:
@@ -111,43 +115,18 @@ server:
 		Podman: podman.Runner{Path: "/dev/null"},
 		CfgDir: cfgDir,
 	})
-	withFakeList(t, nil, nil)
 
 	std, out, _ := newDepListIO()
-	code := callCredentialList(nil, std)
+	code := callDependencyList(nil, std)
 	if code != ExitOK {
-		t.Fatalf("credentialList = %d; want %d", code, ExitOK)
+		t.Fatalf("dependencyList = %d; want %d", code, ExitOK)
 	}
-	if !strings.Contains(out.String(), "no credentials") {
-		t.Errorf("expected 'no credentials', got: %s", out.String())
+	if !strings.Contains(out.String(), "no dependencies") {
+		t.Errorf("expected 'no dependencies', got: %s", out.String())
 	}
 }
 
-func TestCredentialListNoCreditHasDeps(t *testing.T) {
-	cfgDir, cleanup := setupDepListTest(t)
-	defer cleanup()
-
-	withFakeNoLockCfg(t, service.Config{
-		Podman: podman.Runner{Path: "/dev/null"},
-		CfgDir: cfgDir,
-	})
-	withFakeList(t, nil, nil)
-
-	std, out, _ := newDepListIO()
-	code := callCredentialList(nil, std)
-	if code != ExitOK {
-		t.Fatalf("credentialList = %d; want %d", code, ExitOK)
-	}
-	text := out.String()
-	if strings.Contains(text, "no credentials") {
-		t.Errorf("should not print 'no credentials' when deps exist:\n%s", text)
-	}
-	if !strings.Contains(text, "dependencies") {
-		t.Errorf("missing 'dependencies' section:\n%s", text)
-	}
-}
-
-func TestCredentialListDepsStateUnknownWhenDaemonUnreachable(t *testing.T) {
+func TestDependencyListStateUnknownWhenDaemonUnreachable(t *testing.T) {
 	cfgDir, cleanup := setupDepListTest(t)
 	defer cleanup()
 
@@ -159,19 +138,18 @@ func TestCredentialListDepsStateUnknownWhenDaemonUnreachable(t *testing.T) {
 		Podman: podman.Runner{Path: "/dev/null"},
 		CfgDir: cfgDir,
 	})
-	withFakeList(t, nil, nil)
 
 	std, out, _ := newDepListIO()
-	code := callCredentialList(nil, std)
+	code := callDependencyList(nil, std)
 	if code != ExitOK {
-		t.Fatalf("credentialList = %d; want ExitOK", code)
+		t.Fatalf("dependencyList = %d; want ExitOK", code)
 	}
 	if !strings.Contains(out.String(), "unknown") {
 		t.Errorf("expected state 'unknown' when daemon unreachable:\n%s", out.String())
 	}
 }
 
-func TestCredentialListDepTargetNeverInTextOrJSON(t *testing.T) {
+func TestDependencyListTargetNeverInOutput(t *testing.T) {
 	cfgDir, cleanup := setupDepListTest(t)
 	defer cleanup()
 
@@ -179,24 +157,23 @@ func TestCredentialListDepTargetNeverInTextOrJSON(t *testing.T) {
 		Podman: podman.Runner{Path: "/dev/null"},
 		CfgDir: cfgDir,
 	})
-	withFakeList(t, nil, nil)
 
 	const targetValue = "i-0123456789abcdef0"
 
 	stdText, outText, _ := newDepListIO()
-	callCredentialList(nil, stdText)
+	callDependencyList(nil, stdText)
 	if strings.Contains(outText.String(), targetValue) {
 		t.Errorf("target value appeared in text output:\n%s", outText.String())
 	}
 
 	stdJSON, outJSON, _ := newDepListIO()
-	callCredentialList([]string{"--json"}, stdJSON)
+	callDependencyList([]string{"--json"}, stdJSON)
 	if strings.Contains(outJSON.String(), targetValue) {
 		t.Errorf("target value appeared in JSON output:\n%s", outJSON.String())
 	}
 }
 
-func TestCredentialListDepsJSONFormat(t *testing.T) {
+func TestDependencyListJSONFormat(t *testing.T) {
 	cfgDir, cleanup := setupDepListTest(t)
 	defer cleanup()
 
@@ -204,18 +181,14 @@ func TestCredentialListDepsJSONFormat(t *testing.T) {
 		Podman: podman.Runner{Path: "/dev/null"},
 		CfgDir: cfgDir,
 	})
-	withFakeList(t, []credential.Entry{
-		{Name: "db", Kind: "postgres", TLS: "disable", Agents: []string{"claude-code"}},
-	}, nil)
 
 	std, out, _ := newDepListIO()
-	code := callCredentialList([]string{"--json"}, std)
+	code := callDependencyList([]string{"--json"}, std)
 	if code != ExitOK {
-		t.Fatalf("credentialList --json = %d; want %d", code, ExitOK)
+		t.Fatalf("dependencyList --json = %d; want %d", code, ExitOK)
 	}
 
 	var result struct {
-		Credentials  []map[string]any `json:"credentials"`
 		Dependencies []map[string]any `json:"dependencies"`
 	}
 	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
@@ -238,7 +211,7 @@ func TestCredentialListDepsJSONFormat(t *testing.T) {
 	}
 }
 
-func TestCredentialListDepsJSONUsedBy(t *testing.T) {
+func TestDependencyListJSONUsedBy(t *testing.T) {
 	cfgDir, cleanup := setupDepListTest(t)
 	defer cleanup()
 
@@ -246,10 +219,9 @@ func TestCredentialListDepsJSONUsedBy(t *testing.T) {
 		Podman: podman.Runner{Path: "/dev/null"},
 		CfgDir: cfgDir,
 	})
-	withFakeList(t, nil, nil)
 
 	std, out, _ := newDepListIO()
-	callCredentialList([]string{"--json"}, std)
+	callDependencyList([]string{"--json"}, std)
 
 	var result struct {
 		Dependencies []map[string]any `json:"dependencies"`
@@ -266,7 +238,7 @@ func TestCredentialListDepsJSONUsedBy(t *testing.T) {
 	}
 }
 
-func TestCredentialInspectDep(t *testing.T) {
+func TestDependencyInspect(t *testing.T) {
 	cfgDir, cleanup := setupDepListTest(t)
 	defer cleanup()
 
@@ -277,9 +249,9 @@ func TestCredentialInspectDep(t *testing.T) {
 	withFakeInspect(t, credential.Entry{}, credential.ErrResourceNotFound)
 
 	std, out, _ := newDepListIO()
-	code := callCredentialInspect([]string{"bastion"}, std)
+	code := callDependencyInspect([]string{"bastion"}, std)
 	if code != ExitOK {
-		t.Fatalf("credentialInspect bastion = %d; want %d", code, ExitOK)
+		t.Fatalf("dependencyInspect bastion = %d; want %d", code, ExitOK)
 	}
 	text := out.String()
 	if !strings.Contains(text, "bastion") {
@@ -293,7 +265,7 @@ func TestCredentialInspectDep(t *testing.T) {
 	}
 }
 
-func TestCredentialInspectDepTargetNeverInOutput(t *testing.T) {
+func TestDependencyInspectTargetNeverInOutput(t *testing.T) {
 	cfgDir, cleanup := setupDepListTest(t)
 	defer cleanup()
 
@@ -306,19 +278,19 @@ func TestCredentialInspectDepTargetNeverInOutput(t *testing.T) {
 	const targetValue = "i-0123456789abcdef0"
 
 	stdText, outText, _ := newDepListIO()
-	callCredentialInspect([]string{"bastion"}, stdText)
+	callDependencyInspect([]string{"bastion"}, stdText)
 	if strings.Contains(outText.String(), targetValue) {
 		t.Errorf("target in text output: %s", outText.String())
 	}
 
 	stdJSON, outJSON, _ := newDepListIO()
-	callCredentialInspect([]string{"bastion", "--json"}, stdJSON)
+	callDependencyInspect([]string{"bastion", "--json"}, stdJSON)
 	if strings.Contains(outJSON.String(), targetValue) {
 		t.Errorf("target in JSON output: %s", outJSON.String())
 	}
 }
 
-func TestCredentialInspectDepJSONFields(t *testing.T) {
+func TestDependencyInspectJSONFields(t *testing.T) {
 	cfgDir, cleanup := setupDepListTest(t)
 	defer cleanup()
 
@@ -329,9 +301,9 @@ func TestCredentialInspectDepJSONFields(t *testing.T) {
 	withFakeInspect(t, credential.Entry{}, credential.ErrResourceNotFound)
 
 	std, out, _ := newDepListIO()
-	code := callCredentialInspect([]string{"bastion", "--json"}, std)
+	code := callDependencyInspect([]string{"bastion", "--json"}, std)
 	if code != ExitOK {
-		t.Fatalf("credentialInspect bastion --json = %d; want %d", code, ExitOK)
+		t.Fatalf("dependencyInspect bastion --json = %d; want %d", code, ExitOK)
 	}
 
 	var dep map[string]any
@@ -348,7 +320,33 @@ func TestCredentialInspectDepJSONFields(t *testing.T) {
 	}
 }
 
-func TestCredentialListDepSecretEntryFields(t *testing.T) {
+func TestDependencyInspectResourceNameExitsFailure(t *testing.T) {
+	cfgDir, cleanup := setupDepListTest(t)
+	defer cleanup()
+
+	withFakeNoLockCfg(t, service.Config{
+		Podman: podman.Runner{Path: "/dev/null"},
+		CfgDir: cfgDir,
+	})
+
+	errOut := &bytes.Buffer{}
+	std := IO{
+		In:         strings.NewReader(""),
+		Out:        &bytes.Buffer{},
+		Err:        errOut,
+		IsTerminal: func(any) bool { return false },
+		Mode:       ModeHost,
+	}
+	code := callDependencyInspect([]string{"db"}, std)
+	if code != ExitFailure {
+		t.Fatalf("dependency inspect <resource-name> = %d; want ExitFailure", code)
+	}
+	if !strings.Contains(errOut.String(), "dependency db not found") {
+		t.Errorf("stderr = %q; want 'dependency db not found'", errOut.String())
+	}
+}
+
+func TestDependencyEntrySecretFields(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	exists := true
 	dep := credential.DepEntry{

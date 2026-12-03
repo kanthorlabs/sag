@@ -58,7 +58,7 @@ func TestLoginUsage(t *testing.T) {
 	t.Run("no_separator", func(t *testing.T) {
 		var errBuf bytes.Buffer
 		std := IO{Out: &bytes.Buffer{}, Err: &errBuf}
-		code := callCredentialLogin([]string{"aws/myprofile", "aws", "sso", "login"}, std)
+		code := callDependencyLogin([]string{"aws/myprofile", "aws", "sso", "login"}, std)
 		if code != ExitUsage {
 			t.Fatalf("want ExitUsage, got %d", code)
 		}
@@ -70,7 +70,7 @@ func TestLoginUsage(t *testing.T) {
 	t.Run("separator_no_argv", func(t *testing.T) {
 		var errBuf bytes.Buffer
 		std := IO{Out: &bytes.Buffer{}, Err: &errBuf}
-		code := callCredentialLogin([]string{"aws/myprofile", "--"}, std)
+		code := callDependencyLogin([]string{"aws/myprofile", "--"}, std)
 		if code != ExitUsage {
 			t.Fatalf("want ExitUsage, got %d", code)
 		}
@@ -86,7 +86,7 @@ func TestLoginRegisterViaFlag(t *testing.T) {
 
 	var outBuf bytes.Buffer
 	std := IO{Out: &outBuf, Err: &bytes.Buffer{}}
-	code := callCredentialLogin([]string{"aws/myprofile", "--", "granted", "sso", "login", "--profile", "myprofile"}, std)
+	code := callDependencyLogin([]string{"aws/myprofile", "--", "granted", "sso", "login", "--profile", "myprofile"}, std)
 	if code != ExitOK {
 		t.Fatalf("want ExitOK, got %d", code)
 	}
@@ -104,14 +104,14 @@ func TestLoginDefaultRemoves(t *testing.T) {
 	dir := setupLoginCfgDir(t)
 	withFakeLockCfgDir(t, dir)
 
-	codeReg := callCredentialLogin([]string{"aws/myprofile", "--", "granted", "sso", "login"}, IO{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}})
+	codeReg := callDependencyLogin([]string{"aws/myprofile", "--", "granted", "sso", "login"}, IO{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}})
 	if codeReg != ExitOK {
 		t.Fatalf("register: want ExitOK, got %d", codeReg)
 	}
 
 	var outBuf bytes.Buffer
 	std := IO{Out: &outBuf, Err: &bytes.Buffer{}}
-	code := callCredentialLogin([]string{"aws/myprofile", "--default"}, std)
+	code := callDependencyLogin([]string{"aws/myprofile", "--default"}, std)
 	if code != ExitOK {
 		t.Fatalf("want ExitOK, got %d", code)
 	}
@@ -152,7 +152,7 @@ region = us-east-1
 
 	var errBuf bytes.Buffer
 	std := IO{Out: &bytes.Buffer{}, Err: &errBuf, IsTerminal: func(any) bool { return false }}
-	code := callCredentialCreate([]string{"dep-a", "--kind", "aws-ssm", "--target", "i-0000000000000000", "--region", "us-east-1"}, std)
+	code := callDependencyCreate([]string{"dep-a", "--kind", "aws-ssm", "--target", "i-0000000000000000", "--region", "us-east-1"}, std)
 	if code != ExitFailure {
 		t.Fatalf("want ExitFailure, got %d", code)
 	}
@@ -179,7 +179,7 @@ region = us-east-1
 
 		var errBuf2 bytes.Buffer
 		std2 := IO{Out: &bytes.Buffer{}, Err: &errBuf2, IsTerminal: func(any) bool { return false }}
-		code2 := callCredentialCreate([]string{"dep-a", "--kind", "aws-ssm", "--target", "i-0000000000000000", "--region", "us-east-1"}, std2)
+		code2 := callDependencyCreate([]string{"dep-a", "--kind", "aws-ssm", "--target", "i-0000000000000000", "--region", "us-east-1"}, std2)
 		if code2 != ExitFailure {
 			t.Fatalf("want ExitFailure (no profiles), got %d", code2)
 		}

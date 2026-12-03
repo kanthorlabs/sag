@@ -93,7 +93,7 @@ func (r *ReloadServer) dependencyReadyForCheck(name string) error {
 		if r.sup.IsReady(name) {
 			return nil
 		}
-		return &core.CheckFailure{Stage: core.CheckStageDependency, Detail: fmt.Sprintf("dependency %s is %s; run sag credential refresh --expired or wait for ready", name, entry.State)}
+		return &core.CheckFailure{Stage: core.CheckStageDependency, Detail: fmt.Sprintf("dependency %s is %s; run sag dependency refresh --expired or wait for ready", name, entry.State)}
 	}
 	return &core.CheckFailure{Stage: core.CheckStageDependency, Detail: fmt.Sprintf("dependency %s is not running in SAG; restart SAG with sag service stop and sag service start", name)}
 }

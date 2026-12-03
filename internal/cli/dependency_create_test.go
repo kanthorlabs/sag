@@ -53,6 +53,12 @@ func withFakeLockCfg(t *testing.T, cfg service.Config) {
 	t.Cleanup(func() { buildCfgFn = old })
 }
 
+func callDependencyCreate(args []string, std IO) int {
+	fs := dependencyCreateNewFlags()
+	positionals, _ := parseInterspersed(fs, args)
+	return dependencyCreateRun(fs, positionals, std)
+}
+
 func TestCreateDepAWSSSMFlagRouting(t *testing.T) {
 	cfgDir, homeDir := setupDepTestHome(t)
 	t.Setenv("HOME", homeDir)
@@ -69,7 +75,7 @@ func TestCreateDepAWSSSMFlagRouting(t *testing.T) {
 		Mode:       ModeHost,
 	}
 
-	code := callCredentialCreate([]string{
+	code := callDependencyCreate([]string{
 		"bastion", "--kind", "aws-ssm",
 		"--target", "i-0123456789abcdef0",
 		"--region", "eu-central-1",
@@ -78,7 +84,7 @@ func TestCreateDepAWSSSMFlagRouting(t *testing.T) {
 	}, std)
 
 	if code == ExitUsage {
-		t.Fatalf("callCredentialCreate exited %d (ExitUsage); --kind must be accepted by the aws-ssm path", code)
+		t.Fatalf("callDependencyCreate exited %d (ExitUsage); --kind must be accepted by the aws-ssm path", code)
 	}
 
 	data, err := os.ReadFile(filepath.Join(cfgDir, "sag.yaml"))
@@ -110,7 +116,7 @@ func TestCreateDepAWSSSMFlagRouting(t *testing.T) {
 	}
 }
 
-func TestCredentialRefreshFlagRouting(t *testing.T) {
+func TestDependencyRefreshFlagRouting(t *testing.T) {
 	cfgDir, homeDir := setupDepTestHome(t)
 	t.Setenv("HOME", homeDir)
 
@@ -138,14 +144,14 @@ func TestCredentialRefreshFlagRouting(t *testing.T) {
 		Mode:       ModeHost,
 	}
 
-	code := callCredentialRefresh([]string{"bastion"}, std)
+	code := callDependencyRefresh([]string{"bastion"}, std)
 
 	if code == ExitUsage {
-		t.Fatalf("callCredentialRefresh exited %d (ExitUsage); 'sag credential refresh <dep>' must route correctly", code)
+		t.Fatalf("callDependencyRefresh exited %d (ExitUsage); 'sag dependency refresh <dep>' must route correctly", code)
 	}
 }
 
-func TestCredentialCreateViaFlagRouting(t *testing.T) {
+func TestResourceCreateViaFlagRouting(t *testing.T) {
 	cfgDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(cfgDir, "sag.yaml"), []byte(depTestSAGYAML), 0o644); err != nil {
 		t.Fatal(err)
@@ -167,12 +173,30 @@ func TestCredentialCreateViaFlagRouting(t *testing.T) {
 		Mode:       ModeHost,
 	}
 
-	code := callCredentialCreate([]string{
+	code := callResourceCreate([]string{
 		"db", "--kind", "postgres", "--via", "bastion",
 		"--accept-failed-check", "--stdin",
 	}, std)
 
 	if code == ExitUsage {
-		t.Fatalf("callCredentialCreate exited %d (ExitUsage); --via flag must not produce usage error", code)
+		t.Fatalf("callResourceCreate exited %d (ExitUsage); --via flag must not produce usage error", code)
+	}
+}
+
+func TestDependencyCreateNonDepKindRefusal(t *testing.T) {
+	errOut := &bytes.Buffer{}
+	std := IO{
+		In:         strings.NewReader(""),
+		Out:        &bytes.Buffer{},
+		Err:        errOut,
+		IsTerminal: func(any) bool { return false },
+		Mode:       ModeHost,
+	}
+	code := callDependencyCreate([]string{"db", "--kind", "postgres"}, std)
+	if code != ExitUsage {
+		t.Fatalf("dependency create --kind postgres = %d; want ExitUsage", code)
+	}
+	if !strings.Contains(errOut.String(), "unknown dependency kind") {
+		t.Errorf("stderr = %q; want 'unknown dependency kind' message", errOut.String())
 	}
 }

@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-const checkUsage = "usage: sag credential check --kind <kind> --tls <mode> [--via <dep>] [--name <resource>]"
+const checkUsage = "usage: sag resource check --kind <kind> --tls <mode> [--via <dep>] [--name <resource>]"
 
 const checkResponseTimeout = 60 * time.Second
 
@@ -40,8 +40,8 @@ type checkSocketResponse struct {
 	Stage string `json:"stage,omitempty"`
 }
 
-func credentialCheck(args []string, std IO) int {
-	fs := flag.NewFlagSet("credential check", flag.ContinueOnError)
+func resourceCheck(args []string, std IO) int {
+	fs := flag.NewFlagSet("resource check", flag.ContinueOnError)
 	fs.SetOutput(std.Err)
 	kind := fs.String("kind", "", "")
 	tls := fs.String("tls", "", "")

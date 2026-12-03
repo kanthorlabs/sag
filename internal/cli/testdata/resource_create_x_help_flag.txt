@@ -1,0 +1,17 @@
+exit:0
+--- stdout ---
+usage: sag resource create <name> --kind <kind> [--backend podman|aws-sm | --group <name> [--existing-key <key>]] [--agent <sub>]... [--description <text>] [--tls disable|verify-full|insecure-skip-verify] [--tls-ca <path>] [--via <dep>] [--stdin] [--accept-failed-check]
+
+flags:
+  --accept-failed-check          continue even if credential check fails
+  --agent <value>                agent sub (repeatable)
+  --backend <string>             secret backend: podman or aws-sm
+  --description <string>         human-readable description
+  --existing-key <string>        key in a read-only group (no value read)
+  --group <string>               group name from storage.groups
+  --kind <string>                resource kind
+  --stdin                        read credential value from standard input
+  --tls <string>                 TLS mode: disable|verify-full|insecure-skip-verify (default "verify-full")
+  --tls-ca <string>              path to PEM CA certificate
+  --via <string>                 dependency name to route through
+--- stderr ---

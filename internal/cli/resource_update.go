@@ -21,8 +21,8 @@ import (
 
 const resourceTestTimeout = 60 * time.Second
 
-func credentialUpdateNewFlags() *flag.FlagSet {
-	fs := flag.NewFlagSet("sag credential update", flag.ContinueOnError)
+func resourceUpdateNewFlags() *flag.FlagSet {
+	fs := flag.NewFlagSet("sag resource update", flag.ContinueOnError)
 	fs.String("via", "", "set dependency for this resource")
 	fs.Bool("no-via", false, "clear the via dependency")
 	fs.Var(new(multiFlag), "agent", "agent sub (repeatable)")
@@ -31,11 +31,11 @@ func credentialUpdateNewFlags() *flag.FlagSet {
 	return fs
 }
 
-func credentialUpdateRun(fs *flag.FlagSet, positionals []string, std IO) int {
-	const credentialUpdateUsage = "usage: sag credential update <name> [--via <dep> | --no-via] [--agent <sub>]... [--description <text>] [--rename <new>]"
+func resourceUpdateRun(fs *flag.FlagSet, positionals []string, std IO) int {
+	const resourceUpdateUsage = "usage: sag resource update <name> [--via <dep> | --no-via] [--agent <sub>]... [--description <text>] [--rename <new>]"
 
 	if len(positionals) != 1 {
-		fmt.Fprintln(std.Err, credentialUpdateUsage)
+		fmt.Fprintln(std.Err, resourceUpdateUsage)
 		return ExitUsage
 	}
 	name := positionals[0]
@@ -59,22 +59,22 @@ func credentialUpdateRun(fs *flag.FlagSet, positionals []string, std IO) int {
 	hasRename := rename != ""
 
 	if hasVia && hasNoVia {
-		fmt.Fprintln(std.Err, "sag: credential update: --via and --no-via are mutually exclusive")
+		fmt.Fprintln(std.Err, "sag: resource update: --via and --no-via are mutually exclusive")
 		return ExitUsage
 	}
 	if !hasVia && !hasNoVia && !hasAgents && !descSet && !hasRename {
-		fmt.Fprintln(std.Err, credentialUpdateUsage)
+		fmt.Fprintln(std.Err, resourceUpdateUsage)
 		return ExitUsage
 	}
 	if hasAgents {
 		if err := credential.ValidateAgents(agents); err != nil {
-			fmt.Fprintf(std.Err, "sag: credential update: %v\n", err)
+			fmt.Fprintf(std.Err, "sag: resource update: %v\n", err)
 			return ExitUsage
 		}
 	}
 	if hasRename {
 		if err := credential.ValidateUpdateName(rename); err != nil {
-			fmt.Fprintf(std.Err, "sag: credential update: %v\n", err)
+			fmt.Fprintf(std.Err, "sag: resource update: %v\n", err)
 			return ExitUsage
 		}
 	}

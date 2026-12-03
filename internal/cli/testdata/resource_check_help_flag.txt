@@ -1,0 +1,12 @@
+exit:2
+--- stdout ---
+--- stderr ---
+Usage of resource check:
+  -kind string
+    	
+  -name string
+    	
+  -tls string
+    	
+  -via string
+    	

@@ -29,7 +29,7 @@ func (e *ssoExpiredError) Error() string { return e.msg }
 func (e *ssoExpiredError) Unwrap() error { return awssso.ErrSSOExpired }
 
 func wrapSSOExpired(name string) error {
-	return &ssoExpiredError{msg: fmt.Sprintf("aws sso session expired; run sag credential refresh %s", name)}
+	return &ssoExpiredError{msg: fmt.Sprintf("aws sso session expired; run sag dependency refresh %s", name)}
 }
 
 type Dep struct {
@@ -141,7 +141,7 @@ func (d *Dep) DialContext(ctx context.Context, network, addr string) (net.Conn, 
 	key, sec, tok, err := d.provider.GetRoleCredentials(ctx)
 	if err != nil {
 		if errors.Is(err, awssso.ErrSSOExpired) {
-			return nil, fmt.Errorf("aws sso session expired; run sag credential refresh %s", d.name)
+			return nil, fmt.Errorf("aws sso session expired; run sag dependency refresh %s", d.name)
 		}
 		return nil, fmt.Errorf("aws-ssm: credentials: %w", err)
 	}

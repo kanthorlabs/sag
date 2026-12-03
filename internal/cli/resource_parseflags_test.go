@@ -9,7 +9,7 @@ import (
 )
 
 func parseCredentialCreateFlags(args []string, std IO) (credential.CreateOptions, bool) {
-	fs := credentialCreateNewFlags()
+	fs := resourceCreateNewFlags()
 	positionals, err := parseInterspersed(fs, args)
 	if err != nil || len(positionals) == 0 {
 		return credential.CreateOptions{}, false

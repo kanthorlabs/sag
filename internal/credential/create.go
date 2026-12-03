@@ -229,7 +229,7 @@ func applyGroupedCreate(ctx context.Context, opts CreateOptions, cred secret.Cre
 
 	if err := editor.AddKey(ctx, opts.GroupItem, key, cred); err != nil {
 		if errors.Is(err, secret.ErrExists) {
-			return fmt.Errorf("key %s exists in group %s; run sag credential delete %s", key, opts.Group, opts.Name)
+			return fmt.Errorf("key %s exists in group %s; run sag resource delete %s", key, opts.Group, opts.Name)
 		}
 		return err
 	}
@@ -359,7 +359,7 @@ func readValue(opts CreateOptions, credPrompt string) (secret.Credential, error)
 func checkSecretAbsent(ctx context.Context, s secret.SecureStorage, name, resourceName string) error {
 	_, err := s.Metadata(ctx, name)
 	if err == nil {
-		return fmt.Errorf("secret %s exists; run sag credential delete %s", name, resourceName)
+		return fmt.Errorf("secret %s exists; run sag resource delete %s", name, resourceName)
 	}
 	if errors.Is(err, secret.ErrNotFound) {
 		return nil

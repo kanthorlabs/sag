@@ -44,7 +44,7 @@ func DetachRefresh(opts DetachOptions) error {
 	}
 	defer devNull.Close()
 
-	cmd := exec.Command(exe, "credential", "refresh", "--expired", "--quiet")
+	cmd := exec.Command(exe, "dependency", "refresh", "--expired", "--quiet")
 	cmd.Stdin = devNull
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile

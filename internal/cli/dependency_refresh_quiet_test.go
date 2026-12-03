@@ -18,11 +18,11 @@ func refreshTestIO() IO {
 
 func treeDispatchRefresh(args []string, std IO) int {
 	for _, tc := range treeCmds {
-		if len(tc.path) == 2 && tc.path[0] == "credential" && tc.path[1] == "refresh" {
+		if len(tc.path) == 2 && tc.path[0] == "dependency" && tc.path[1] == "refresh" {
 			return dispatchTree(tc, args, std)
 		}
 	}
-	panic("credential refresh not found in tree")
+	panic("dependency refresh not found in tree")
 }
 
 func TestCredentialRefreshQuietNeverExitsUsage(t *testing.T) {
