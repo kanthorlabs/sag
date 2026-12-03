@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kanthorlabs/sag/internal/instance"
+
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
 )
 
@@ -19,6 +21,7 @@ func newCleanTeardownFake(home, uid, cfgDir string) (*fakeRunner, dxh.TeardownCo
 	r.set("podman ps -a --filter label=sag.devx-e2e=1 --format {{.Names}}", nil, nil)
 	r.set("podman volume ls --filter label=sag.devx-e2e=1 --format {{.Name}}", nil, nil)
 	r.set("podman network ls --filter label=sag.devx-e2e=1 --format {{.Name}}", nil, nil)
+	r.set("podman image ls --filter label=sag.devx-e2e=1 --format {{.Repository}}:{{.Tag}}", nil, nil)
 	if runtime.GOOS == "linux" {
 		r.set("systemctl --user show -p LoadState --value sag.service", []byte("active\n"), nil)
 		r.set("systemctl --user stop sag", nil, nil)
@@ -36,7 +39,6 @@ func newCleanTeardownFake(home, uid, cfgDir string) (*fakeRunner, dxh.TeardownCo
 	r.set("podman secret ls --filter name=^sag-tls-cert$ --format {{.Name}}", nil, nil)
 	r.set("podman secret ls --filter name=^sag-tls-key$ --format {{.Name}}", nil, nil)
 	r.set("podman secret ls --filter name=^sag-aws-credentials$ --format {{.Name}}", nil, nil)
-	r.set("podman image ls --filter reference=docker.io/kanthorlabs/sag --format {{.Repository}}:{{.Tag}}", nil, nil)
 	if cfgDir != "" {
 		r.set("rm -rf "+cfgDir, nil, nil)
 	}
@@ -58,6 +60,7 @@ func TestTeardownOrder(t *testing.T) {
 		{"podman", "volume", "ls", "--filter", "label=sag.devx-e2e=1", "--format", "{{.Name}}"},
 		{"podman", "secret", "ls", "--format", "{{.Name}}"},
 		{"podman", "network", "ls", "--filter", "label=sag.devx-e2e=1", "--format", "{{.Name}}"},
+		{"podman", "image", "ls", "--filter", "label=sag.devx-e2e=1", "--format", "{{.Repository}}:{{.Tag}}"},
 	}
 	var platform [][]string
 	if runtime.GOOS == "linux" {
@@ -82,7 +85,6 @@ func TestTeardownOrder(t *testing.T) {
 		{"podman", "secret", "ls", "--filter", "name=^sag-tls-cert$", "--format", "{{.Name}}"},
 		{"podman", "secret", "ls", "--filter", "name=^sag-tls-key$", "--format", "{{.Name}}"},
 		{"podman", "secret", "ls", "--filter", "name=^sag-aws-credentials$", "--format", "{{.Name}}"},
-		{"podman", "image", "ls", "--filter", "reference=docker.io/kanthorlabs/sag", "--format", "{{.Repository}}:{{.Tag}}"},
 		{"rm", "-rf", "/home/u/.config/sag"},
 	}
 	want := append(append(shared, platform...), tail...)
@@ -134,37 +136,25 @@ func TestTeardownNeverCallsCredentialDelete(t *testing.T) {
 	}
 }
 
-func TestTeardownKeepsDevxImage(t *testing.T) {
+func TestTeardownKeepsCanonicalImages(t *testing.T) {
 	r, cfg := newCleanTeardownFake("/home/u", "1000", "/home/u/.config/sag")
-	r.set("podman image ls --filter reference=docker.io/kanthorlabs/sag --format {{.Repository}}:{{.Tag}}", []byte("docker.io/kanthorlabs/sag:main\ndocker.io/kanthorlabs/sag:v1\n"), nil)
-	r.set("podman rmi docker.io/kanthorlabs/sag:main", nil, nil)
-	r.set("podman rmi docker.io/kanthorlabs/sag:v1", nil, nil)
 
 	if err := dxh.Teardown(context.Background(), r, cfg); err != nil {
 		t.Fatal(err)
 	}
 
-	mainRemoved := false
-	v1Removed := false
 	for _, call := range r.calls {
-		if slices.Contains(call, "rmi") && slices.Contains(call, "docker.io/kanthorlabs/sag:main") {
-			mainRemoved = true
+		if slices.Contains(call, "rmi") && slices.ContainsFunc(call, func(s string) bool {
+			return strings.HasPrefix(s, "docker.io/kanthorlabs/sag:")
+		}) {
+			t.Errorf("teardown removed canonical image: %v", call)
 		}
-		if slices.Contains(call, "rmi") && slices.Contains(call, "docker.io/kanthorlabs/sag:v1") {
-			v1Removed = true
-		}
-	}
-	if !mainRemoved {
-		t.Error("teardown did not remove docker.io/kanthorlabs/sag:main")
-	}
-	if !v1Removed {
-		t.Error("teardown did not remove docker.io/kanthorlabs/sag:v1")
 	}
 }
 
-func TestTeardownSkipsImagesWithoutPrefix(t *testing.T) {
+func TestTeardownKeepsCanonicalImagesWhenLabeled(t *testing.T) {
 	r, cfg := newCleanTeardownFake("/home/u", "1000", "/home/u/.config/sag")
-	r.set("podman image ls --filter reference=docker.io/kanthorlabs/sag --format {{.Repository}}:{{.Tag}}", []byte("localhost/sag:devx-e2e\nlocalhost/sag:other\n"), nil)
+	r.set("podman image ls --filter label=sag.devx-e2e=1 --format {{.Repository}}:{{.Tag}}", []byte(dxh.TestImage+"\ndocker.io/kanthorlabs/sag:main\n"), nil)
 
 	if err := dxh.Teardown(context.Background(), r, cfg); err != nil {
 		t.Fatal(err)
@@ -172,8 +162,14 @@ func TestTeardownSkipsImagesWithoutPrefix(t *testing.T) {
 
 	for _, call := range r.calls {
 		joined := strings.Join(call, " ")
-		if strings.Contains(joined, "rmi") && strings.Contains(joined, "localhost/sag") {
-			t.Errorf("teardown removed localhost/sag image without prefix guard: %v", call)
+		if slices.Contains(call, "rmi") && slices.Contains(call, dxh.TestImage) {
+			t.Errorf("teardown removed the test image: %v", call)
+		}
+		if strings.HasPrefix(joined, "podman rmi") && strings.Contains(joined, "docker.io/kanthorlabs/sag") {
+			t.Errorf("teardown removed or tagged canonical image: %v", call)
+		}
+		if strings.HasPrefix(joined, "podman tag") && strings.Contains(joined, "docker.io/kanthorlabs/sag") {
+			t.Errorf("teardown called podman tag with canonical image: %v", call)
 		}
 	}
 }
@@ -204,7 +200,7 @@ func TestTeardownLinuxSkipsStopWhenUnitAbsent(t *testing.T) {
 	r.set("podman secret ls --filter name=^sag-tls-cert$ --format {{.Name}}", nil, nil)
 	r.set("podman secret ls --filter name=^sag-tls-key$ --format {{.Name}}", nil, nil)
 	r.set("podman secret ls --filter name=^sag-aws-credentials$ --format {{.Name}}", nil, nil)
-	r.set("podman image ls --filter reference=docker.io/kanthorlabs/sag --format {{.Repository}}:{{.Tag}}", nil, nil)
+	r.set("podman image ls --filter label=sag.devx-e2e=1 --format {{.Repository}}:{{.Tag}}", nil, nil)
 	cfg := dxh.TeardownConfig{Home: "/home/u", UID: "1000"}
 
 	if err := dxh.Teardown(context.Background(), r, cfg); err != nil {
@@ -303,7 +299,6 @@ func TestTeardownRunsEachStepAfterAFailure(t *testing.T) {
 	subsequentCalls := []string{
 		"podman volume ls --filter name=^sag-state$ --format {{.Name}}",
 		"podman secret ls --filter name=^sag-master-key$ --format {{.Name}}",
-		"podman image ls --filter reference=docker.io/kanthorlabs/sag --format {{.Repository}}:{{.Tag}}",
 		"rm -rf /home/u/.config/sag",
 	}
 	for _, want := range subsequentCalls {
@@ -379,6 +374,29 @@ func TestTeardownSkipsUnlabeledSecret(t *testing.T) {
 	}
 }
 
+func TestTeardownRestoresSuiteConfig(t *testing.T) {
+	cfgDir := filepath.Join(t.TempDir(), "cfg")
+	inst := instance.Names{Name: "sag-e2e", Port: 9999}
+	r, cfg := newCleanTeardownFakeE2E("/home/u", "1000", cfgDir)
+	cfg.Names = inst
+
+	if err := dxh.Teardown(context.Background(), r, cfg); err != nil {
+		t.Fatalf("Teardown: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(cfgDir, "sag.yaml"))
+	if err != nil {
+		t.Fatalf("sag.yaml not restored after teardown: %v", err)
+	}
+	content := string(data)
+	if !strings.Contains(content, "sag-e2e") {
+		t.Errorf("restored sag.yaml has no instance name sag-e2e:\n%s", content)
+	}
+	if !strings.Contains(content, "9999") {
+		t.Errorf("restored sag.yaml has no port 9999:\n%s", content)
+	}
+}
+
 func firstIndexContaining(calls [][]string, text string) int {
 	for i, call := range calls {
 		if strings.Contains(strings.Join(call, " "), text) {
@@ -432,6 +450,95 @@ func TestTeardownLinuxNoMachineSync(t *testing.T) {
 	for _, c := range r.calls {
 		if strings.HasPrefix(strings.Join(c, " "), "podman machine") {
 			t.Errorf("Linux teardown called %q", c)
+		}
+	}
+}
+
+func newCleanTeardownFakeE2E(home, uid, cfgDir string) (*fakeRunner, dxh.TeardownConfig) {
+	names := instance.Names{Name: "sag-e2e", Port: 19443}
+	r := newFake()
+	r.set("podman secret ls --format {{.Name}}", nil, nil)
+	r.set("podman ps -a --filter label=sag.devx-e2e=1 --format {{.Names}}", nil, nil)
+	r.set("podman volume ls --filter label=sag.devx-e2e=1 --format {{.Name}}", nil, nil)
+	r.set("podman network ls --filter label=sag.devx-e2e=1 --format {{.Name}}", nil, nil)
+	r.set("podman image ls --filter label=sag.devx-e2e=1 --format {{.Repository}}:{{.Tag}}", nil, nil)
+	if runtime.GOOS == "linux" {
+		r.set("systemctl --user show -p LoadState --value sag-e2e.service", []byte("active\n"), nil)
+		r.set("systemctl --user stop sag-e2e", nil, nil)
+		r.set("rm -f "+home+"/.config/containers/systemd/sag-e2e.container", nil, nil)
+		r.set("systemctl --user daemon-reload", nil, nil)
+	} else {
+		r.set("launchctl print gui/"+uid+"/net.kanthorlabs.sag-e2e", nil, nil)
+		r.set("launchctl bootout gui/"+uid+"/net.kanthorlabs.sag-e2e", nil, nil)
+		r.set("rm -f "+home+"/Library/LaunchAgents/net.kanthorlabs.sag-e2e.plist", nil, nil)
+		r.set("rm -rf "+home+"/Library/Logs/sag-e2e", nil, nil)
+	}
+	r.set("podman rm -f sag-e2e", nil, nil)
+	r.set("podman volume ls --filter name=^sag-e2e-state$ --format {{.Name}}", nil, nil)
+	r.set("podman secret ls --filter name=^sag-e2e-master-key$ --format {{.Name}}", nil, nil)
+	r.set("podman secret ls --filter name=^sag-e2e-tls-cert$ --format {{.Name}}", nil, nil)
+	r.set("podman secret ls --filter name=^sag-e2e-tls-key$ --format {{.Name}}", nil, nil)
+	r.set("podman secret ls --filter name=^sag-e2e-aws-credentials$ --format {{.Name}}", nil, nil)
+	if cfgDir != "" {
+		r.set("rm -rf "+cfgDir, nil, nil)
+	}
+	cfg := dxh.TeardownConfig{Home: home, UID: uid, CfgDir: cfgDir, Names: names}
+	return r, cfg
+}
+
+func TestTeardownWithNonDefaultNamesUsesE2ETargets(t *testing.T) {
+	cfgDir := filepath.Join(t.TempDir(), "cfg")
+	r, cfg := newCleanTeardownFakeE2E("/home/u", "1000", cfgDir)
+
+	if err := dxh.Teardown(context.Background(), r, cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	rmFound := false
+	volFound := false
+	for _, call := range r.calls {
+		joined := strings.Join(call, " ")
+		if strings.Contains(joined, "rm -f sag-e2e") {
+			rmFound = true
+		}
+		if strings.Contains(joined, "sag-e2e-state") {
+			volFound = true
+		}
+	}
+	if !rmFound {
+		t.Error("teardown did not remove sag-e2e container")
+	}
+	if !volFound {
+		t.Error("teardown did not reference sag-e2e-state volume")
+	}
+}
+
+func TestTeardownNonDefaultNamesNeverTouchesDefault(t *testing.T) {
+	cfgDir := filepath.Join(t.TempDir(), "cfg")
+	r, cfg := newCleanTeardownFakeE2E("/home/u", "1000", cfgDir)
+
+	if err := dxh.Teardown(context.Background(), r, cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, call := range r.calls {
+		joined := strings.Join(call, " ")
+		if strings.Contains(joined, "rm -f sag") && !strings.Contains(joined, "rm -f sag-") {
+			t.Errorf("teardown removed default container: %v", call)
+		}
+		if strings.Contains(joined, "sag-state") {
+			t.Errorf("teardown referenced default volume: %v", call)
+		}
+		for _, s := range []string{"sag-master-key", "sag-tls-cert", "sag-tls-key", "sag-aws-credentials"} {
+			if strings.Contains(joined, s) {
+				t.Errorf("teardown referenced default secret %q: %v", s, call)
+			}
+		}
+		if strings.Contains(joined, "net.kanthorlabs.sag") && !strings.Contains(joined, "net.kanthorlabs.sag-") {
+			t.Errorf("teardown referenced default LaunchAgent: %v", call)
+		}
+		if strings.Contains(joined, "sag.container") {
+			t.Errorf("teardown referenced default Quadlet: %v", call)
 		}
 	}
 }

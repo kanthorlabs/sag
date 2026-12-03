@@ -119,6 +119,9 @@ func TestTeardownHarnessSteps(t *testing.T) {
 	writeJSON(t, filepath.Join(piAgentDir, "mcp.json"), map[string]interface{}{
 		"mcpServers": map[string]interface{}{"sag": map[string]string{"url": "https://localhost:8443/mcp"}},
 	})
+	writeJSON(t, filepath.Join(home, ".claude.json"), map[string]interface{}{
+		"mcpServers": map[string]interface{}{"sag": map[string]string{"url": "https://localhost:8443/mcp"}},
+	})
 
 	zshrc := filepath.Join(home, ".zshrc")
 	profile := "# user stuff\n# sag agent setup\nexport NODE_EXTRA_CA_CERTS=\"" + caPath + "\"\n# more user stuff\n"
@@ -192,6 +195,32 @@ func TestTeardownHarnessSteps(t *testing.T) {
 	}
 	if !strings.Contains(string(zshrcData), "# user stuff") {
 		t.Error("TeardownHarnessFiles: non-SAG content removed from .zshrc")
+	}
+}
+
+func TestTeardownHarnessFilesSkipsAbsentClaudeServer(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("SHELL", "/bin/zsh")
+	t.Setenv("ZDOTDIR", "")
+
+	if err := os.MkdirAll(filepath.Join(home, ".claude", "skills", "sag"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	f := newFake()
+	f.set("pi mcp remove sag", []byte("ok\n"), nil)
+
+	if err := dxh.TeardownHarnessFiles(context.Background(), f, home); err != nil {
+		if strings.Contains(err.Error(), "claude mcp remove") {
+			t.Fatalf("TeardownHarnessFiles called claude mcp remove without MCPFile: %v", err)
+		}
+	}
+
+	for _, call := range f.calls {
+		if strings.Join(call, " ") == "claude mcp remove sag -s user" {
+			t.Error("TeardownHarnessFiles called 'claude mcp remove' when MCPFile is absent")
+		}
 	}
 }
 

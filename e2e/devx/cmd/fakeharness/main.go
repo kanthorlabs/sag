@@ -84,6 +84,24 @@ func recordCall(dir string, args []string) {
 	_, _ = f.Write(append(line, '\n'))
 }
 
+func suitePort(dir string) string {
+	if data, err := os.ReadFile(filepath.Join(dir, "suite_port")); err == nil {
+		if p := strings.TrimSpace(string(data)); p != "" {
+			return p
+		}
+	}
+	return "8443"
+}
+
+func suiteMCPKey(dir string) string {
+	if data, err := os.ReadFile(filepath.Join(dir, "suite_mcp_key")); err == nil {
+		if k := strings.TrimSpace(string(data)); k != "" {
+			return k
+		}
+	}
+	return "sag"
+}
+
 func runClaude(stdout, stderr io.Writer, dir string, args []string) int {
 	if len(args) == 3 && args[0] == "mcp" && args[1] == "get" {
 		status := claudeSagStatus
@@ -93,7 +111,7 @@ func runClaude(stdout, stderr io.Writer, dir string, args []string) int {
 				status = trimmed
 			}
 		}
-		fmt.Fprintf(stdout, "%s:\n  Scope: User config (available in all your projects)\n  %s\n  Type: http\n  URL: https://localhost:8443/mcp\n", args[2], status)
+		fmt.Fprintf(stdout, "%s:\n  Scope: User config (available in all your projects)\n  %s\n  Type: http\n  URL: https://localhost:%s/mcp\n", args[2], status, suitePort(dir))
 		return 0
 	}
 	fmt.Fprintf(stderr, "fakeharness claude: unknown command %v\n", args)
@@ -136,7 +154,7 @@ func runPi(stdout, stderr io.Writer, dir string, args []string) int {
 		}
 		result := map[string]any{
 			"servers": []map[string]string{
-				{"name": "sag", "state": state},
+				{"name": suiteMCPKey(dir), "state": state},
 			},
 		}
 		data, _ := json.Marshal(result)

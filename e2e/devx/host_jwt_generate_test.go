@@ -181,8 +181,8 @@ func DXAC24_HostJWTGenerate(t *testing.T, ctx context.Context) {
 		if err != nil {
 			t.Fatalf("DXAC24-D: start tty: %v", err)
 		}
-		if err := tty.Expect(ctx, "\n"); err != nil {
-			t.Fatal("DXAC24-D: jwt generate did not print a line")
+		if err := tty.Expect(ctx, "eyJ"); err != nil {
+			t.Fatal("DXAC24-D: jwt generate did not print a JWT")
 		}
 		raw := tty.RawOutput()
 		jwtRe24 := regexp.MustCompile(`eyJ[A-Za-z0-9+/=_-]+\.[A-Za-z0-9+/=_-]+\.[A-Za-z0-9+/=_-]+`)
@@ -202,7 +202,7 @@ func DXAC24_HostJWTGenerate(t *testing.T, ctx context.Context) {
 		}
 
 		mcpBody := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_resources","arguments":{}}}`
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp",
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, dxh.SuiteNames().MCPURL(),
 			strings.NewReader(mcpBody))
 		if err != nil {
 			t.Fatalf("DXAC24-D: build MCP request: %v", err)

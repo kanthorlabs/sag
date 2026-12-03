@@ -9,11 +9,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
@@ -245,14 +247,85 @@ func DXAC58_UpdateVia(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC58: wait idle: %v", err)
 	}
 
+	pgPublish, err := dxh.PublishAddr(ctx, r)
+	if err != nil {
+		t.Fatalf("DXAC58: publish addr: %v", err)
+	}
+	canaryPort, err := canaryPGPort(ctx, r)
+	if err != nil {
+		t.Fatalf("DXAC58: canary port: %v", err)
+	}
+	pgHostAddr := net.JoinHostPort(pgPublish, canaryPort)
+
+	oidcLn := listenOnRandomPort(t)
+	ssoLn := listenOnRandomPort(t)
+	ssmAPILn := listenOnRandomPort(t)
+	proxyLn := listenOnRandomPort(t)
+
+	var oidcCalls atomic.Int64
+	oidcSrv := startFakeOIDCServer(t, oidcLn, &oidcCalls)
+	ssoSrv := startFakeSSOServer(t, ssoLn)
+	proxy, _ := startFakeSSMAgentProxy(t, proxyLn, pgHostAddr)
+	proxyPort := portFromAddr(proxy.Listener.Addr())
+	ssmAPISrv := startFakeSSMAPIServer(t, ssmAPILn, proxyPort)
+	t.Cleanup(func() {
+		oidcSrv.Close()
+		ssoSrv.Close()
+		ssmAPISrv.Close()
+		proxy.Close()
+	})
+
+	oidcURL := "http://host.containers.internal:" + portFromAddr(oidcSrv.Listener.Addr())
+	t.Setenv("SAG_TEST_AWS_ENDPOINT_SSO_OIDC", oidcURL)
+	t.Setenv("SAG_TEST_AWS_ENDPOINT_SSO", "http://host.containers.internal:"+portFromAddr(ssoSrv.Listener.Addr()))
+	t.Setenv("SAG_TEST_AWS_ENDPOINT_SSM", "http://host.containers.internal:"+portFromAddr(ssmAPISrv.Listener.Addr()))
+
+	ssoJSON := buildSSOSecretJSON(t, oidcURL)
+	depSecret := dxh.SuiteNames().DepSecret("dp29-bastion")
+	if err := createPodmanSecret(ctx, r, depSecret, ssoJSON); err != nil {
+		t.Fatalf("DXAC58: create dep secret: %v", err)
+	}
+	t.Cleanup(func() {
+		r.Output(context.Background(), "podman", "secret", "rm", depSecret)
+	})
+
 	home := os.Getenv("HOME")
 	sagYAMLPath := filepath.Join(dxh.CfgDir(home), "sag.yaml")
-	doc := readSAGYAMLNode(t, sagYAMLPath)
-	deps := findMappingValue(doc, "dependencies")
-	if deps == nil || len(deps.Content) == 0 {
-		t.Skip("DXAC58: no dependencies in sag.yaml; skip")
+	origYAML, readErr := os.ReadFile(sagYAMLPath)
+	if readErr != nil {
+		t.Fatalf("DXAC58: read sag.yaml: %v", readErr)
 	}
-	depName := deps.Content[0].Value
+	t.Cleanup(func() {
+		cctx := context.Background()
+		if wErr := os.WriteFile(sagYAMLPath, origYAML, 0o644); wErr != nil {
+			t.Logf("DXAC58: restore sag.yaml: %v", wErr)
+		}
+		if _, sErr := runSAGOutput(t, cctx, "service", "stop"); sErr != nil {
+			t.Logf("DXAC58: cleanup service stop: %v", sErr)
+		}
+		if _, sErr := runSAGOutput(t, cctx, "service", "start"); sErr != nil {
+			t.Logf("DXAC58: cleanup service start: %v", sErr)
+		}
+		_ = dxh.WaitLaunchAgentIdle(cctx, r, uid)
+	})
+
+	if err := addDependencyToSAGYAML(sagYAMLPath); err != nil {
+		t.Fatalf("DXAC58: add dep to sag.yaml: %v", err)
+	}
+
+	out, svcErr := runSAGOutput(t, ctx, "service", "stop")
+	if svcErr != nil {
+		t.Fatalf("DXAC58: service stop: %v\n%s", svcErr, out)
+	}
+	out, svcErr = runSAGOutput(t, ctx, "service", "start")
+	if svcErr != nil {
+		t.Fatalf("DXAC58: service start: %v\n%s", svcErr, out)
+	}
+	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
+		t.Fatalf("DXAC58: wait idle after restart: %v", err)
+	}
+
+	const depName = "dp29-bastion"
 
 	t.Run("set_via", func(t *testing.T) {
 		code, out := runSAG(t, ctx, nil,
@@ -268,7 +341,7 @@ func DXAC58_UpdateVia(t *testing.T, ctx context.Context) {
 		if !strings.Contains(string(data), depName) {
 			t.Fatalf("DXAC58: sag.yaml does not contain dep %q after --via", depName)
 		}
-		if _, err := r.Output(ctx, "podman", "exec", "sag", "sag", "resource", "test", "canary"); err != nil {
+		if _, err := r.Output(ctx, "podman", "exec", dxh.SuiteNames().Container(), "sag", "resource", "test", "canary"); err != nil {
 			t.Fatalf("DXAC58: resource test after --via: %v", err)
 		}
 	})
@@ -280,7 +353,7 @@ func DXAC58_UpdateVia(t *testing.T, ctx context.Context) {
 		if code != 0 {
 			t.Fatalf("DXAC58: update --no-via exit %d; output: %s", code, out)
 		}
-		if _, err := r.Output(ctx, "podman", "exec", "sag", "sag", "resource", "test", "canary"); err != nil {
+		if _, err := r.Output(ctx, "podman", "exec", dxh.SuiteNames().Container(), "sag", "resource", "test", "canary"); err != nil {
 			t.Fatalf("DXAC58: resource test after --no-via: %v", err)
 		}
 		doc := readSAGYAMLNode(t, sagYAMLPath)
@@ -511,8 +584,8 @@ func DXAC63_UpdateRename(t *testing.T, ctx context.Context) {
 			}
 		}
 		for _, sn := range []string{
-			"sag-res-" + oldName + ".conn",
-			"sag-res-" + newName + ".conn",
+			dxh.SuiteNames().ResConnSecret(oldName),
+			dxh.SuiteNames().ResConnSecret(newName),
 		} {
 			if secretExists(cleanCtx, t, sn) {
 				_, _ = r.Output(cleanCtx, "podman", "secret", "rm", sn)
@@ -560,8 +633,8 @@ func DXAC63_UpdateRename(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC63: inspect old name succeeded; want failure")
 	}
 
-	newConn := "sag-res-" + newName + ".conn"
-	oldConn := "sag-res-" + oldName + ".conn"
+	newConn := dxh.SuiteNames().ResConnSecret(newName)
+	oldConn := dxh.SuiteNames().ResConnSecret(oldName)
 
 	if !secretExists(ctx, t, newConn) {
 		t.Fatalf("DXAC63: new secret %s missing", newConn)
@@ -580,13 +653,13 @@ func DXAC63_UpdateRename(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC63: label sag.role on %s != connection", newConn)
 	}
 
-	if _, err := r.Output(ctx, "podman", "exec", "sag", "sag", "resource", "test", newName); err != nil {
+	if _, err := r.Output(ctx, "podman", "exec", dxh.SuiteNames().Container(), "sag", "resource", "test", newName); err != nil {
 		t.Fatalf("DXAC63: resource test %s: %v", newName, err)
 	}
 
-	daemonLogs, err := r.Output(ctx, "podman", "logs", "sag")
+	daemonLogs, err := r.Output(ctx, "podman", "logs", dxh.SuiteNames().Container())
 	if err != nil {
-		t.Fatalf("DXAC63: podman logs sag: %v", err)
+		t.Fatalf("DXAC63: podman logs %s: %v", dxh.SuiteNames().Container(), err)
 	}
 	if strings.Contains(string(daemonLogs), "--showsecret") {
 		t.Fatalf("DXAC63: daemon log contains --showsecret")
@@ -615,7 +688,7 @@ func DXAC64_UpdateRenameNoTerminal(t *testing.T, ctx context.Context) {
 		}
 	})
 
-	connSecret := "sag-res-" + name + ".conn"
+	connSecret := dxh.SuiteNames().ResConnSecret(name)
 
 	t.Run("no_terminal_exit3", func(t *testing.T) {
 		before := yamlSHA(t, home)
@@ -711,7 +784,7 @@ func DXAC65_UpdateRenameConflicts(t *testing.T, ctx context.Context) {
 	})
 
 	t.Run("existing_secret_name", func(t *testing.T) {
-		conflictSecret := "sag-res-upd65-conflict.conn"
+		conflictSecret := dxh.SuiteNames().ResConnSecret("upd65-conflict")
 		cmd := exec.CommandContext(ctx, "podman", "secret", "create", conflictSecret, "-")
 		cmd.Stdin = strings.NewReader("placeholder")
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -748,7 +821,7 @@ func DXAC65_UpdateRenameConflicts(t *testing.T, ctx context.Context) {
 		if yamlSHA(t, home) != before {
 			t.Fatalf("DXAC65: sag.yaml changed on config check failure")
 		}
-		if secretExists(ctx, t, "sag-res-upd65-cfgfail.conn") {
+		if secretExists(ctx, t, dxh.SuiteNames().ResConnSecret("upd65-cfgfail")) {
 			t.Fatalf("DXAC65: new secret created before config check failure")
 		}
 	})
@@ -830,7 +903,7 @@ func DXAC66_UpdateRenameGroup(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC66: group item still has %s.conn after rename", oldName)
 	}
 
-	if secretExists(ctx, t, "sag-res-"+newName+".conn") {
+	if secretExists(ctx, t, dxh.SuiteNames().ResConnSecret(newName)) {
 		t.Fatalf("DXAC66: dedicated connection secret exists for grouped resource")
 	}
 
@@ -924,7 +997,7 @@ func DXAC67_UpdateRenameRollbackAfterServiceStart(t *testing.T, ctx context.Cont
 		if resourceInSAGYAML(t, sagYAMLPath, name) {
 			deleteViaStartTTY(t, cleanCtx, name)
 		}
-		for _, sn := range []string{"sag-res-" + name + ".conn", "sag-res-" + name + "-r67.conn"} {
+		for _, sn := range []string{dxh.SuiteNames().ResConnSecret(name), dxh.SuiteNames().ResConnSecret(name + "-r67")} {
 			if secretExists(cleanCtx, t, sn) {
 				_, _ = r.Output(cleanCtx, "podman", "secret", "rm", sn)
 			}
@@ -932,7 +1005,7 @@ func DXAC67_UpdateRenameRollbackAfterServiceStart(t *testing.T, ctx context.Cont
 	})
 
 	before := yamlSHA(t, home)
-	oldConn := "sag-res-" + name + ".conn"
+	oldConn := dxh.SuiteNames().ResConnSecret(name)
 
 	t.Setenv("SAG_TEST_FAIL_CRED_UPDATE_SERVICE_START", "1")
 	code, tty67 := renameViaStartTTY(t, ctx, name, name+"-r67")
@@ -948,7 +1021,7 @@ func DXAC67_UpdateRenameRollbackAfterServiceStart(t *testing.T, ctx context.Cont
 	if !secretExists(ctx, t, oldConn) {
 		t.Fatalf("DXAC67: old secret %s missing after rollback", oldConn)
 	}
-	if secretExists(ctx, t, "sag-res-"+name+"-r67.conn") {
+	if secretExists(ctx, t, dxh.SuiteNames().ResConnSecret(name+"-r67")) {
 		t.Fatalf("DXAC67: new secret still exists after rollback")
 	}
 
@@ -986,14 +1059,14 @@ func DXAC68_UpdateRenameDeleteOldFails(t *testing.T, ctx context.Context) {
 				_ = dxh.WaitLaunchAgentIdle(cleanCtx, r, uid)
 			}
 		}
-		for _, sn := range []string{"sag-res-" + name + ".conn", "sag-res-" + newName + ".conn"} {
+		for _, sn := range []string{dxh.SuiteNames().ResConnSecret(name), dxh.SuiteNames().ResConnSecret(newName)} {
 			if secretExists(cleanCtx, t, sn) {
 				_, _ = r.Output(cleanCtx, "podman", "secret", "rm", sn)
 			}
 		}
 	})
 
-	oldConn := "sag-res-" + name + ".conn"
+	oldConn := dxh.SuiteNames().ResConnSecret(name)
 
 	code, combined := renameWithEnv(t, ctx, name, newName,
 		[]string{"SAG_TEST_FAIL_CRED_UPDATE_DELETE_OLD=1"},
@@ -1041,7 +1114,8 @@ func DXAC69_UpdateRenameAdoptsUnowned(t *testing.T, ctx context.Context) {
 
 	const name = "upd69"
 	const newName = "upd69-renamed"
-	const extraSecret = "sag-res-upd69.extra"
+	extraSecret := dxh.SuiteNames().Name + "-res-" + name + ".extra"
+
 	home := os.Getenv("HOME")
 	sagYAMLPath := filepath.Join(dxh.CfgDir(home), "sag.yaml")
 
@@ -1055,10 +1129,10 @@ func DXAC69_UpdateRenameAdoptsUnowned(t *testing.T, ctx context.Context) {
 			}
 		}
 		for _, sn := range []string{
-			"sag-res-" + name + ".conn",
-			"sag-res-" + newName + ".conn",
+			dxh.SuiteNames().ResConnSecret(name),
+			dxh.SuiteNames().ResConnSecret(newName),
 			extraSecret,
-			"sag-res-" + newName + ".extra",
+			dxh.SuiteNames().Name + "-res-" + newName + ".extra",
 		} {
 			if secretExists(cleanCtx, t, sn) {
 				_, _ = r.Output(cleanCtx, "podman", "secret", "rm", sn)
@@ -1070,6 +1144,7 @@ func DXAC69_UpdateRenameAdoptsUnowned(t *testing.T, ctx context.Context) {
 		"--label", "sag.resource="+name,
 		"--label", "sag.kind=postgres",
 		"--label", "sag.role=extra",
+		"--label", "sag.instance="+dxh.SuiteNames().Name,
 		extraSecret, "-",
 	)
 	cmd.Stdin = strings.NewReader("extra-value")
@@ -1090,8 +1165,8 @@ func DXAC69_UpdateRenameAdoptsUnowned(t *testing.T, ctx context.Context) {
 	if !secretExists(ctx, t, extraSecret) {
 		t.Fatalf("DXAC69: unowned original %s absent", extraSecret)
 	}
-	if !secretExists(ctx, t, "sag-res-"+newName+".extra") {
-		t.Fatalf("DXAC69: adopted secret sag-res-%s.extra absent", newName)
+	if !secretExists(ctx, t, dxh.SuiteNames().Name+"-res-"+newName+".extra") {
+		t.Fatalf("DXAC69: adopted secret %s absent", extraSecret)
 	}
 
 	inspectOut, _, inspectErr := runSAGSeparate(t, ctx, "credential", "inspect", newName)
@@ -1199,7 +1274,7 @@ func DXAC70_UpdateRenameAWS(t *testing.T, ctx context.Context) {
 		"sag.resource": newName,
 		"sag.kind":     "postgres",
 		"sag.role":     "connection",
-		"sag.instance": "sag",
+		"sag.instance": dxh.SuiteNames().Container(),
 	}
 	if !maps.Equal(tags, wantTags) {
 		t.Fatalf("DXAC70: tags of %s = %v; want exactly %v", awsNewConn, tags, wantTags)
@@ -1243,7 +1318,7 @@ func DXAC71_UpdateRenameWithFlags(t *testing.T, ctx context.Context) {
 				_ = dxh.WaitLaunchAgentIdle(cleanCtx, r, uid)
 			}
 		}
-		for _, sn := range []string{"sag-res-" + name + ".conn", "sag-res-" + newName + ".conn"} {
+		for _, sn := range []string{dxh.SuiteNames().ResConnSecret(name), dxh.SuiteNames().ResConnSecret(newName)} {
 			if secretExists(cleanCtx, t, sn) {
 				_, _ = r.Output(cleanCtx, "podman", "secret", "rm", sn)
 			}
@@ -1324,9 +1399,9 @@ func DXAC72_UpdateNoValueLeak(t *testing.T, ctx context.Context) {
 		"update stderr": stderr,
 	}
 
-	daemonLogs, err := r.Output(ctx, "podman", "logs", "sag")
+	daemonLogs, err := r.Output(ctx, "podman", "logs", dxh.SuiteNames().Container())
 	if err != nil {
-		t.Fatalf("DXAC72: podman logs sag: %v", err)
+		t.Fatalf("DXAC72: podman logs %s: %v", dxh.SuiteNames().Container(), err)
 	}
 	namedSources["daemon log"] = string(daemonLogs)
 

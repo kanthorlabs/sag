@@ -52,12 +52,12 @@ func collectAgentJWTs(t *testing.T) []string {
 	t.Helper()
 	var jwts []string
 	if dxh.ActiveAgentClaudeDir != "" {
-		if jwt := extractMCPJWT(t, filepath.Join(dxh.ActiveAgentClaudeDir, ".claude.json"), "mcpServers", "sag"); jwt != "" {
+		if jwt := extractMCPJWT(t, filepath.Join(dxh.ActiveAgentClaudeDir, ".claude.json"), "mcpServers", dxh.SuiteNames().MCPServerKey()); jwt != "" {
 			jwts = append(jwts, jwt)
 		}
 	}
 	if dxh.ActiveAgentPiDir != "" {
-		if jwt := extractMCPJWT(t, filepath.Join(dxh.ActiveAgentPiDir, "mcp.json"), "mcpServers", "sag"); jwt != "" {
+		if jwt := extractMCPJWT(t, filepath.Join(dxh.ActiveAgentPiDir, "mcp.json"), "mcpServers", dxh.SuiteNames().MCPServerKey()); jwt != "" {
 			jwts = append(jwts, jwt)
 		}
 	}
@@ -128,17 +128,17 @@ func collectResourceSources(t *testing.T, ctx context.Context, home, cfgDir stri
 
 	r := dxh.NewRunner()
 
-	podmanLogsOut, err := exec.CommandContext(ctx, "podman", "logs", "--timestamps=false", "sag").CombinedOutput()
+	podmanLogsOut, err := exec.CommandContext(ctx, "podman", "logs", "--timestamps=false", dxh.SuiteNames().Container()).CombinedOutput()
 	if err != nil {
-		t.Fatalf("DXAC40: podman logs sag: %v\n%s", err, podmanLogsOut)
+		t.Fatalf("DXAC40: podman logs %s: %v\n%s", dxh.SuiteNames().Container(), err, podmanLogsOut)
 	}
 	if len(podmanLogsOut) == 0 {
-		t.Fatal("DXAC40: podman logs sag: empty")
+		t.Fatalf("DXAC40: podman logs %s: empty", dxh.SuiteNames().Container())
 	}
-	sources["podman logs sag"] = string(podmanLogsOut)
+	sources["podman logs "+dxh.SuiteNames().Container()] = string(podmanLogsOut)
 
 	auditCopy := t.TempDir()
-	if out, err := r.Output(ctx, "podman", "cp", "sag:/var/lib/sag/audit", auditCopy); err != nil {
+	if out, err := r.Output(ctx, "podman", "cp", dxh.SuiteNames().Container()+":/var/lib/sag/audit", auditCopy); err != nil {
 		t.Fatalf("DXAC40: podman cp audit directory: %v\n%s", err, out)
 	}
 	auditFiles, err := readNamedDirFiles(filepath.Join(auditCopy, "audit"))
@@ -170,7 +170,7 @@ func collectResourceSources(t *testing.T, ctx context.Context, home, cfgDir stri
 		}
 		sources["quadlet file"] = qContent
 	} else {
-		serviceLogPath := filepath.Join(home, "Library", "Logs", "sag", "service.log")
+		serviceLogPath := filepath.Join(home, "Library", "Logs", dxh.SuiteNames().LogSubdir(), "service.log")
 		serviceData, err := os.ReadFile(serviceLogPath)
 		if err != nil {
 			t.Fatalf("DXAC40: service log %s: %v", serviceLogPath, err)
@@ -192,8 +192,8 @@ func collectResourceSources(t *testing.T, ctx context.Context, home, cfgDir stri
 		sources["cfg:"+name] = content
 	}
 
-	if out, err := r.Output(ctx, "podman", "container", "inspect", "sag"); err == nil {
-		sources["podman container inspect sag"] = string(out)
+	if out, err := r.Output(ctx, "podman", "container", "inspect", dxh.SuiteNames().Container()); err == nil {
+		sources["podman container inspect "+dxh.SuiteNames().Container()] = string(out)
 	}
 
 	secretNames := collectSecretNames(ctx, r)

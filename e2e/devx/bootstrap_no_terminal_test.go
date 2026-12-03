@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -16,18 +17,24 @@ import (
 
 func testBootstrapNoTerminal(t *testing.T, ctx context.Context, groupDir, binDir string) {
 	t.Helper()
-	home := os.Getenv("HOME")
-	cfg := cfgDir(home)
 
 	sagBin, err := dxh.TestBinary()
 	if err != nil {
 		t.Fatalf("DXAC04: test binary: %v", err)
 	}
 
+	r := dxh.NewRunner()
+	secretsBefore, err := r.Output(ctx, "podman", "secret", "ls", "--format", "{{.Name}}")
+	if err != nil {
+		t.Fatalf("DXAC04: list secrets before: %v", err)
+	}
+
 	env, err := dxh.ChildEnv(os.Environ(), groupDir)
 	if err != nil {
 		t.Fatalf("DXAC04: child env: %v", err)
 	}
+	freshCfgDir := filepath.Join(t.TempDir(), "cfg")
+	env = append(env, "SAG_CONFIG_DIR="+freshCfgDir)
 	env = append(env, "PATH="+dxh.TestPATH(binDir))
 
 	testCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -60,18 +67,23 @@ func testBootstrapNoTerminal(t *testing.T, ctx context.Context, groupDir, binDir
 		t.Fatalf("DXAC04: output does not name --autostart; stdout=%s stderr=%s", stdoutBuf.String(), stderrBuf.String())
 	}
 
-	if _, statErr := os.Stat(cfg); statErr == nil {
-		t.Fatalf("DXAC04: cfg dir %s exists after exit 3; want absent", cfg)
+	if _, statErr := os.Stat(freshCfgDir); statErr == nil {
+		t.Fatalf("DXAC04: SAG_CONFIG_DIR %s exists after exit 3; want absent", freshCfgDir)
 	}
 
-	r := dxh.NewRunner()
-	for _, name := range []string{"sag-master-key", "sag-tls-cert", "sag-tls-key"} {
-		out, err := r.Output(ctx, "podman", "secret", "ls", "--filter", "name=^"+name+"$", "--format", "{{.Name}}")
-		if err != nil {
-			t.Fatalf("DXAC04: podman secret ls %s: %v", name, err)
-		}
-		if strings.TrimSpace(string(out)) != "" {
-			t.Fatalf("DXAC04: secret %s exists after exit 3; want absent", name)
+	secretsAfter, err := r.Output(ctx, "podman", "secret", "ls", "--format", "{{.Name}}")
+	if err != nil {
+		t.Fatalf("DXAC04: list secrets after: %v", err)
+	}
+	before := strings.Fields(strings.TrimSpace(string(secretsBefore)))
+	after := strings.Fields(strings.TrimSpace(string(secretsAfter)))
+	beforeSet := make(map[string]bool, len(before))
+	for _, s := range before {
+		beforeSet[s] = true
+	}
+	for _, s := range after {
+		if !beforeSet[s] {
+			t.Fatalf("DXAC04: secret %q created after exit 3; want none created", s)
 		}
 	}
 }

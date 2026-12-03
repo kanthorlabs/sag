@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/kanthorlabs/sag/e2e/devx/dxh"
 )
 
 func runRestartUsesStoredToken(t *testing.T, ctx context.Context, client *http.Client, jwt, caPath string, oidcCalls *atomic.Int64) {
@@ -47,7 +49,7 @@ func runRestartUsesStoredToken(t *testing.T, ctx context.Context, client *http.C
 
 func selectOneThroughDependency(ctx context.Context, client *http.Client, jwt string) error {
 	body := `{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"sql_query","arguments":{"resource":"dp29-db","sql":"SELECT 1 AS n"}}}`
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp", strings.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dxh.SuiteNames().MCPURL(), strings.NewReader(body))
 	if err != nil {
 		return err
 	}

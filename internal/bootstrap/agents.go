@@ -192,7 +192,8 @@ func (d Deps) buildAgentOptions(det harnessDet, s *State, environ map[string]str
 	return agentsetup.Options{
 		Harness:      det.harness,
 		Sub:          det.sub,
-		URL:          "https://localhost:8443/mcp",
+		URL:          s.Instance.MCPURL(),
+		Names:        s.Instance,
 		CfgDir:       s.Paths.Cfg,
 		PodmanPath:   s.PodmanPath,
 		Env:          environ,

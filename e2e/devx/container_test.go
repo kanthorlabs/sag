@@ -16,7 +16,7 @@ import (
 
 func containerRunning(ctx context.Context) bool {
 	r := dxh.NewRunner()
-	out, err := r.Output(ctx, "podman", "container", "inspect", "sag", "--format", "{{.State.Running}}")
+	out, err := r.Output(ctx, "podman", "container", "inspect", dxh.SuiteNames().Container(), "--format", "{{.State.Running}}")
 	return err == nil && strings.TrimSpace(string(out)) == "true"
 }
 
@@ -35,7 +35,7 @@ func healthzFailsOnce(ctx context.Context, caPath string) bool {
 		},
 		Timeout: 2 * time.Second,
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://localhost:8443/healthz", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, dxh.SuiteNames().HealthzURL(), nil)
 	if err != nil {
 		return true
 	}

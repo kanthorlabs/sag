@@ -37,20 +37,17 @@ func DXAC03_BootstrapIdempotent(t *testing.T, ctx context.Context) {
 	if _, err := r.Output(ctx, "podman", "secret", "create",
 		"--label", "sag.devx-e2e=1",
 		"--label", "sag.resource=dx03",
-		"sag-res-dx03-conn", connFile); err != nil {
-		t.Fatalf("podman secret create sag-res-dx03-conn: %v", err)
+		dxh.SuiteNames().ResConnSecret("dx03"), connFile); err != nil {
+		t.Fatalf("podman secret create %s: %v", dxh.SuiteNames().ResConnSecret("dx03"), err)
 	}
 
 	sagYAML, err := os.ReadFile(sagYAMLPath)
 	if err != nil {
 		t.Fatalf("read sag.yaml: %v", err)
 	}
-	resourceBlock := `resources:
-  dx03:
-    kind: postgres
-    connection: secret:sag-res-dx03-conn
-    agents:
-    - dx03-agent`
+	resourceBlock := "resources:\n  dx03:\n    kind: postgres\n    connection: secret:" +
+		dxh.SuiteNames().ResConnSecret("dx03") +
+		"\n    agents:\n    - dx03-agent"
 	modified := strings.Replace(string(sagYAML), "resources: {}", resourceBlock, 1)
 	if modified == string(sagYAML) {
 		t.Fatal("sag.yaml does not contain 'resources: {}'; cannot add dx03 resource")
@@ -68,10 +65,13 @@ func DXAC03_BootstrapIdempotent(t *testing.T, ctx context.Context) {
 	if out, err := runSAGOutput(t, ctx, "service", "start"); err != nil {
 		t.Fatalf("service start after resource add: %v\n%s", err, out)
 	}
+	if err := healthzOK(ctx, filepath.Join(cfgDir, "ca.pem")); err != nil {
+		t.Fatalf("healthz after service start: %v", err)
+	}
 
 	groupDir := t.TempDir()
 	binDir := t.TempDir()
-	tty, err := dxh.StartTTY(ctx, groupDir, binDir, "podman", "exec", "-it", "sag", "sag", "jwt", "generate", "dx03-agent")
+	tty, err := dxh.StartTTY(ctx, groupDir, binDir, "podman", "exec", "-it", dxh.SuiteNames().Container(), "sag", "jwt", "generate", "dx03-agent")
 	if err != nil {
 		t.Fatalf("start jwt generate tty: %v", err)
 	}
@@ -94,13 +94,13 @@ func DXAC03_BootstrapIdempotent(t *testing.T, ctx context.Context) {
 		t.Fatal("jwt generate: no JWT found in terminal output")
 	}
 
-	secretOut, err := r.Output(ctx, "podman", "secret", "inspect", "sag-master-key", "--format", "{{.CreatedAt}}")
+	secretOut, err := r.Output(ctx, "podman", "secret", "inspect", dxh.SuiteNames().MasterKeySecret(), "--format", "{{.CreatedAt}}")
 	if err != nil {
-		t.Fatalf("secret inspect sag-master-key: %v", err)
+		t.Fatalf("secret inspect %s: %v", dxh.SuiteNames().MasterKeySecret(), err)
 	}
 	masterKeyCreatedAt := strings.TrimSpace(string(secretOut))
 
-	ctrOut, err := r.Output(ctx, "podman", "container", "inspect", "sag", "--format", "{{.Id}} {{.State.StartedAt}}")
+	ctrOut, err := r.Output(ctx, "podman", "container", "inspect", dxh.SuiteNames().Container(), "--format", "{{.Id}} {{.State.StartedAt}}")
 	if err != nil {
 		t.Fatalf("container inspect sag: %v", err)
 	}
@@ -136,20 +136,20 @@ func DXAC03_BootstrapIdempotent(t *testing.T, ctx context.Context) {
 		t.Fatalf("second bootstrap: 'skip tailscale command absent; loopback only' count = %d; want 1; output:\n%s", skipCount, out)
 	}
 
-	okPortCount := strings.Count(string(out), "ok port-8443")
+	okPortCount := strings.Count(string(out), "ok port-"+dxh.SuiteNames().PortStr())
 	if okPortCount != 1 {
-		t.Fatalf("second bootstrap: 'ok port-8443' count = %d; want 1; output:\n%s", okPortCount, out)
+		t.Fatalf("second bootstrap: 'ok port-%s' count = %d; want 1; output:\n%s", dxh.SuiteNames().PortStr(), okPortCount, out)
 	}
 
-	secretOut2, err := r.Output(ctx, "podman", "secret", "inspect", "sag-master-key", "--format", "{{.CreatedAt}}")
+	secretOut2, err := r.Output(ctx, "podman", "secret", "inspect", dxh.SuiteNames().MasterKeySecret(), "--format", "{{.CreatedAt}}")
 	if err != nil {
-		t.Fatalf("secret inspect sag-master-key after second bootstrap: %v", err)
+		t.Fatalf("secret inspect %s after second bootstrap: %v", dxh.SuiteNames().MasterKeySecret(), err)
 	}
 	if got := strings.TrimSpace(string(secretOut2)); got != masterKeyCreatedAt {
 		t.Fatalf("master-key CreatedAt changed: before=%q after=%q", masterKeyCreatedAt, got)
 	}
 
-	ctrOut2, err := r.Output(ctx, "podman", "container", "inspect", "sag", "--format", "{{.Id}} {{.State.StartedAt}}")
+	ctrOut2, err := r.Output(ctx, "podman", "container", "inspect", dxh.SuiteNames().Container(), "--format", "{{.Id}} {{.State.StartedAt}}")
 	if err != nil {
 		t.Fatalf("container inspect sag after second bootstrap: %v", err)
 	}
@@ -173,7 +173,7 @@ func DXAC03_BootstrapIdempotent(t *testing.T, ctx context.Context) {
 		Timeout: 5 * time.Second,
 	}
 
-	garbageReq, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp", nil)
+	garbageReq, _ := http.NewRequestWithContext(ctx, http.MethodPost, dxh.SuiteNames().MCPURL(), nil)
 	garbageReq.Header.Set("Authorization", "Bearer garbage.invalid.token")
 	garbageResp, err := client.Do(garbageReq)
 	if err != nil {
@@ -184,7 +184,7 @@ func DXAC03_BootstrapIdempotent(t *testing.T, ctx context.Context) {
 		t.Fatalf("POST /mcp with garbage token: status = %d; want 401", garbageResp.StatusCode)
 	}
 
-	validReq, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp", nil)
+	validReq, _ := http.NewRequestWithContext(ctx, http.MethodPost, dxh.SuiteNames().MCPURL(), nil)
 	validReq.Header.Set("Authorization", "Bearer "+jwt)
 	validResp, err := client.Do(validReq)
 	if err != nil {

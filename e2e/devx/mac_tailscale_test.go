@@ -64,8 +64,8 @@ func DXAC52_MacTailscale(t *testing.T, ctx context.Context) {
 		if err != nil || !dxh.HasTCP8443(parsed) {
 			return
 		}
-		if _, err := r.Output(cctx, "tailscale", "serve", "--tcp", "8443", "off"); err != nil {
-			t.Errorf("DXAC52: cleanup: tailscale serve --tcp 8443 off: %s", mask(err.Error()))
+		if _, err := r.Output(cctx, "tailscale", "serve", "--tcp", dxh.SuiteNames().PortStr(), "off"); err != nil {
+			t.Errorf("DXAC52: cleanup: tailscale serve --tcp %s off: %s", dxh.SuiteNames().PortStr(), mask(err.Error()))
 		}
 	})
 
@@ -136,15 +136,15 @@ func DXAC52_MacTailscale(t *testing.T, ctx context.Context) {
 	}
 
 	if err := curlHealthz(ctx, cfgDir, tsIP); err != nil {
-		t.Fatalf("DXAC52: curl https://<tailscale IP>:8443/healthz: %s", mask(err.Error()))
+		t.Fatalf("DXAC52: curl https://<tailscale IP>:%s/healthz: %s", dxh.SuiteNames().PortStr(), mask(err.Error()))
 	}
 
 	if err := assertNoWildcardListener(ctx); err != nil {
 		t.Fatalf("DXAC52: lsof: %s", mask(err.Error()))
 	}
 
-	if _, err := r.Output(ctx, "tailscale", "serve", "--tcp", "8443", "off"); err != nil {
-		t.Fatalf("DXAC52: tailscale serve --tcp 8443 off: %s", mask(err.Error()))
+	if _, err := r.Output(ctx, "tailscale", "serve", "--tcp", dxh.SuiteNames().PortStr(), "off"); err != nil {
+		t.Fatalf("DXAC52: tailscale serve --tcp %s off: %s", dxh.SuiteNames().PortStr(), mask(err.Error()))
 	}
 
 	statusAfterOff, err := dxh.ReadServeStatusJSON(ctx, r)
@@ -156,12 +156,12 @@ func DXAC52_MacTailscale(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC52: parse serve status after off: %v", err)
 	}
 	if dxh.HasTCP8443(parsedAfterOff) {
-		t.Fatal("DXAC52: TCP 8443 entry still in serve status after tailscale serve --tcp 8443 off")
+		t.Fatalf("DXAC52: TCP %s entry still in serve status after tailscale serve --tcp %s off", dxh.SuiteNames().PortStr(), dxh.SuiteNames().PortStr())
 	}
 
 	curlErr := curlHealthz(ctx, cfgDir, tsIP)
 	if curlErr == nil {
-		t.Fatal("DXAC52: curl succeeded after tailscale serve --tcp 8443 off; want failure")
+		t.Fatalf("DXAC52: curl succeeded after tailscale serve --tcp %s off; want failure", dxh.SuiteNames().PortStr())
 	}
 
 	if err := dxh.EqualServeStatus(statusBefore, statusAfterOff); err != nil {
@@ -184,7 +184,7 @@ func curlHealthz(ctx context.Context, cfgDir, tsIP string) error {
 		},
 		Timeout: 5 * time.Second,
 	}
-	url := "https://" + tsIP + ":8443/healthz"
+	url := "https://" + tsIP + ":" + dxh.SuiteNames().PortStr() + "/healthz"
 	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, url, nil)
@@ -205,7 +205,8 @@ func curlHealthz(ctx context.Context, cfgDir, tsIP string) error {
 func assertNoWildcardListener(ctx context.Context) error {
 	lsofCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(lsofCtx, "lsof", "-nP", "-iTCP:8443", "-sTCP:LISTEN").Output()
+	portStr := dxh.SuiteNames().PortStr()
+	out, err := exec.CommandContext(lsofCtx, "lsof", "-nP", "-iTCP:"+portStr, "-sTCP:LISTEN").Output()
 	if err != nil {
 		if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 1 {
 			return nil
@@ -213,8 +214,8 @@ func assertNoWildcardListener(ctx context.Context) error {
 		return fmt.Errorf("lsof: %w", err)
 	}
 	for _, line := range strings.Split(string(out), "\n") {
-		if strings.Contains(line, "*:8443") {
-			return fmt.Errorf("lsof shows *:8443 listener: %s", line)
+		if strings.Contains(line, "*:"+portStr) {
+			return fmt.Errorf("lsof shows *:%s listener: %s", portStr, line)
 		}
 	}
 	return nil

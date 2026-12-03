@@ -4,6 +4,7 @@ package devx_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -92,10 +93,35 @@ func testProductBinary(t *testing.T, ctx context.Context, groupDir, binDir strin
 
 func testProductIgnoresTesthooks(t *testing.T, ctx context.Context, groupDir, binDir, sagBin string) {
 	t.Helper()
+	productCfgDir := t.TempDir()
+	port, err := dxh.FindFreePort()
+	if err != nil {
+		t.Fatalf("DXAC33: free port: %v", err)
+	}
+	names := dxh.ProductInstanceNames(port)
+	if err := dxh.WriteSuiteConfig(productCfgDir, names); err != nil {
+		t.Fatalf("DXAC33: write product config: %v", err)
+	}
+
+	r := dxh.NewRunner()
+	t.Cleanup(func() {
+		tcfg := dxh.TeardownConfig{Home: os.Getenv("HOME"), UID: fmt.Sprintf("%d", os.Getuid()), Names: names}
+		if err := dxh.Teardown(context.Background(), r, tcfg); err != nil {
+			t.Errorf("DXAC33: product instance teardown: %v", err)
+		}
+	})
+
 	env, err := dxh.ChildEnv(os.Environ(), groupDir)
 	if err != nil {
 		t.Fatalf("DXAC33: child env: %v", err)
 	}
+	var filteredEnv []string
+	for _, e := range env {
+		if !strings.HasPrefix(e, "SAG_CONFIG_DIR=") {
+			filteredEnv = append(filteredEnv, e)
+		}
+	}
+	env = append(filteredEnv, "SAG_CONFIG_DIR="+productCfgDir)
 	env = append(env, "PATH="+dxh.TestPATH(binDir))
 	env = append(env, "SAG_TEST_IMAGE=nonexistent-image-dxac33-should-not-use")
 	env = append(env, "SAG_TEST_REGISTRY=nonexistent-registry.dxac33.example.com")
@@ -112,10 +138,9 @@ func testProductIgnoresTesthooks(t *testing.T, ctx context.Context, groupDir, bi
 		t.Fatalf("DXAC33: bin/sag bootstrap with SAG_TEST hooks: %v\n%s", err, out)
 	}
 
-	r := dxh.NewRunner()
-	imgOut, err := r.Output(ctx, "podman", "container", "inspect", "sag", "--format", "{{.ImageName}}")
+	imgOut, err := r.Output(ctx, "podman", "container", "inspect", names.Container(), "--format", "{{.ImageName}}")
 	if err != nil {
-		t.Fatalf("DXAC33: podman container inspect sag: %v", err)
+		t.Fatalf("DXAC33: podman container inspect %s: %v", names.Container(), err)
 	}
 	imageName := strings.TrimSpace(string(imgOut))
 	if strings.Contains(imageName, "nonexistent") {

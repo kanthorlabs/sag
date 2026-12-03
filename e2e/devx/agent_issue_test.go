@@ -111,7 +111,7 @@ func DXAC45_AgentIssue(t *testing.T, ctx context.Context) {
 		if err := json.Unmarshal(top["mcpServers"], &servers); err != nil {
 			t.Fatalf("DXAC45: unmarshal mcpServers: %v", err)
 		}
-		sagRaw := servers["sag"]
+		sagRaw := servers[dxh.SuiteNames().MCPServerKey()]
 		var sagEntry map[string]json.RawMessage
 		if err := json.Unmarshal(sagRaw, &sagEntry); err != nil {
 			t.Fatalf("DXAC45: unmarshal sag entry: %v", err)
@@ -207,7 +207,7 @@ func DXAC45_AgentIssue(t *testing.T, ctx context.Context) {
 		r := dxh.NewRunner()
 		testCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		out, err := r.Output(testCtx, "podman", "exec", "-t", "sag", "sag", "agent", "issue", "claude-code")
+		out, err := r.Output(testCtx, "podman", "exec", "-t", dxh.SuiteNames().Container(), "sag", "agent", "issue", "claude-code")
 		combined := string(out)
 		code := 0
 		if err != nil {

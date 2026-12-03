@@ -36,8 +36,11 @@ const (
 	localStackAccessKey    = "test"
 	localStackSecretKey    = "test"
 	localStackReadyTimeout = 90 * time.Second
-	awsCredSecretName      = "sag-aws-credentials"
 )
+
+func awsCredSecret() string {
+	return SuiteNames().AwsCredentialsSecret()
+}
 
 var ensureLocalStackBootstrapFn = EnsureBootstrapped
 
@@ -207,7 +210,7 @@ func LocalStackGetSecretKeys(ctx context.Context, name string) ([]string, error)
 }
 
 func ensureAWSCredSecret(ctx context.Context) error {
-	out, err := exec.CommandContext(ctx, "podman", "secret", "ls", "--filter", "name=^"+awsCredSecretName+"$", "--format", "{{.Name}}").Output()
+	out, err := exec.CommandContext(ctx, "podman", "secret", "ls", "--filter", "name=^"+awsCredSecret()+"$", "--format", "{{.Name}}").Output()
 	if err != nil {
 		return fmt.Errorf("list secret: %w", err)
 	}
@@ -217,7 +220,7 @@ func ensureAWSCredSecret(ctx context.Context) error {
 	credContent := "[default]\naws_access_key_id = " + localStackAccessKey + "\naws_secret_access_key = " + localStackSecretKey + "\n"
 	cmd := exec.CommandContext(ctx, "podman", "secret", "create",
 		"--label", "sag.devx-e2e=1",
-		awsCredSecretName, "-")
+		awsCredSecret(), "-")
 	cmd.Stdin = strings.NewReader(credContent)
 	if o, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("create aws cred secret: %w\n%s", err, o)
@@ -370,7 +373,7 @@ func removeStorageAWS(cfgDir string) error {
 }
 
 func buildStorageAWSNode() *yaml.Node {
-	credRef := "secret:" + awsCredSecretName
+	credRef := "secret:" + awsCredSecret()
 	return &yaml.Node{
 		Kind: yaml.MappingNode,
 		Tag:  "!!map",

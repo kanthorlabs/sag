@@ -157,7 +157,7 @@ func waitHealthzDown(caPath string, timeout time.Duration) error {
 	}
 	deadline := time.Now().Add(timeout)
 	for {
-		resp, err := client.Get("https://localhost:8443/healthz")
+		resp, err := client.Get(dxh.SuiteNames().HealthzURL())
 		if err != nil {
 			return nil
 		}

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 const registryImage = "docker.io/library/registry:3.0.0@sha256:6c5666b861f3505b116bb9aa9b25175e71210414bd010d92035ff64018f9457e"
@@ -118,7 +119,7 @@ func DXAC30_ImageSelection(t *testing.T, ctx context.Context) {
 			t.Fatalf("digest binary also pulled %s", mainRef)
 		}
 
-		r.Output(ctx, "podman", "rm", "-f", "sag")
+		r.Output(ctx, "podman", "rm", "-f", dxh.SuiteNames().Container())
 		removeRegistryRefs()
 	})
 
@@ -214,12 +215,17 @@ func runBinaryBootstrap(t *testing.T, ctx context.Context, bin, registry string)
 	filtered := make([]string, 0, len(childEnv))
 	for _, e := range childEnv {
 		key, _, _ := strings.Cut(e, "=")
-		if key == "SAG_TEST_IMAGE" {
+		if key == "SAG_TEST_IMAGE" || key == "SAG_CONFIG_DIR" {
 			continue
 		}
 		filtered = append(filtered, e)
 	}
+	cfgDir, err := imageSelectionInstance(t)
+	if err != nil {
+		return "", err
+	}
 	filtered = append(filtered,
+		"SAG_CONFIG_DIR="+cfgDir,
 		"SAG_TEST_REGISTRY="+registry,
 		"PATH="+dxh.TestPATH(t.TempDir()),
 	)
@@ -239,6 +245,31 @@ func runBinaryBootstrap(t *testing.T, ctx context.Context, bin, registry string)
 		return stdout.String(), fmt.Errorf("%w; stderr: %s", err, stderr.String())
 	}
 	return stdout.String(), nil
+}
+
+const imageSelectionInstanceName = "sag-e2e-image"
+
+func imageSelectionInstance(t *testing.T) (string, error) {
+	t.Helper()
+	port, err := dxh.FindFreePort()
+	if err != nil {
+		return "", fmt.Errorf("free port: %w", err)
+	}
+	names := instance.Names{Name: imageSelectionInstanceName, Port: port}
+	cfgDir := filepath.Join(t.TempDir(), "sag")
+	if err := dxh.WriteSuiteConfig(cfgDir, names); err != nil {
+		return "", err
+	}
+	t.Cleanup(func() {
+		cctx := context.Background()
+		nr := dxh.NewRunner()
+		nr.Output(cctx, "podman", "rm", "-f", "--ignore", names.Container())
+		nr.Output(cctx, "podman", "volume", "rm", names.Volume())
+		for _, s := range []string{names.MasterKeySecret(), names.TLSCertSecret(), names.TLSKeySecret(), names.AwsCredentialsSecret()} {
+			nr.Output(cctx, "podman", "secret", "rm", s)
+		}
+	})
+	return cfgDir, nil
 }
 
 const devBuildWarnLine = "warn image dev build; pulls the main tag"

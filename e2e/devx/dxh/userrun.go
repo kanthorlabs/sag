@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	"github.com/kanthorlabs/sag/internal/agentsetup"
-	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 type UserSnapshot struct {
@@ -66,9 +65,9 @@ func ClaudeRunningGate(scanErr error, accept string) (string, error) {
 		return "", nil
 	}
 	if accept == "1" {
-		return fmt.Sprintf("warning: %v; risk R24 accepted with %s=1: a running Claude Code session can remove mcpServers.sag from ~/.claude.json during the run", scanErr, AcceptClaudeRunningEnv), nil
+		return fmt.Sprintf("warning: %v; risk R24 accepted with %s=1: a running Claude Code session can remove mcpServers.%s from ~/.claude.json during the run", scanErr, AcceptClaudeRunningEnv, SuiteNames().MCPServerKey()), nil
 	}
-	return "", fmt.Errorf("%v; a running Claude Code session can remove mcpServers.sag from ~/.claude.json during the run (risk R24); stop each session, or set %s=1 to accept the risk", scanErr, AcceptClaudeRunningEnv)
+	return "", fmt.Errorf("%v; a running Claude Code session can remove mcpServers.%s from ~/.claude.json during the run (risk R24); stop each session, or set %s=1 to accept the risk", scanErr, SuiteNames().MCPServerKey(), AcceptClaudeRunningEnv)
 }
 
 func CheckProfileEnv() error {
@@ -100,8 +99,8 @@ func Snapshot(dir string) (UserSnapshot, error) {
 		cfgDir: cfgDir,
 	}
 
-	cc := agentsetup.ClaudeCodePaths("", home, instance.Default())
-	pi := agentsetup.PiPaths("", home, instance.Default())
+	cc := agentsetup.ClaudeCodePaths("", home, SuiteNames())
+	pi := agentsetup.PiPaths("", home, SuiteNames())
 	sources := map[string]string{
 		"claude.json":          cc.MCPFile,
 		"claude-settings.json": cc.SettingsFile,
@@ -136,13 +135,13 @@ func CheckNoSAGEntries(home string) error {
 	cfgDir := CfgDir(home)
 	shell := os.Getenv("SHELL")
 	zdot := os.Getenv("ZDOTDIR")
-	cc := agentsetup.ClaudeCodePaths("", home, instance.Default())
-	pi := agentsetup.PiPaths("", home, instance.Default())
+	cc := agentsetup.ClaudeCodePaths("", home, SuiteNames())
+	pi := agentsetup.PiPaths("", home, SuiteNames())
 	var found []string
 
 	if data, err := os.ReadFile(cc.MCPFile); err == nil {
 		if v, _ := extractMCPServersSAG(data); v != nil {
-			found = append(found, cc.MCPFile+": mcpServers.sag")
+			found = append(found, cc.MCPFile+": mcpServers."+SuiteNames().MCPServerKey())
 		}
 	}
 	if data, err := os.ReadFile(cc.SettingsFile); err == nil {
@@ -152,7 +151,7 @@ func CheckNoSAGEntries(home string) error {
 	}
 	if data, err := os.ReadFile(pi.MCPFile); err == nil {
 		if v, _ := extractMCPServersSAG(data); v != nil {
-			found = append(found, pi.MCPFile+": mcpServers.sag")
+			found = append(found, pi.MCPFile+": mcpServers."+SuiteNames().MCPServerKey())
 		}
 	}
 	if profile, hasProfile := agentsetup.ShellProfile(runtime.GOOS, shell, zdot, home); hasProfile {
@@ -197,8 +196,8 @@ func CompareSAGEntries(s UserSnapshot) error {
 		cfgDir = CfgDir(home)
 	}
 
-	cc := agentsetup.ClaudeCodePaths("", home, instance.Default())
-	pi := agentsetup.PiPaths("", home, instance.Default())
+	cc := agentsetup.ClaudeCodePaths("", home, SuiteNames())
+	pi := agentsetup.PiPaths("", home, SuiteNames())
 
 	type check struct {
 		key     string
@@ -291,7 +290,7 @@ func extractMCPServersSAG(data []byte) (interface{}, error) {
 	if err := json.Unmarshal(raw, &servers); err != nil {
 		return nil, err
 	}
-	sag, ok := servers["sag"]
+	sag, ok := servers[SuiteNames().MCPServerKey()]
 	if !ok {
 		return nil, nil
 	}
@@ -384,12 +383,15 @@ func TeardownHarnessFiles(ctx context.Context, r Runner, home string) error {
 	cfgDir := CfgDir(home)
 	shell := os.Getenv("SHELL")
 	zdot := os.Getenv("ZDOTDIR")
-	cc := agentsetup.ClaudeCodePaths("", home, instance.Default())
-	pi := agentsetup.PiPaths("", home, instance.Default())
+	cc := agentsetup.ClaudeCodePaths("", home, SuiteNames())
+	pi := agentsetup.PiPaths("", home, SuiteNames())
 	var errs []string
 
-	if _, err := r.Output(ctx, "claude", "mcp", "remove", "sag", "-s", "user"); err != nil {
-		errs = append(errs, fmt.Sprintf("claude mcp remove sag: %s", err))
+	mcpKey := SuiteNames().MCPServerKey()
+	if piMCPHasServer(cc.MCPFile, mcpKey) {
+		if _, err := r.Output(ctx, "claude", "mcp", "remove", mcpKey, "-s", "user"); err != nil {
+			errs = append(errs, fmt.Sprintf("claude mcp remove %s: %s", mcpKey, err))
+		}
 	}
 	if err := removeClaudeSettingsSAGEntries(cc.SettingsFile, cfgDir); err != nil {
 		errs = append(errs, fmt.Sprintf("claude settings sag entries: %s", err))
@@ -401,9 +403,9 @@ func TeardownHarnessFiles(ctx context.Context, r Runner, home string) error {
 		errs = append(errs, fmt.Sprintf("claude backups: %s", err))
 	}
 
-	if piMCPHasServer(pi.MCPFile, instance.Default().MCPServerKey()) {
-		if _, err := r.Output(ctx, "pi", "mcp", "remove", "sag"); err != nil {
-			errs = append(errs, fmt.Sprintf("pi mcp remove sag: %s", err))
+	if piMCPHasServer(pi.MCPFile, SuiteNames().MCPServerKey()) {
+		if _, err := r.Output(ctx, "pi", "mcp", "remove", SuiteNames().MCPServerKey()); err != nil {
+			errs = append(errs, fmt.Sprintf("pi mcp remove %s: %s", SuiteNames().MCPServerKey(), err))
 		}
 	}
 	if err := os.RemoveAll(filepath.Dir(pi.SkillFile)); err != nil {
@@ -554,7 +556,7 @@ func removeClaudeBackupsWithSAG(backupsDir string) error {
 		if err := json.Unmarshal(top["mcpServers"], &servers); err != nil {
 			continue
 		}
-		if _, hasSAG := servers["sag"]; hasSAG {
+		if _, hasSAG := servers[SuiteNames().MCPServerKey()]; hasSAG {
 			if err := os.Remove(p); err != nil {
 				errs = append(errs, err.Error())
 			}

@@ -110,3 +110,35 @@ func TestCheckVolumeLabelDiffersFromInstance(t *testing.T) {
 		t.Error("label differs from instance: want error, got nil")
 	}
 }
+
+func TestEnsureVolumeSkipsDefault(t *testing.T) {
+	r := newFake()
+	if err := ensureVolume(context.Background(), r, defaultNames()); err != nil {
+		t.Errorf("ensureVolume default: want nil, got %v", err)
+	}
+	if r.called("volume") {
+		t.Error("ensureVolume default called podman with volume; want no call")
+	}
+}
+
+func TestEnsureVolumeCreatesWhenAbsent(t *testing.T) {
+	r := newFake()
+	r.errors["volume inspect prod-state"] = &podman.RunError{Stderr: "no such volume"}
+	if err := ensureVolume(context.Background(), r, namedNames("prod")); err != nil {
+		t.Errorf("ensureVolume absent: want nil, got %v", err)
+	}
+	if !r.called("volume create") {
+		t.Error("ensureVolume absent: volume create not called")
+	}
+}
+
+func TestEnsureVolumeSkipsWhenPresent(t *testing.T) {
+	r := newFake()
+	r.outputs["volume inspect prod-state"] = []byte("ok\n")
+	if err := ensureVolume(context.Background(), r, namedNames("prod")); err != nil {
+		t.Errorf("ensureVolume present: want nil, got %v", err)
+	}
+	if r.called("volume create") {
+		t.Error("ensureVolume present: volume create called; want no call")
+	}
+}

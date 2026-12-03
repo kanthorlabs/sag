@@ -31,7 +31,7 @@ func DXAC19_DeleteConfirm(t *testing.T, ctx context.Context) {
 		if code != 2 {
 			t.Fatalf("DXAC19: --yes: exit %d; want 2; output: %s", code, combined)
 		}
-		if !secretExists(ctx, t, "sag-res-canary.conn") {
+		if !secretExists(ctx, t, dxh.SuiteNames().ResConnSecret("canary")) {
 			t.Fatal("DXAC19: canary conn secret missing after refused --yes delete")
 		}
 	})
@@ -41,7 +41,7 @@ func DXAC19_DeleteConfirm(t *testing.T, ctx context.Context) {
 		if code != 2 {
 			t.Fatalf("DXAC19: canary --yes: exit %d; want 2; output: %s", code, combined)
 		}
-		if !secretExists(ctx, t, "sag-res-canary.conn") {
+		if !secretExists(ctx, t, dxh.SuiteNames().ResConnSecret("canary")) {
 			t.Fatal("DXAC19: canary conn secret missing after refused canary --yes delete")
 		}
 	})
@@ -70,7 +70,7 @@ func DXAC19_DeleteConfirm(t *testing.T, ctx context.Context) {
 		if code != 3 {
 			t.Fatalf("DXAC19: wrong name: exit %d; want 3; output: %s", code, tty.RawOutput())
 		}
-		if !secretExists(ctx, t, "sag-res-canary.conn") {
+		if !secretExists(ctx, t, dxh.SuiteNames().ResConnSecret("canary")) {
 			t.Fatal("DXAC19: canary conn secret missing after wrong name delete")
 		}
 	})

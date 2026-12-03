@@ -13,24 +13,24 @@ import (
 
 func launchAgentShows(ctx context.Context, uid string) bool {
 	r := dxh.NewRunner()
-	_, err := r.Output(ctx, "launchctl", "print", "gui/"+uid+"/net.kanthorlabs.sag")
+	_, err := r.Output(ctx, "launchctl", "print", "gui/"+uid+"/"+dxh.SuiteNames().LaunchAgent())
 	return err == nil
 }
 
 func systemdUnitInDefaultTarget(ctx context.Context) bool {
 	r := dxh.NewRunner()
 	out, err := r.Output(ctx, "systemctl", "--user", "list-dependencies", "default.target")
-	return err == nil && strings.Contains(string(out), "sag.service")
+	return err == nil && strings.Contains(string(out), dxh.SuiteNames().SystemdUnit()+".service")
 }
 
 func plistExists(home string) bool {
-	p := filepath.Join(home, "Library", "LaunchAgents", "net.kanthorlabs.sag.plist")
+	p := filepath.Join(home, "Library", "LaunchAgents", dxh.SuiteNames().LaunchAgent()+".plist")
 	_, err := os.Stat(p)
 	return err == nil
 }
 
 func plistContent(home string) (string, error) {
-	p := filepath.Join(home, "Library", "LaunchAgents", "net.kanthorlabs.sag.plist")
+	p := filepath.Join(home, "Library", "LaunchAgents", dxh.SuiteNames().LaunchAgent()+".plist")
 	b, err := os.ReadFile(p)
 	if err != nil {
 		return "", err
@@ -39,7 +39,7 @@ func plistContent(home string) (string, error) {
 }
 
 func quadletPath(home string) string {
-	return filepath.Join(home, ".config", "containers", "systemd", "sag.container")
+	return filepath.Join(home, ".config", "containers", "systemd", dxh.SuiteNames().Quadlet())
 }
 
 func quadletExists(home string) bool {

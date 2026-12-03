@@ -17,7 +17,6 @@ import (
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
 	"github.com/kanthorlabs/sag/internal/agentsetup"
-	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 func init() {
@@ -36,7 +35,7 @@ func DXAC39_DefaultPath(t *testing.T, ctx context.Context) {
 	}
 	home := os.Getenv("HOME")
 	cfgDir := dxh.CfgDir(home)
-	cc := agentsetup.ClaudeCodePaths("", home, instance.Default())
+	cc := agentsetup.ClaudeCodePaths("", home, dxh.SuiteNames())
 
 	setupCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -68,19 +67,21 @@ func DXAC39_DefaultPath(t *testing.T, ctx context.Context) {
 	if err := json.Unmarshal(data, &top); err != nil {
 		t.Fatalf("DXAC39-default: parse %s: %v", cc.MCPFile, err)
 	}
-	entry, ok := top.MCPServers["sag"]
+	mcpKey := dxh.SuiteNames().MCPServerKey()
+	entry, ok := top.MCPServers[mcpKey]
 	if !ok {
-		t.Fatalf("DXAC39-default: %s has no mcpServers.sag", cc.MCPFile)
+		t.Fatalf("DXAC39-default: %s has no mcpServers.%s", cc.MCPFile, mcpKey)
 	}
 	if _, has := entry["command"]; has {
-		t.Error("DXAC39-default: mcpServers.sag has a command key; want none")
+		t.Errorf("DXAC39-default: mcpServers.%s has a command key; want none", mcpKey)
 	}
 	var entryType, entryURL string
 	if json.Unmarshal(entry["type"], &entryType) != nil || entryType != "http" {
-		t.Errorf("DXAC39-default: mcpServers.sag type = %q; want http", entryType)
+		t.Errorf("DXAC39-default: mcpServers.%s type = %q; want http", mcpKey, entryType)
 	}
-	if json.Unmarshal(entry["url"], &entryURL) != nil || entryURL != "https://localhost:8443/mcp" {
-		t.Errorf("DXAC39-default: mcpServers.sag url = %q; want https://localhost:8443/mcp", entryURL)
+	wantURL := dxh.SuiteNames().MCPURL()
+	if json.Unmarshal(entry["url"], &entryURL) != nil || entryURL != wantURL {
+		t.Errorf("DXAC39-default: mcpServers.%s url = %q; want %s", mcpKey, entryURL, wantURL)
 	}
 	var headers map[string]string
 	if err := json.Unmarshal(entry["headers"], &headers); err != nil {

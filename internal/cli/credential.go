@@ -73,13 +73,18 @@ func defaultBuildCfgNoLock() (service.Config, func(), error) {
 		return service.Config{}, noop, err
 	}
 	imageRef, _ := sagimage.Reference()
+	inst, err := loadInstanceNames(p.Cfg)
+	if err != nil {
+		return service.Config{}, noop, err
+	}
 	return service.Config{
-		Podman:  podman.Runner{Path: podmanPath},
-		CfgDir:  p.Cfg,
-		UID:     strconv.Itoa(os.Getuid()),
-		Home:    home,
-		BinPath: binPath,
-		Image:   imageRef,
+		Podman:   podman.Runner{Path: podmanPath},
+		CfgDir:   p.Cfg,
+		UID:      strconv.Itoa(os.Getuid()),
+		Home:     home,
+		BinPath:  binPath,
+		Image:    imageRef,
+		Instance: inst,
 	}, noop, nil
 }
 
@@ -747,9 +752,10 @@ func credentialDeleteRun(_ *flag.FlagSet, positionals []string, std IO) int {
 		ServiceStart: func(ctx context.Context, out io.Writer) error {
 			return startFn(ctx, cfg, stepline.New(out))
 		},
-		Out:   std.Out,
-		Err:   std.Err,
-		Image: cfg.Image,
+		Out:      std.Out,
+		Err:      std.Err,
+		Image:    cfg.Image,
+		Instance: cfg.ResolveInstance(),
 	}
 
 	err = credential.Delete(context.Background(), name, tty, opts)

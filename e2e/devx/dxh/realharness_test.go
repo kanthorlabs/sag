@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 func TestVersionGate(t *testing.T) {
@@ -147,6 +148,24 @@ func TestParseClaudeMCPListSAG(t *testing.T) {
 		output := "sag-other: https://sag.example.com (HTTP) - ✓ Connected\n"
 		if err := dxh.ParseClaudeMCPListSAG(output); err == nil {
 			t.Fatal("ParseClaudeMCPListSAG: sag-other: got nil; want error")
+		}
+	})
+
+	t.Run("suite instance name connected passes", func(t *testing.T) {
+		dxh.SetSuiteNames(instance.Names{Name: "sag-e2e", Port: 9999})
+		defer dxh.SetSuiteNames(instance.Default())
+		output := "other: https://other.example.com (HTTP) - ✓ Connected\nsag-e2e: https://localhost:9999 (HTTP) - ✓ Connected\n"
+		if err := dxh.ParseClaudeMCPListSAG(output); err != nil {
+			t.Errorf("ParseClaudeMCPListSAG: suite connected: got error %v; want nil", err)
+		}
+	})
+
+	t.Run("suite instance name default line does not match", func(t *testing.T) {
+		dxh.SetSuiteNames(instance.Names{Name: "sag-e2e", Port: 9999})
+		defer dxh.SetSuiteNames(instance.Default())
+		output := "sag: https://localhost:8443 (HTTP) - ✓ Connected\n"
+		if err := dxh.ParseClaudeMCPListSAG(output); err == nil {
+			t.Fatal("ParseClaudeMCPListSAG: suite default line: got nil; want error")
 		}
 	})
 }

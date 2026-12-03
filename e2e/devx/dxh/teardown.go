@@ -10,18 +10,29 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 type TeardownConfig struct {
 	Home   string
 	UID    string
 	CfgDir string
+	Names  instance.Names
+}
+
+func (cfg TeardownConfig) names() instance.Names {
+	if cfg.Names.Name == "" {
+		return instance.Default()
+	}
+	return cfg.Names
 }
 
 func Teardown(ctx context.Context, r Runner, cfg TeardownConfig) error {
 	if err := checkTeardownPaths(cfg); err != nil {
 		return err
 	}
+	names := cfg.names()
 	var errs []string
 
 	if err := removeResourceSecrets(ctx, r); err != nil {
@@ -37,47 +48,51 @@ func Teardown(ctx context.Context, r Runner, cfg TeardownConfig) error {
 		errs = append(errs, fmt.Sprintf("labeled objects: %s", err))
 	}
 	if runtime.GOOS == "linux" {
-		if err := linuxStopUnit(ctx, r); err != nil {
-			errs = append(errs, fmt.Sprintf("systemctl stop sag: %s", err))
+		if err := linuxStopNamedUnit(ctx, r, names); err != nil {
+			errs = append(errs, fmt.Sprintf("systemctl stop %s: %s", names.SystemdUnit(), err))
 		}
-		if _, err := r.Output(ctx, "rm", "-f", cfg.Home+"/.config/containers/systemd/sag.container"); err != nil {
+		if _, err := r.Output(ctx, "rm", "-f", cfg.Home+"/.config/containers/systemd/"+names.Quadlet()); err != nil {
 			errs = append(errs, fmt.Sprintf("rm quadlet: %s", err))
 		}
 		if _, err := r.Output(ctx, "systemctl", "--user", "daemon-reload"); err != nil {
 			errs = append(errs, fmt.Sprintf("systemctl daemon-reload: %s", err))
 		}
 	} else {
-		if err := macOSBootout(ctx, r, cfg.UID); err != nil {
+		if err := macOSBootoutNamed(ctx, r, cfg.UID, names); err != nil {
 			errs = append(errs, fmt.Sprintf("launchctl bootout: %s", err))
 		}
-		if _, err := r.Output(ctx, "rm", "-f", cfg.Home+"/Library/LaunchAgents/net.kanthorlabs.sag.plist"); err != nil {
+		if _, err := r.Output(ctx, "rm", "-f", cfg.Home+"/Library/LaunchAgents/"+names.LaunchAgent()+".plist"); err != nil {
 			errs = append(errs, fmt.Sprintf("rm plist: %s", err))
 		}
-		if _, err := r.Output(ctx, "rm", "-rf", cfg.Home+"/Library/Logs/sag"); err != nil {
+		if _, err := r.Output(ctx, "rm", "-rf", cfg.Home+"/Library/Logs/"+names.LogSubdir()); err != nil {
 			errs = append(errs, fmt.Sprintf("rm logs: %s", err))
 		}
 	}
-	if _, err := r.Output(ctx, "podman", "rm", "-f", "sag"); err != nil {
-		errs = append(errs, fmt.Sprintf("podman rm sag: %s", err))
+	if _, err := r.Output(ctx, "podman", "rm", "-f", names.Container()); err != nil {
+		errs = append(errs, fmt.Sprintf("podman rm %s: %s", names.Container(), err))
 	}
-	if err := removeVolumeIfPresent(ctx, r, "sag-state"); err != nil {
-		errs = append(errs, fmt.Sprintf("podman volume rm sag-state: %s", err))
+	if err := removeVolumeIfPresent(ctx, r, names.Volume()); err != nil {
+		errs = append(errs, fmt.Sprintf("podman volume rm %s: %s", names.Volume(), err))
 	}
-	for _, name := range []string{"sag-master-key", "sag-tls-cert", "sag-tls-key", "sag-aws-credentials"} {
-		if err := removeSecretIfPresent(ctx, r, name); err != nil {
-			errs = append(errs, fmt.Sprintf("podman secret rm %s: %s", name, err))
+	for _, secret := range []string{names.MasterKeySecret(), names.TLSCertSecret(), names.TLSKeySecret(), names.AwsCredentialsSecret()} {
+		if err := removeSecretIfPresent(ctx, r, secret); err != nil {
+			errs = append(errs, fmt.Sprintf("podman secret rm %s: %s", secret, err))
 		}
-	}
-	if err := removeSAGImages(ctx, r); err != nil {
-		errs = append(errs, fmt.Sprintf("podman rmi: %s", err))
 	}
 	if cfg.CfgDir != "" {
 		_, statErr := os.Stat(cfg.CfgDir)
 		if _, err := r.Output(ctx, "rm", "-rf", cfg.CfgDir); err != nil {
 			errs = append(errs, fmt.Sprintf("rm cfg: %s", err))
-		} else if statErr == nil && runtime.GOOS != "linux" {
-			if err := waitMachineSeesAbsent(ctx, r, cfg.CfgDir, machineSyncTimeout); err != nil {
-				errs = append(errs, err.Error())
+		} else {
+			if statErr == nil && runtime.GOOS != "linux" {
+				if err := waitMachineSeesAbsent(ctx, r, cfg.CfgDir, machineSyncTimeout); err != nil {
+					errs = append(errs, err.Error())
+				}
+			}
+			if cfg.Names.Name != "" && !cfg.Names.IsDefault() {
+				if err := WriteSuiteConfig(cfg.CfgDir, cfg.Names); err != nil {
+					errs = append(errs, fmt.Sprintf("restore suite config: %s", err))
+				}
 			}
 		}
 	}
@@ -172,20 +187,44 @@ func removeLabeledObjects(ctx context.Context, r Runner) error {
 			return err
 		}
 	}
+	images, err := r.Output(ctx, "podman", "image", "ls", "--filter", "label=sag.devx-e2e=1", "--format", "{{.Repository}}:{{.Tag}}")
+	if err != nil {
+		return err
+	}
+	for _, ref := range parseLines(images) {
+		if ref == TestImage {
+			continue
+		}
+		if strings.HasPrefix(ref, "docker.io/kanthorlabs/sag") {
+			continue
+		}
+		if _, err := r.Output(ctx, "podman", "rmi", ref); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 func linuxStopUnit(ctx context.Context, r Runner) error {
-	out, err := r.Output(ctx, "systemctl", "--user", "show", "-p", "LoadState", "--value", "sag.service")
+	return linuxStopNamedUnit(ctx, r, instance.Default())
+}
+
+func linuxStopNamedUnit(ctx context.Context, r Runner, names instance.Names) error {
+	unit := names.SystemdUnit() + ".service"
+	out, err := r.Output(ctx, "systemctl", "--user", "show", "-p", "LoadState", "--value", unit)
 	if err != nil || strings.TrimSpace(string(out)) == "not-found" {
 		return nil
 	}
-	_, err = r.Output(ctx, "systemctl", "--user", "stop", "sag")
+	_, err = r.Output(ctx, "systemctl", "--user", "stop", names.SystemdUnit())
 	return err
 }
 
 func macOSBootout(ctx context.Context, r Runner, uid string) error {
-	target := "gui/" + uid + "/net.kanthorlabs.sag"
+	return macOSBootoutNamed(ctx, r, uid, instance.Default())
+}
+
+func macOSBootoutNamed(ctx context.Context, r Runner, uid string, names instance.Names) error {
+	target := "gui/" + uid + "/" + names.LaunchAgent()
 	if _, err := r.Output(ctx, "launchctl", "print", target); err != nil {
 		return nil
 	}
@@ -197,7 +236,10 @@ func checkTeardownPaths(cfg TeardownConfig) error {
 	if !filepath.IsAbs(cfg.Home) || filepath.Clean(cfg.Home) == "/" {
 		return fmt.Errorf("teardown: home %q is not an absolute user directory", cfg.Home)
 	}
-	if cfg.CfgDir != "" && (!filepath.IsAbs(cfg.CfgDir) || filepath.Base(cfg.CfgDir) != "sag") {
+	if cfg.CfgDir != "" && !filepath.IsAbs(cfg.CfgDir) {
+		return fmt.Errorf("teardown: config directory %q is not an absolute path", cfg.CfgDir)
+	}
+	if cfg.CfgDir != "" && cfg.Names.Name == "" && filepath.Base(cfg.CfgDir) != "sag" {
 		return fmt.Errorf("teardown: config directory %q is not an absolute sag directory", cfg.CfgDir)
 	}
 	return nil
@@ -241,22 +283,6 @@ func removeGroupSecrets(ctx context.Context, r Runner) error {
 			continue
 		}
 		if _, err := r.Output(ctx, "podman", "secret", "rm", name); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func removeSAGImages(ctx context.Context, r Runner) error {
-	out, err := r.Output(ctx, "podman", "image", "ls", "--filter", "reference=docker.io/kanthorlabs/sag", "--format", "{{.Repository}}:{{.Tag}}")
-	if err != nil {
-		return err
-	}
-	for _, ref := range parseLines(out) {
-		if !strings.HasPrefix(ref, "docker.io/kanthorlabs/sag:") && !strings.HasPrefix(ref, "docker.io/kanthorlabs/sag@") {
-			continue
-		}
-		if _, err := r.Output(ctx, "podman", "rmi", ref); err != nil {
 			return err
 		}
 	}

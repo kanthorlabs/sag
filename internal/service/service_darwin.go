@@ -166,6 +166,10 @@ func start(ctx context.Context, cfg Config, d deps, out stepline.Writer) error {
 		}
 	}
 
+	if err := ensureVolume(ctx, cfg.Podman, names); err != nil {
+		return fmt.Errorf("ensure volume: %w", err)
+	}
+
 	runArgs := deploy.RunArgs(sagCfg, deploy.RunOpts{
 		Image:         cfg.runImage(),
 		ConfigSource:  filepath.Join(cfg.CfgDir, "sag.yaml"),

@@ -30,7 +30,7 @@ func DXAC20_Delete(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC20: wait launch agent idle: %v", err)
 	}
 
-	out, err := r.Output(ctx, "podman", "container", "inspect", "sag")
+	out, err := r.Output(ctx, "podman", "container", "inspect", dxh.SuiteNames().Container())
 	if err != nil {
 		t.Fatalf("DXAC20: container inspect before delete: %v", err)
 	}
@@ -40,13 +40,13 @@ func DXAC20_Delete(t *testing.T, ctx context.Context) {
 	}
 	foundBefore := false
 	for _, s := range before[0].Config.Secrets {
-		if s.Name == "sag-res-canary.conn" {
+		if s.Name == dxh.SuiteNames().ResConnSecret("canary") {
 			foundBefore = true
 			break
 		}
 	}
 	if !foundBefore {
-		t.Fatal("DXAC20: sag-res-canary.conn not in container inspect before delete; positive control failed")
+		t.Fatal("DXAC20: " + dxh.SuiteNames().ResConnSecret("canary") + " not in container inspect before delete; positive control failed")
 	}
 
 	code, tty := deleteViaStartTTY(t, ctx, "canary")
@@ -54,7 +54,7 @@ func DXAC20_Delete(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC20: delete canary: exit %d; want 0; output: %s", code, tty.RawOutput())
 	}
 
-	if secretExists(ctx, t, "sag-res-canary.conn") {
+	if secretExists(ctx, t, dxh.SuiteNames().ResConnSecret("canary")) {
 		t.Fatalf("DXAC20: canary conn secret still exists after delete")
 	}
 
@@ -68,19 +68,19 @@ func DXAC20_Delete(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC20: canary still in sag.yaml")
 	}
 
-	if _, err := r.Output(ctx, "podman", "cp", "sag:/var/lib/sag/approvals/canary.revoked.json", "-"); err != nil {
+	if _, err := r.Output(ctx, "podman", "cp", dxh.SuiteNames().Container()+":/var/lib/sag/approvals/canary.revoked.json", "-"); err != nil {
 		t.Fatalf("DXAC20: tombstone missing: %v", err)
 	}
 
-	out, err = r.Output(ctx, "podman", "secret", "ls", "--filter", "name=sag-res-canary", "--format", "{{.Name}}")
+	out, err = r.Output(ctx, "podman", "secret", "ls", "--filter", "name="+dxh.SuiteNames().Name+"-res-canary", "--format", "{{.Name}}")
 	if err != nil {
 		t.Fatalf("DXAC20: secret ls: %v", err)
 	}
-	if strings.Contains(string(out), "sag-res-canary") {
+	if strings.Contains(string(out), dxh.SuiteNames().Name+"-res-canary") {
 		t.Fatalf("DXAC20: canary secret still exists: %s", out)
 	}
 
-	out, err = r.Output(ctx, "podman", "container", "inspect", "sag")
+	out, err = r.Output(ctx, "podman", "container", "inspect", dxh.SuiteNames().Container())
 	if err != nil {
 		t.Fatalf("DXAC20: container inspect after delete: %v", err)
 	}
@@ -89,8 +89,8 @@ func DXAC20_Delete(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC20: container inspect parse after delete: %v", err)
 	}
 	for _, s := range after[0].Config.Secrets {
-		if s.Name == "sag-res-canary.conn" {
-			t.Fatal("DXAC20: sag-res-canary.conn still in container inspect after delete")
+		if s.Name == dxh.SuiteNames().ResConnSecret("canary") {
+			t.Fatal("DXAC20: " + dxh.SuiteNames().ResConnSecret("canary") + " still in container inspect after delete")
 		}
 	}
 }

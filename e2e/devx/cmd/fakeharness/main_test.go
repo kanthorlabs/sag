@@ -119,6 +119,42 @@ func TestPiConnectedState(t *testing.T) {
 	}
 }
 
+func TestClaudePortOverride(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "suite_port"), []byte("9443\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout bytes.Buffer
+	if code := runClaude(&stdout, &bytes.Buffer{}, dir, []string{"mcp", "get", "sag-e2e"}); code != 0 {
+		t.Fatalf("exit %d; want 0", code)
+	}
+	if !strings.Contains(stdout.String(), "localhost:9443/mcp") {
+		t.Errorf("output %q; want URL with port 9443", stdout.String())
+	}
+}
+
+func TestPiMCPKeyOverride(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "suite_mcp_key"), []byte("sag-e2e\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout bytes.Buffer
+	if code := runPi(&stdout, &bytes.Buffer{}, dir, []string{"mcp", "list", "--json"}); code != 0 {
+		t.Fatalf("exit %d; want 0", code)
+	}
+	var result struct {
+		Servers []struct {
+			Name string `json:"name"`
+		} `json:"servers"`
+	}
+	if err := json.Unmarshal(bytes.TrimSpace(stdout.Bytes()), &result); err != nil {
+		t.Fatalf("parse json: %v", err)
+	}
+	if len(result.Servers) != 1 || result.Servers[0].Name != "sag-e2e" {
+		t.Errorf("server name = %v; want sag-e2e", result.Servers)
+	}
+}
+
 func TestPiDisconnectedState(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "pi_sag_state"), []byte("disconnected"), 0o600); err != nil {

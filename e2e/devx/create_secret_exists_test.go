@@ -45,7 +45,7 @@ func DXAC15_CreateSecretExists(t *testing.T, ctx context.Context) {
 	}).String()
 
 	const name = "mydb-15"
-	connSecretName := "sag-res-" + name + ".conn"
+	connSecretName := dxh.SuiteNames().ResConnSecret(name)
 
 	cmd := exec.CommandContext(ctx, "podman", "secret", "create",
 		"--label", "sag.devx-e2e=1",

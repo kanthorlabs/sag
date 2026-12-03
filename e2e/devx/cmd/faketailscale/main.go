@@ -78,7 +78,7 @@ func handleServe(stdout, stderr io.Writer, dir string, args []string) int {
 		return handleServeStatus(stdout, dir)
 	}
 	if isServeRule(args) {
-		return handleServeApply(stderr, dir)
+		return handleServeApply(stderr, dir, args[2])
 	}
 	fmt.Fprintf(stderr, "faketailscale: unknown serve args: %v\n", args)
 	return 1
@@ -88,8 +88,7 @@ func isServeRule(args []string) bool {
 	return len(args) == 4 &&
 		args[0] == "--bg" &&
 		args[1] == "--tcp" &&
-		args[2] == "8443" &&
-		args[3] == "tcp://127.0.0.1:8443"
+		args[3] == "tcp://127.0.0.1:"+args[2]
 }
 
 type tcpEntry struct {
@@ -106,19 +105,23 @@ func handleServeStatus(stdout io.Writer, dir string) int {
 	if data, err := os.ReadFile(filepath.Join(dir, "ts_serve_status")); err == nil && len(data) > 0 {
 		_ = json.Unmarshal(data, &status)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "ts_rule")); err == nil {
+	if data, err := os.ReadFile(filepath.Join(dir, "ts_rule")); err == nil {
+		port := strings.TrimSpace(string(data))
+		if port == "" {
+			port = "8443"
+		}
 		if status.TCP == nil {
 			status.TCP = map[string]tcpEntry{}
 		}
-		status.TCP["8443"] = tcpEntry{TCPForward: "127.0.0.1:8443"}
+		status.TCP[port] = tcpEntry{TCPForward: "127.0.0.1:" + port}
 	}
 	out, _ := json.Marshal(status)
 	fmt.Fprintln(stdout, string(out))
 	return 0
 }
 
-func handleServeApply(stderr io.Writer, dir string) int {
-	if err := os.WriteFile(filepath.Join(dir, "ts_rule"), []byte("served\n"), 0o600); err != nil {
+func handleServeApply(stderr io.Writer, dir string, port string) int {
+	if err := os.WriteFile(filepath.Join(dir, "ts_rule"), []byte(port+"\n"), 0o600); err != nil {
 		fmt.Fprintf(stderr, "faketailscale: write ts_rule: %v\n", err)
 		return 1
 	}

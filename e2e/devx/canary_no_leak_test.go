@@ -70,7 +70,7 @@ func DXAC10_CanaryNoLeak(t *testing.T, ctx context.Context) {
 
 	namedSources["canary create transcript"] = string(dxh.ActiveCanaryTranscript)
 
-	podmanLogsCmd := exec.CommandContext(ctx, "podman", "logs", "--timestamps=false", "sag")
+	podmanLogsCmd := exec.CommandContext(ctx, "podman", "logs", "--timestamps=false", dxh.SuiteNames().Container())
 	podmanLogsOut, err := podmanLogsCmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("podman logs sag: %v\n%s", err, podmanLogsOut)
@@ -82,14 +82,14 @@ func DXAC10_CanaryNoLeak(t *testing.T, ctx context.Context) {
 
 	r := dxh.NewRunner()
 
-	podmanInspectOut, err := r.Output(ctx, "podman", "container", "inspect", "sag")
+	podmanInspectOut, err := r.Output(ctx, "podman", "container", "inspect", dxh.SuiteNames().Container())
 	if err != nil {
-		t.Fatalf("podman container inspect sag: %v", err)
+		t.Fatalf("podman container inspect %s: %v", dxh.SuiteNames().Container(), err)
 	}
 	if len(podmanInspectOut) == 0 {
-		t.Fatal("DXAC10: podman container inspect sag: output is empty")
+		t.Fatalf("DXAC10: podman container inspect %s: output is empty", dxh.SuiteNames().Container())
 	}
-	namedSources["podman container inspect sag"] = string(podmanInspectOut)
+	namedSources["podman container inspect "+dxh.SuiteNames().Container()] = string(podmanInspectOut)
 
 	secretNames := collectSecretNames(ctx, r)
 	if len(secretNames) == 0 {
@@ -107,7 +107,7 @@ func DXAC10_CanaryNoLeak(t *testing.T, ctx context.Context) {
 	}
 
 	auditCopy := t.TempDir()
-	if out, err := r.Output(ctx, "podman", "cp", "sag:/var/lib/sag/audit", auditCopy); err != nil {
+	if out, err := r.Output(ctx, "podman", "cp", dxh.SuiteNames().Container()+":/var/lib/sag/audit", auditCopy); err != nil {
 		t.Fatalf("podman cp audit directory: %v\n%s", err, out)
 	}
 	auditFiles, err := readNamedDirFiles(filepath.Join(auditCopy, "audit"))
@@ -131,14 +131,14 @@ func DXAC10_CanaryNoLeak(t *testing.T, ctx context.Context) {
 		}
 		namedSources["quadlet file"] = qContent
 	} else {
-		serviceLogPath := filepath.Join(home, "Library", "Logs", "sag", "service.log")
+		serviceLogPath := filepath.Join(home, "Library", "Logs", dxh.SuiteNames().LogSubdir(), "service.log")
 		if data, err := os.ReadFile(serviceLogPath); err == nil {
 			namedSources["service log"] = string(data)
 		} else if !os.IsNotExist(err) {
 			t.Fatalf("read service log: %v", err)
 		}
 
-		launchAgentPath := filepath.Join(home, "Library", "LaunchAgents", "net.kanthorlabs.sag.plist")
+		launchAgentPath := filepath.Join(home, "Library", "LaunchAgents", dxh.SuiteNames().LaunchAgent()+".plist")
 		if data, err := os.ReadFile(launchAgentPath); err == nil {
 			namedSources["launch agent"] = string(data)
 		} else if !os.IsNotExist(err) {

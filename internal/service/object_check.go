@@ -58,3 +58,19 @@ func checkVolume(ctx context.Context, pm podman.Command, out stepline.Writer, na
 	out.Line(stepline.StatusFail, "volume", names.Volume()+" held by instance "+label)
 	return fmt.Errorf("volume %s held by instance %s", names.Volume(), label)
 }
+
+func ensureVolume(ctx context.Context, pm podman.Command, names instance.Names) error {
+	if names.IsDefault() {
+		return nil
+	}
+	_, err := pm.Run(ctx, nil, "volume", "inspect", names.Volume())
+	if err == nil {
+		return nil
+	}
+	var re *podman.RunError
+	if !errors.As(err, &re) {
+		return err
+	}
+	_, err = pm.Run(ctx, nil, "volume", "create", "--label", names.Label(), names.Volume())
+	return err
+}

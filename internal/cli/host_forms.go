@@ -155,5 +155,5 @@ func printInstanceHeader(std IO) {
 	if err != nil {
 		return
 	}
-	fmt.Fprintf(std.Out, "instance %s (%s)\n", inst.Name, p.Cfg)
+	fmt.Fprintf(std.Err, "instance %s (%s)\n", inst.Name, p.Cfg)
 }

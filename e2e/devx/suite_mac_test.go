@@ -11,11 +11,25 @@ import (
 	"time"
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 var macTests = map[string]func(*testing.T, context.Context){}
 
 func TestDevxMac(t *testing.T) {
+	freePort, err := dxh.FindFreePort()
+	if err != nil {
+		t.Fatalf("find free port: %v", err)
+	}
+	sagCfgDir := filepath.Join(t.TempDir(), "sag")
+	suiteInst := instance.Names{Name: dxh.SuiteInstanceName, Port: freePort, Image: dxh.TestImage}
+	if err := dxh.WriteSuiteConfig(sagCfgDir, suiteInst); err != nil {
+		t.Fatalf("write suite config: %v", err)
+	}
+	t.Setenv("SAG_CONFIG_DIR", sagCfgDir)
+	dxh.SetSuiteNames(suiteInst)
+	defer dxh.SetSuiteNames(instance.Default())
+
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 
@@ -24,15 +38,20 @@ func TestDevxMac(t *testing.T) {
 	tcfg := dxh.TeardownConfig{
 		Home:   home,
 		UID:    fmt.Sprintf("%d", os.Getuid()),
-		CfgDir: cfgDir(home),
+		CfgDir: sagCfgDir,
+		Names:  suiteInst,
 	}
 	pcfg := dxh.PreconditionConfig{
-		CfgDir:    cfgDir(home),
-		PortHeld:  func() bool { return isPortHeld("127.0.0.1:8443") },
-		CfgExists: func() bool { return pathExists(cfgDir(home)) },
-		LaunchAgentExists: func() bool {
-			return pathExists(filepath.Join(home, "Library", "LaunchAgents", "net.kanthorlabs.sag.plist"))
+		CfgDir:   sagCfgDir,
+		PortHeld: func() bool { return isPortHeld(fmt.Sprintf("127.0.0.1:%d", freePort)) },
+		CfgExists: func() bool {
+			_, err := os.Stat(filepath.Join(sagCfgDir, "ca.pem"))
+			return err == nil
 		},
+		LaunchAgentExists: func() bool {
+			return pathExists(filepath.Join(home, "Library", "LaunchAgents", suiteInst.LaunchAgent()+".plist"))
+		},
+		Names: suiteInst,
 	}
 	devDir, err := dxh.SharedDevDir()
 	if err != nil {
@@ -42,8 +61,6 @@ func TestDevxMac(t *testing.T) {
 
 	cleanup := dxh.SuiteEntry(t, r, pcfg, tcfg, markerFile)
 	defer cleanup()
-
-	tagImage := func() error { return dxh.GroupSetupImage(ctx, r) }
 
 	groups := []struct {
 		name  string
@@ -55,7 +72,7 @@ func TestDevxMac(t *testing.T) {
 		{"mactailscale", []string{"DXAC52_MacTailscale"}},
 	}
 	for _, g := range groups {
-		dxh.RunGroup(t, ctx, r, tcfg, g.name, tagImage, func(t *testing.T) {
+		dxh.RunGroup(t, ctx, r, tcfg, g.name, nil, func(t *testing.T) {
 			for _, name := range g.tests {
 				fn := macTests[name]
 				t.Run(name, func(t *testing.T) {

@@ -55,7 +55,7 @@ func hasMCPEntry(mcpFile string) bool {
 	if err := json.Unmarshal(data, &top); err != nil {
 		return false
 	}
-	_, ok := top.MCPServers["sag"]
+	_, ok := top.MCPServers[SuiteNames().MCPServerKey()]
 	return ok
 }
 
@@ -132,6 +132,12 @@ func BuildFakeHarness(root, binDir string) error {
 			return fmt.Errorf("symlink %s: %w", name, err)
 		}
 	}
+	if err := os.WriteFile(filepath.Join(binDir, "suite_port"), []byte(SuiteNames().PortStr()), 0o600); err != nil {
+		return fmt.Errorf("write suite_port: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(binDir, "suite_mcp_key"), []byte(SuiteNames().MCPServerKey()), 0o600); err != nil {
+		return fmt.Errorf("write suite_mcp_key: %w", err)
+	}
 	return nil
 }
 
@@ -167,7 +173,7 @@ func agentChildEnv(claudeDir, piDir, binDir string) ([]string, error) {
 	for _, e := range os.Environ() {
 		key, _, _ := strings.Cut(e, "=")
 		switch key {
-		case "HOME", "TMPDIR", "USER", "LANG":
+		case "HOME", "TMPDIR", "USER", "LANG", "SAG_CONFIG_DIR":
 			base = append(base, e)
 		default:
 			if strings.HasPrefix(key, "SAG_TEST_") {

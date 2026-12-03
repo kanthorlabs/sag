@@ -182,9 +182,9 @@ func userJWT(t *testing.T, home string) string {
 	if err := json.Unmarshal(data, &top); err != nil {
 		t.Fatalf("DXAC47: parse .claude.json: %v", err)
 	}
-	token, ok := strings.CutPrefix(top.MCPServers["sag"].Headers["Authorization"], "Bearer ")
+	token, ok := strings.CutPrefix(top.MCPServers[dxh.SuiteNames().MCPServerKey()].Headers["Authorization"], "Bearer ")
 	if !ok || token == "" {
-		t.Fatal("DXAC47: mcpServers.sag has no Bearer token")
+		t.Fatal("DXAC47: mcpServers." + dxh.SuiteNames().MCPServerKey() + " has no Bearer token")
 	}
 	return token
 }

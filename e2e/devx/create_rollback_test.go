@@ -45,7 +45,7 @@ func DXAC16_CreateRollback(t *testing.T, ctx context.Context) {
 	}).String()
 
 	const name = "mydb-16"
-	connSecret := "sag-res-" + name + ".conn"
+	connSecret := dxh.SuiteNames().ResConnSecret(name)
 
 	home := os.Getenv("HOME")
 	sagYAML := filepath.Join(dxh.CfgDir(home), "sag.yaml")

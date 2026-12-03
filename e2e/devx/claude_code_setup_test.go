@@ -134,9 +134,9 @@ func DXAC39_ClaudeCodeSetup(t *testing.T, ctx context.Context) {
 
 	var sagEntry map[string]json.RawMessage
 	t.Run("sag_entry_exists", func(t *testing.T) {
-		sagRaw, ok := servers["sag"]
+		sagRaw, ok := servers[dxh.SuiteNames().MCPServerKey()]
 		if !ok {
-			t.Fatal("DXAC39-B: mcpServers.sag absent")
+			t.Fatal("DXAC39-B: mcpServers." + dxh.SuiteNames().MCPServerKey() + " absent")
 		}
 		if err := json.Unmarshal(sagRaw, &sagEntry); err != nil {
 			t.Fatalf("DXAC39-B: unmarshal sag entry: %v", err)
@@ -156,8 +156,8 @@ func DXAC39_ClaudeCodeSetup(t *testing.T, ctx context.Context) {
 			t.Errorf("DXAC39-C: sag entry type = %q; want http", entryType)
 		}
 		var entryURL string
-		if err := json.Unmarshal(sagEntry["url"], &entryURL); err != nil || entryURL != "https://localhost:8443/mcp" {
-			t.Errorf("DXAC39-C: sag entry url = %q; want https://localhost:8443/mcp", entryURL)
+		if err := json.Unmarshal(sagEntry["url"], &entryURL); err != nil || entryURL != dxh.SuiteNames().MCPURL() {
+			t.Errorf("DXAC39-C: sag entry url = %q; want %s", entryURL, dxh.SuiteNames().MCPURL())
 		}
 		var headers map[string]string
 		if err := json.Unmarshal(sagEntry["headers"], &headers); err != nil {
@@ -227,7 +227,7 @@ func DXAC39_ClaudeCodeSetup(t *testing.T, ctx context.Context) {
 	})
 
 	t.Run("skill_marker_and_sub", func(t *testing.T) {
-		skillFile := filepath.Join(claudeDir, "skills", "sag", "SKILL.md")
+		skillFile := dxh.SuiteNames().SkillFile(claudeDir)
 		data, err := os.ReadFile(skillFile)
 		if err != nil {
 			t.Fatalf("DXAC39-F: read skill file: %v", err)
@@ -258,7 +258,7 @@ func DXAC39_ClaudeCodeSetup(t *testing.T, ctx context.Context) {
 			Timeout:   10 * time.Second,
 		}
 		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_resources","arguments":{}}}`
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp",
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, dxh.SuiteNames().MCPURL(),
 			strings.NewReader(body))
 		if err != nil {
 			t.Fatalf("DXAC39-G: build request: %v", err)
@@ -292,7 +292,7 @@ func DXAC39_ClaudeCodeSetup(t *testing.T, ctx context.Context) {
 		recs := readHarnessRecords(t, harnessDir)
 		var found bool
 		for _, rec := range recs {
-			if len(rec.Argv) == 3 && rec.Argv[0] == "mcp" && rec.Argv[1] == "get" && rec.Argv[2] == "sag" {
+			if len(rec.Argv) == 3 && rec.Argv[0] == "mcp" && rec.Argv[1] == "get" && rec.Argv[2] == dxh.SuiteNames().MCPServerKey() {
 				found = true
 				if necc := rec.Env["NODE_EXTRA_CA_CERTS"]; necc != "" {
 					t.Errorf("DXAC39-H: claude mcp get sag had NODE_EXTRA_CA_CERTS=%q; want absent", necc)

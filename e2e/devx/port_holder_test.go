@@ -24,9 +24,14 @@ func DXAC53_PortHolder(t *testing.T, ctx context.Context) {
 
 	home := os.Getenv("HOME")
 	cfgDir := dxh.CfgDir(home)
+	suiteNames := dxh.SuiteNames()
+	suitePort := suiteNames.Port
+	suiteAddr := fmt.Sprintf("127.0.0.1:%d", suitePort)
+	portLabel := fmt.Sprintf("fail port %d held by ", suitePort)
 
 	t.Run("BootstrapProcess", func(t *testing.T) {
-		ln := listenRetry(t, "127.0.0.1:8443")
+		snapBefore := snapshotDir(cfgDir)
+		ln := listenRetry(t, suiteAddr)
 		t.Cleanup(func() { _ = ln.Close() })
 
 		out, runErr := runSAGOutput(t, ctx, "bootstrap", "--autostart", "no")
@@ -34,22 +39,21 @@ func DXAC53_PortHolder(t *testing.T, ctx context.Context) {
 		if !errors.As(runErr, &exitErr) || exitErr.ExitCode() != 1 {
 			t.Fatalf("bootstrap with process holder: exit err = %v; output:\n%s", runErr, out)
 		}
-		if !strings.Contains(string(out), "fail port 8443 held by ") {
+		if !strings.Contains(string(out), portLabel) {
 			t.Fatalf("bootstrap with process holder: fail line missing; output:\n%s", out)
 		}
-		if _, statErr := os.Stat(cfgDir); statErr == nil {
-			t.Fatal("bootstrap with process holder: cfg dir exists after failed bootstrap")
-		}
+		assertDirUnchanged(t, "bootstrap with process holder", cfgDir, snapBefore)
 	})
 
 	t.Run("BootstrapContainer", func(t *testing.T) {
+		snapBefore := snapshotDir(cfgDir)
 		r := dxh.NewRunner()
 		img := buildHolderImage(t, ctx)
 
 		if _, err := r.Output(ctx, "podman", "run", "-d",
 			"--name", "dx53-holder",
 			"--label", "sag.devx-e2e=1",
-			"-p", "127.0.0.1:8443:8443",
+			"-p", fmt.Sprintf("127.0.0.1:%d:8443", suitePort),
 			img); err != nil {
 			t.Fatalf("start holder container: %v", err)
 		}
@@ -64,12 +68,10 @@ func DXAC53_PortHolder(t *testing.T, ctx context.Context) {
 		if !errors.As(runErr, &exitErr) || exitErr.ExitCode() != 1 {
 			t.Fatalf("bootstrap with container holder: exit err = %v; output:\n%s", runErr, out)
 		}
-		if !strings.Contains(string(out), "fail port 8443 held by container dx53-holder") {
+		if !strings.Contains(string(out), portLabel+"container dx53-holder") {
 			t.Fatalf("bootstrap with container holder: fail line missing; output:\n%s", out)
 		}
-		if _, statErr := os.Stat(cfgDir); statErr == nil {
-			t.Fatal("bootstrap with container holder: cfg dir exists after failed bootstrap")
-		}
+		assertDirUnchanged(t, "bootstrap with container holder", cfgDir, snapBefore)
 	})
 
 	dxh.EnsureBootstrapped(t)
@@ -82,7 +84,7 @@ func DXAC53_PortHolder(t *testing.T, ctx context.Context) {
 	ctrID := sagServiceState(t, ctx, r)
 
 	t.Run("ServiceStartProcess", func(t *testing.T) {
-		ln := listenRetry(t, "127.0.0.1:8443")
+		ln := listenRetry(t, suiteAddr)
 		t.Cleanup(func() { _ = ln.Close() })
 
 		out, runErr := runSAGOutput(t, ctx, "service", "start")
@@ -90,7 +92,7 @@ func DXAC53_PortHolder(t *testing.T, ctx context.Context) {
 		if !errors.As(runErr, &exitErr) || exitErr.ExitCode() != 1 {
 			t.Fatalf("service start with process holder: exit err = %v; output:\n%s", runErr, out)
 		}
-		if !strings.Contains(string(out), "fail port 8443 held by ") {
+		if !strings.Contains(string(out), portLabel) {
 			t.Fatalf("service start with process holder: fail line missing; output:\n%s", out)
 		}
 
@@ -105,7 +107,7 @@ func DXAC53_PortHolder(t *testing.T, ctx context.Context) {
 		if _, err := r.Output(ctx, "podman", "run", "-d",
 			"--name", "dx53-holder2",
 			"--label", "sag.devx-e2e=1",
-			"-p", "127.0.0.1:8443:8443",
+			"-p", fmt.Sprintf("127.0.0.1:%d:8443", suitePort),
 			img); err != nil {
 			t.Fatalf("start holder container: %v", err)
 		}
@@ -120,7 +122,7 @@ func DXAC53_PortHolder(t *testing.T, ctx context.Context) {
 		if !errors.As(runErr, &exitErr) || exitErr.ExitCode() != 1 {
 			t.Fatalf("service start with container holder: exit err = %v; output:\n%s", runErr, out)
 		}
-		if !strings.Contains(string(out), "fail port 8443 held by container dx53-holder2") {
+		if !strings.Contains(string(out), portLabel+"container dx53-holder2") {
 			t.Fatalf("service start with container holder: fail line missing; output:\n%s", out)
 		}
 
@@ -203,18 +205,20 @@ func buildHolderImage(t *testing.T, ctx context.Context) string {
 
 func sagServiceState(t *testing.T, ctx context.Context, r dxh.Runner) string {
 	t.Helper()
+	names := dxh.SuiteNames()
+	ctrName := names.Container()
 	if runtime.GOOS != "linux" {
-		out, err := r.Output(ctx, "podman", "container", "inspect", "sag", "--format", "{{.Id}}")
+		out, err := r.Output(ctx, "podman", "container", "inspect", ctrName, "--format", "{{.Id}}")
 		if err != nil {
-			t.Fatalf("container inspect sag: %v", err)
+			t.Fatalf("container inspect %s: %v", ctrName, err)
 		}
 		return strings.TrimSpace(string(out))
 	}
 	ctr := "absent"
-	if out, err := r.Output(ctx, "podman", "container", "inspect", "sag", "--format", "{{.Id}}"); err == nil {
+	if out, err := r.Output(ctx, "podman", "container", "inspect", ctrName, "--format", "{{.Id}}"); err == nil {
 		ctr = strings.TrimSpace(string(out))
 	}
-	qPath := filepath.Join(os.Getenv("HOME"), ".config", "containers", "systemd", "sag.container")
+	qPath := filepath.Join(os.Getenv("HOME"), ".config", "containers", "systemd", names.Quadlet())
 	info, err := os.Stat(qPath)
 	if err != nil {
 		t.Fatalf("stat Quadlet file: %v", err)

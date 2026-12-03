@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kanthorlabs/sag/e2e/devx/dxh"
 )
 
 func findEnvVal(env []string, key string) string {
@@ -66,7 +68,7 @@ func listMCPResources(t *testing.T, ctx context.Context, sagCfgDir, jwtStr strin
 		Timeout:   10 * time.Second,
 	}
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_resources","arguments":{}}}`
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp",
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dxh.SuiteNames().MCPURL(),
 		strings.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -120,7 +122,7 @@ func waitForResource(t *testing.T, ctx context.Context, sagCfgDir, jwt, credName
 	}
 	logCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	logCmd := exec.CommandContext(logCtx, "podman", "logs", "sag")
+	logCmd := exec.CommandContext(logCtx, "podman", "logs", dxh.SuiteNames().Container())
 	out, _ := logCmd.CombinedOutput()
 	sc := bufio.NewScanner(bytes.NewReader(out))
 	matched := 0

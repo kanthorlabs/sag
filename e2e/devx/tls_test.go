@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/kanthorlabs/sag/e2e/devx/dxh"
 )
 
 func serverCert(t *testing.T, cfgDir string) *x509.Certificate {
@@ -18,12 +20,12 @@ func serverCert(t *testing.T, cfgDir string) *x509.Certificate {
 	}
 	pool := x509.NewCertPool()
 	pool.AppendCertsFromPEM(caPEM)
-	conn, err := tls.Dial("tcp", "127.0.0.1:8443", &tls.Config{
+	conn, err := tls.Dial("tcp", dxh.SuiteNames().TCPForward(), &tls.Config{
 		RootCAs:    pool,
 		ServerName: "localhost",
 	})
 	if err != nil {
-		t.Fatalf("DXAC50: tls dial 127.0.0.1:8443: %v", err)
+		t.Fatalf("DXAC50: tls dial %s: %v", dxh.SuiteNames().TCPForward(), err)
 	}
 	defer conn.Close()
 	return conn.ConnectionState().PeerCertificates[0]

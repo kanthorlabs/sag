@@ -198,7 +198,7 @@ func assertSecretTags(t *testing.T, ctx context.Context, resName, suffix, role s
 		"sag.resource": resName,
 		"sag.kind":     "postgres",
 		"sag.role":     role,
-		"sag.instance": "sag",
+		"sag.instance": dxh.SuiteNames().Container(),
 	}
 	if !maps.Equal(got, want) {
 		t.Errorf("DXAC31: tags of %s = %v; want exactly %v", name, got, want)

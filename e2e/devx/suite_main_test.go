@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kanthorlabs/sag/e2e/devx/dxh"
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 var credentialTests = map[string]func(*testing.T, context.Context){}
@@ -39,6 +40,19 @@ var depsTests = map[string]func(*testing.T, context.Context){}
 var groupTests = map[string]func(*testing.T, context.Context){}
 
 func TestDevxMain(t *testing.T) {
+	freePort, err := dxh.FindFreePort()
+	if err != nil {
+		t.Fatalf("find free port: %v", err)
+	}
+	sagCfgDir := filepath.Join(t.TempDir(), "sag")
+	suiteInst := instance.Names{Name: dxh.SuiteInstanceName, Port: freePort, Image: dxh.TestImage}
+	if err := dxh.WriteSuiteConfig(sagCfgDir, suiteInst); err != nil {
+		t.Fatalf("write suite config: %v", err)
+	}
+	t.Setenv("SAG_CONFIG_DIR", sagCfgDir)
+	dxh.SetSuiteNames(suiteInst)
+	defer dxh.SetSuiteNames(instance.Default())
+
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 
@@ -47,18 +61,23 @@ func TestDevxMain(t *testing.T) {
 	tcfg := dxh.TeardownConfig{
 		Home:   home,
 		UID:    fmt.Sprintf("%d", os.Getuid()),
-		CfgDir: cfgDir(home),
+		CfgDir: sagCfgDir,
+		Names:  suiteInst,
 	}
 	pcfg := dxh.PreconditionConfig{
-		CfgDir:    cfgDir(home),
-		PortHeld:  func() bool { return isPortHeld("127.0.0.1:8443") },
-		CfgExists: func() bool { return pathExists(cfgDir(home)) },
+		CfgDir:   sagCfgDir,
+		PortHeld: func() bool { return isPortHeld(fmt.Sprintf("127.0.0.1:%d", freePort)) },
+		CfgExists: func() bool {
+			_, err := os.Stat(filepath.Join(sagCfgDir, "ca.pem"))
+			return err == nil
+		},
 		LaunchAgentExists: func() bool {
-			return pathExists(filepath.Join(home, "Library", "LaunchAgents", "net.kanthorlabs.sag.plist"))
+			return pathExists(filepath.Join(home, "Library", "LaunchAgents", suiteInst.LaunchAgent()+".plist"))
 		},
 		QuadletExists: func() bool {
-			return pathExists(filepath.Join(home, ".config", "containers", "systemd", "sag.container"))
+			return pathExists(filepath.Join(home, ".config", "containers", "systemd", suiteInst.Quadlet()))
 		},
+		Names: suiteInst,
 	}
 	devDir, err := dxh.SharedDevDir()
 	if err != nil {
@@ -69,44 +88,42 @@ func TestDevxMain(t *testing.T) {
 	cleanup := dxh.SuiteEntry(t, r, pcfg, tcfg, markerFile)
 	defer cleanup()
 
-	tagImage := func() error { return dxh.GroupSetupImage(ctx, r) }
-
 	groupDir := t.TempDir()
 	binDir := t.TempDir()
 
-	dxh.RunGroup(t, ctx, r, tcfg, "harness", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "harness", nil, func(t *testing.T) {
 		t.Run("DX_Harness_Skeleton", func(t *testing.T) {
 			testHarnessSkeleton(t, ctx, groupDir, binDir)
 		})
 	})
 
-	dxh.RunGroup(t, ctx, r, tcfg, "base", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "base", nil, func(t *testing.T) {
 		t.Run("DXAC01_Bootstrap", func(t *testing.T) { DXAC01_Bootstrap(t, ctx) })
 		t.Run("DXAC02_ContainerAndCert", func(t *testing.T) { DXAC02_ContainerAndCert(t, ctx) })
 		t.Run("DXAC03_BootstrapIdempotent", func(t *testing.T) { DXAC03_BootstrapIdempotent(t, ctx) })
 	})
 
-	dxh.RunGroup(t, ctx, r, tcfg, "noterm", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "noterm", nil, func(t *testing.T) {
 		t.Run("DXAC04_BootstrapNoTerminal", func(t *testing.T) {
 			testBootstrapNoTerminal(t, ctx, groupDir, binDir)
 		})
 	})
 
-	dxh.RunGroup(t, ctx, r, tcfg, "guards", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "guards", nil, func(t *testing.T) {
 		testProductBinary(t, ctx, groupDir, binDir)
 		testHostGuards(t, ctx, groupDir, binDir)
 	})
 
-	dxh.RunGroup(t, ctx, r, tcfg, "service", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "service", nil, func(t *testing.T) {
 		t.Run("DXAC27_Autostart", func(t *testing.T) { DXAC27_Autostart(t, ctx) })
 		t.Run("DXAC28_ServiceStopStart", func(t *testing.T) { DXAC28_ServiceStopStart(t, ctx) })
 	})
 
-	dxh.RunGroup(t, ctx, r, tcfg, "tailscale", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "tailscale", nil, func(t *testing.T) {
 		t.Run("DXAC50_TailscaleFake", func(t *testing.T) { DXAC50_TailscaleFake(t, ctx) })
 	})
 
-	dxh.RunGroup(t, ctx, r, tcfg, "port", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "port", nil, func(t *testing.T) {
 		t.Run("DXAC53_PortHolder", func(t *testing.T) { DXAC53_PortHolder(t, ctx) })
 	})
 
@@ -122,7 +139,7 @@ func TestDevxMain(t *testing.T) {
 		"DXAC17_ListInspect",
 		"DXAC37_CreateTLSCA",
 	}
-	dxh.RunGroup(t, ctx, r, tcfg, "credential", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "credential", nil, func(t *testing.T) {
 		for _, name := range credentialOrder {
 			name := name
 			fn := credentialTests[name]
@@ -136,7 +153,7 @@ func TestDevxMain(t *testing.T) {
 	})
 
 	certOrder := []string{"DXAC29_CertRenewal"}
-	dxh.RunGroup(t, ctx, r, tcfg, "cert", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "cert", nil, func(t *testing.T) {
 		for _, name := range certOrder {
 			name := name
 			fn := certTests[name]
@@ -167,7 +184,7 @@ func TestDevxMain(t *testing.T) {
 		"DXAC70_UpdateRenameAWS",
 		"DXAC71_UpdateRenameWithFlags",
 	}
-	dxh.RunGroup(t, ctx, r, tcfg, "update", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "update", nil, func(t *testing.T) {
 		for _, name := range updateOrder {
 			name := name
 			fn := updateTests[name]
@@ -188,7 +205,7 @@ func TestDevxMain(t *testing.T) {
 		"DXAC22_DeleteResume",
 		"DXAC23_DeleteForeignSecret",
 	}
-	dxh.RunGroup(t, ctx, r, tcfg, "delete", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "delete", nil, func(t *testing.T) {
 		for _, name := range deleteOrder {
 			name := name
 			fn := deleteTests[name]
@@ -205,7 +222,7 @@ func TestDevxMain(t *testing.T) {
 		"DXAC24_HostJWTGenerate",
 		"DXAC25_Logs",
 	}
-	dxh.RunGroup(t, ctx, r, tcfg, "hostforms", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "hostforms", nil, func(t *testing.T) {
 		for _, name := range hostformsOrder {
 			name := name
 			fn := hostformsTests[name]
@@ -228,7 +245,7 @@ func TestDevxMain(t *testing.T) {
 		"DXAC45_AgentIssue",
 		"DXAC51_RemoteMode",
 	}
-	dxh.RunGroup(t, ctx, r, tcfg, "agent", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "agent", nil, func(t *testing.T) {
 		dxh.EnsureAgentSetup(t)
 		for _, name := range agentOrder {
 			name := name
@@ -246,7 +263,7 @@ func TestDevxMain(t *testing.T) {
 	bootagentOrder := []string{
 		"DXAC46_BootstrapAgentSetup",
 	}
-	dxh.RunGroup(t, ctx, r, tcfg, "bootagent", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "bootagent", nil, func(t *testing.T) {
 		for _, name := range bootagentOrder {
 			name := name
 			fn := bootagentTests[name]
@@ -282,7 +299,7 @@ func TestDevxMain(t *testing.T) {
 		"SGAC24_AWSGroupContainerE2E",
 		"SGAC26_ResourceTestGrouped",
 	}
-	dxh.RunGroup(t, ctx, r, tcfg, "aws", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "aws", nil, func(t *testing.T) {
 		dxh.EnsureLocalStack(t)
 		for _, name := range awsOrder {
 			name := name
@@ -299,7 +316,7 @@ func TestDevxMain(t *testing.T) {
 	depsOrder := []string{
 		"DPAC29_ContainerSSME2E",
 	}
-	dxh.RunGroup(t, ctx, r, tcfg, "deps", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "deps", nil, func(t *testing.T) {
 		for _, name := range depsOrder {
 			name := name
 			fn := depsTests[name]
@@ -318,7 +335,7 @@ func TestDevxMain(t *testing.T) {
 		"SGAC10_DeleteGroupedCredential",
 		"SGAC17_TeardownGroupSecrets",
 	}
-	dxh.RunGroup(t, ctx, r, tcfg, "group", tagImage, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "group", nil, func(t *testing.T) {
 		for _, name := range groupOrder {
 			name := name
 			fn := groupTests[name]
@@ -364,8 +381,10 @@ func testHarnessSkeleton(t *testing.T, ctx context.Context, groupDir, binDir str
 		t.Fatalf("file write/remove in ~/.config: %v", err)
 	}
 
-	if err := checkListenerOnPort("127.0.0.1:8443"); err != nil {
-		t.Fatalf("listener on 127.0.0.1:8443: %v", err)
+	suitePort := dxh.SuiteNames().Port
+	suiteAddr := fmt.Sprintf("127.0.0.1:%d", suitePort)
+	if err := checkListenerOnPort(suiteAddr); err != nil {
+		t.Fatalf("listener on %s: %v", suiteAddr, err)
 	}
 
 	if err := checkPTYRoundTrip(ctx, groupDir, binDir); err != nil {

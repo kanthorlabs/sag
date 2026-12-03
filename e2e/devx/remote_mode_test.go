@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -36,10 +37,8 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 
 	fakeBin := buildFakePodmanHarness(t, ctx)
 
-	const (
-		testURL = "https://127.0.0.1:8443/mcp"
-		testSub = "remote-a"
-	)
+	testURL := "https://127.0.0.1:" + strconv.Itoa(dxh.SuiteNames().Port) + "/mcp"
+	const testSub = "remote-a"
 
 	t.Run("pty-exits-0-entry-no-podman", func(t *testing.T) {
 		xdgDir, binDir := setupTestDirs(t, fakeBin)
@@ -185,7 +184,7 @@ func DXAC51_RemoteMode(t *testing.T, ctx context.Context) {
 		mcpFile := filepath.Join(claudeDir, ".claude.json")
 		entry := map[string]any{
 			"mcpServers": map[string]any{
-				"sag": map[string]any{
+				dxh.SuiteNames().MCPServerKey(): map[string]any{
 					"type": "http",
 					"url":  testURL,
 					"headers": map[string]string{
@@ -257,7 +256,7 @@ func testEnvWithDirs(xdgDir, claudeDir, binDir string) []string {
 	for _, e := range os.Environ() {
 		key, _, _ := strings.Cut(e, "=")
 		switch key {
-		case "HOME", "TMPDIR", "USER", "LANG":
+		case "HOME", "TMPDIR", "USER", "LANG", "SAG_CONFIG_DIR":
 			env = append(env, e)
 		}
 	}
@@ -293,15 +292,15 @@ func assertMCPURL(t *testing.T, mcpFile, wantURL string) {
 	if err := json.Unmarshal(serversRaw, &servers); err != nil {
 		t.Fatalf("DXAC51: parse mcpServers: %v", err)
 	}
-	entryRaw, ok := servers["sag"]
+	entryRaw, ok := servers[dxh.SuiteNames().MCPServerKey()]
 	if !ok {
-		t.Fatal("DXAC51: mcpServers.sag missing")
+		t.Fatalf("DXAC51: mcpServers.%s missing", dxh.SuiteNames().MCPServerKey())
 	}
 	var entry struct {
 		URL string `json:"url"`
 	}
 	if err := json.Unmarshal(entryRaw, &entry); err != nil {
-		t.Fatalf("DXAC51: parse sag entry: %v", err)
+		t.Fatalf("DXAC51: parse %s entry: %v", dxh.SuiteNames().MCPServerKey(), err)
 	}
 	if entry.URL != wantURL {
 		t.Fatalf("DXAC51: entry url = %q; want %q", entry.URL, wantURL)

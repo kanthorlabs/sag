@@ -32,10 +32,14 @@ func writeInstanceConfigDir(t *testing.T, yaml string) string {
 func TestInstanceHeaderForNonDefaultInstance(t *testing.T) {
 	dir := writeInstanceConfigDir(t, instanceHeaderBaseYAML+"instance:\n  name: sag-e2e\n  port: 18443\n")
 	out := &bytes.Buffer{}
-	printInstanceHeader(IO{Out: out})
+	errOut := &bytes.Buffer{}
+	printInstanceHeader(IO{Out: out, Err: errOut})
 	want := "instance sag-e2e (" + dir + ")\n"
-	if out.String() != want {
-		t.Fatalf("header = %q; want %q", out.String(), want)
+	if errOut.String() != want {
+		t.Fatalf("header on stderr = %q; want %q", errOut.String(), want)
+	}
+	if out.Len() != 0 {
+		t.Fatalf("stdout not empty: %q", out.String())
 	}
 }
 

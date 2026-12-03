@@ -93,7 +93,7 @@ func bashAgentSetupCase(t *testing.T, ctx context.Context, bin, binDir, fakeBinD
 	if err != nil {
 		t.Fatalf("DXAC41 bash: read %s: %v", bashProfileName, err)
 	}
-	testCfgDir := filepath.Join(testHome, ".config", "sag")
+	testCfgDir := cfgDir
 	exportLine := `export NODE_EXTRA_CA_CERTS="` + filepath.Join(testCfgDir, "ca.pem") + `"`
 	profileStr := string(data)
 	if !strings.Contains(profileStr, exportLine) {
@@ -167,8 +167,8 @@ func buildTestHome(t *testing.T, cfgDir string) string {
 	if _, err := r.Output(testCtx, "podman", "ps", "--quiet"); err != nil {
 		t.Fatalf("DXAC41 D6-a: podman ps from test home failed: %v; test home: %s; stop: cannot fall back to real home", err, testHome)
 	}
-	if _, err := r.Output(testCtx, "podman", "container", "exists", "sag"); err != nil {
-		t.Fatalf("DXAC41 D6-a: podman from test home does not see the container sag: %v", err)
+	if _, err := r.Output(testCtx, "podman", "container", "exists", dxh.SuiteNames().Container()); err != nil {
+		t.Fatalf("DXAC41 D6-a: podman from test home does not see container %s: %v", dxh.SuiteNames().Container(), err)
 	}
 
 	return testHome
@@ -243,6 +243,7 @@ func assertSecondRunOkOnly(t *testing.T, ctx context.Context, bin, binDir, cfgDi
 
 func assertOnlyOkLines(t *testing.T, label, output string) {
 	t.Helper()
+	output = dxh.StripInstanceHeader(output)
 	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -271,34 +272,35 @@ func assertPiMCPConfig(t *testing.T, label string, top map[string]interface{}) {
 	if !ok {
 		t.Fatalf("DXAC41 %s: mcpServers missing or wrong type", label)
 	}
-	sag, ok := servers["sag"].(map[string]interface{})
+	mcpKey := dxh.SuiteNames().MCPServerKey()
+	sagEntry, ok := servers[mcpKey].(map[string]interface{})
 	if !ok {
-		t.Fatalf("DXAC41 %s: mcpServers.sag missing or wrong type", label)
+		t.Fatalf("DXAC41 %s: mcpServers.%s missing or wrong type", label, mcpKey)
 	}
-	url, _ := sag["url"].(string)
+	url, _ := sagEntry["url"].(string)
 	if url == "" {
-		t.Errorf("DXAC41 %s: mcpServers.sag.url is empty", label)
+		t.Errorf("DXAC41 %s: mcpServers.%s.url is empty", label, mcpKey)
 	}
-	if _, hasCmd := sag["command"]; hasCmd {
-		t.Errorf("DXAC41 %s: mcpServers.sag has command key; must not", label)
+	if _, hasCmd := sagEntry["command"]; hasCmd {
+		t.Errorf("DXAC41 %s: mcpServers.%s has command key; must not", label, mcpKey)
 	}
-	if sag["exposure"] != "direct" {
-		t.Errorf("DXAC41 %s: mcpServers.sag.exposure = %v; want 'direct'", label, sag["exposure"])
+	if sagEntry["exposure"] != "direct" {
+		t.Errorf("DXAC41 %s: mcpServers.%s.exposure = %v; want 'direct'", label, mcpKey, sagEntry["exposure"])
 	}
-	headers, ok := sag["headers"].(map[string]interface{})
+	headers, ok := sagEntry["headers"].(map[string]interface{})
 	if !ok {
-		t.Errorf("DXAC41 %s: mcpServers.sag.headers missing or wrong type", label)
+		t.Errorf("DXAC41 %s: mcpServers.%s.headers missing or wrong type", label, mcpKey)
 	} else {
 		auth, _ := headers["Authorization"].(string)
 		if !strings.HasPrefix(auth, "Bearer ") {
-			t.Errorf("DXAC41 %s: mcpServers.sag.headers.Authorization = %q; want 'Bearer ...'", label, auth)
+			t.Errorf("DXAC41 %s: mcpServers.%s.headers.Authorization = %q; want 'Bearer ...'", label, mcpKey, auth)
 		}
 	}
 }
 
 func assertPiSkillPresent(t *testing.T, piDir, label string) {
 	t.Helper()
-	skillPath := filepath.Join(piDir, "skills", "sag", "SKILL.md")
+	skillPath := filepath.Join(piDir, "skills", dxh.SuiteNames().MCPServerKey(), "SKILL.md")
 	data, err := os.ReadFile(skillPath)
 	if err != nil {
 		t.Fatalf("DXAC41 %s: read SKILL.md: %v", label, err)
@@ -388,7 +390,7 @@ func baseEnvWithHome(t *testing.T, home, piDir, binDir string) []string {
 	for _, e := range os.Environ() {
 		key, _, _ := strings.Cut(e, "=")
 		switch key {
-		case "TMPDIR", "USER", "LANG":
+		case "TMPDIR", "USER", "LANG", "SAG_CONFIG_DIR":
 			env = append(env, e)
 		case "XDG_RUNTIME_DIR":
 			if runtime.GOOS == "linux" {
@@ -413,7 +415,7 @@ func shellInstallBaseEnv(t *testing.T, piDir, binDir string) []string {
 	for _, e := range os.Environ() {
 		key, _, _ := strings.Cut(e, "=")
 		switch key {
-		case "HOME", "TMPDIR", "USER", "LANG":
+		case "HOME", "TMPDIR", "USER", "LANG", "SAG_CONFIG_DIR":
 			env = append(env, e)
 		default:
 			if strings.HasPrefix(key, "SAG_TEST_") {

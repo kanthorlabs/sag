@@ -94,7 +94,7 @@ func DXAC25_Logs(t *testing.T, ctx context.Context) {
 
 	jwtGroupDir := t.TempDir()
 	jwtBinDir := t.TempDir()
-	tty, err := dxh.StartTTY(ctx, jwtGroupDir, jwtBinDir, "podman", "exec", "-it", "sag", "sag", "jwt", "generate", "dxac25pi")
+	tty, err := dxh.StartTTY(ctx, jwtGroupDir, jwtBinDir, "podman", "exec", "-it", dxh.SuiteNames().Container(), "sag", "jwt", "generate", "dxac25pi")
 	if err != nil {
 		t.Fatalf("DXAC25: start jwt generate tty: %v", err)
 	}
@@ -134,7 +134,7 @@ func DXAC25_Logs(t *testing.T, ctx context.Context) {
 	}
 
 	mcpBody := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sql_list_tables","arguments":{"resource":"dxac25r"}}}`
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp",
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dxh.SuiteNames().MCPURL(),
 		strings.NewReader(mcpBody))
 	if err != nil {
 		t.Fatalf("DXAC25: build MCP request: %v", err)

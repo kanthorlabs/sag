@@ -13,7 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
+	"regexp"
 	"testing"
 	"time"
 
@@ -29,7 +29,6 @@ func init() {
 const (
 	awsTestLocalAgent    = "dxac32-agent"
 	awsTestLocalResource = "dxac32-local"
-	awsTestLocalSecret   = "sag-res-dxac32-local"
 
 	awsCredentialsSecret = "sag-aws-credentials"
 	localStackContainer  = "sag-localstack"
@@ -42,6 +41,8 @@ const (
 	awsSSMPath2 = "dxac32/db2/conn"
 	awsSSMPath3 = "dxac32/db3/conn"
 )
+
+var awsTestLocalSecret = dxh.SuiteNames().ResConnSecret(awsTestLocalResource)
 
 func DXAC32_AWSUnavailable(t *testing.T, ctx context.Context) {
 	t.Helper()
@@ -123,9 +124,10 @@ func DXAC32_AWSUnavailable(t *testing.T, ctx context.Context) {
 		awsTestResource1, awsSSMPath1, awsTestLocalAgent,
 		awsTestResource2, awsSSMPath2, awsTestLocalAgent,
 		awsTestResource3, awsSSMPath3, awsTestLocalAgent)
-	modified := strings.Replace(string(sagYAML), "resources: {}", resourceBlock, 1)
+	resourcesRe := regexp.MustCompile(`(?m)^resources:[^\n]*(?:\n[ \t][^\n]*)*`)
+	modified := resourcesRe.ReplaceAllString(string(sagYAML), resourceBlock)
 	if modified == string(sagYAML) {
-		t.Fatal("DXAC32: sag.yaml does not contain 'resources: {}'; cannot add ac32 resources")
+		t.Fatal("DXAC32: sag.yaml does not contain a resources section; cannot add ac32 resources")
 	}
 	if err := os.WriteFile(sagYAMLPath, []byte(modified), 0o644); err != nil {
 		t.Fatalf("DXAC32: write sag.yaml: %v", err)
@@ -209,7 +211,7 @@ func readAgentJWT(t *testing.T, ctx context.Context, agent string) string {
 	t.Helper()
 	gd := t.TempDir()
 	bd := t.TempDir()
-	tty, err := dxh.StartTTY(ctx, gd, bd, "podman", "exec", "-it", "sag", "sag", "jwt", "generate", agent)
+	tty, err := dxh.StartTTY(ctx, gd, bd, "podman", "exec", "-it", dxh.SuiteNames().Container(), "sag", "jwt", "generate", agent)
 	if err != nil {
 		t.Fatalf("DXAC32: start jwt tty: %v", err)
 	}
@@ -257,7 +259,7 @@ func queryAWSResourceState(ctx context.Context, client *http.Client, jwt, resour
 	if err != nil {
 		return "request: " + err.Error()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dxh.SuiteNames().MCPURL(), bytes.NewReader(body))
 	if err != nil {
 		return "request: " + err.Error()
 	}

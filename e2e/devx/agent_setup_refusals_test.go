@@ -113,7 +113,7 @@ func assertExistingMCPCommandKeyConflict(t *testing.T, ctx context.Context, bin,
 
 	mcpWithCommand := map[string]interface{}{
 		"mcpServers": map[string]interface{}{
-			"sag": map[string]interface{}{
+			dxh.SuiteNames().MCPServerKey(): map[string]interface{}{
 				"command": "sag",
 				"args":    []string{"serve"},
 			},
@@ -132,8 +132,8 @@ func assertExistingMCPCommandKeyConflict(t *testing.T, ctx context.Context, bin,
 	if code != 1 {
 		t.Fatalf("DXAC43 mcp-command-key: expected exit 1; got %d\n%s", code, out)
 	}
-	if !strings.Contains(out, "fail mcp-server sag") {
-		t.Errorf("DXAC43 mcp-command-key: output missing 'fail mcp-server sag'; got %q", out)
+	if !strings.Contains(out, "fail mcp-server "+dxh.SuiteNames().MCPServerKey()) {
+		t.Errorf("DXAC43 mcp-command-key: output missing 'fail mcp-server %s'; got %q", dxh.SuiteNames().MCPServerKey(), out)
 	}
 	if strings.Contains(out, "not in PATH") {
 		t.Errorf("DXAC43 mcp-command-key: output contains 'not in PATH'; got %q", out)
@@ -205,7 +205,7 @@ func assertSkillWithoutMarkerConflict(t *testing.T, ctx context.Context, bin, po
 		t.Fatal(err)
 	}
 
-	skillDir := filepath.Join(claudeDir, "skills", "sag")
+	skillDir := filepath.Join(claudeDir, "skills", dxh.SuiteNames().MCPServerKey())
 	if err := os.MkdirAll(skillDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -435,7 +435,7 @@ func agentConflictBaseEnv(claudeDir, piDir, binDir string) []string {
 	for _, e := range os.Environ() {
 		key, _, _ := strings.Cut(e, "=")
 		switch key {
-		case "HOME", "TMPDIR", "USER", "LANG":
+		case "HOME", "TMPDIR", "USER", "LANG", "SAG_CONFIG_DIR":
 			env = append(env, e)
 		default:
 			if strings.HasPrefix(key, "SAG_TEST_") {

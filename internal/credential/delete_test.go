@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/kanthorlabs/sag/internal/deploy"
+	"github.com/kanthorlabs/sag/internal/instance"
 	"github.com/kanthorlabs/sag/internal/podman"
 	"github.com/kanthorlabs/sag/internal/prompt"
 	"github.com/kanthorlabs/sag/internal/secret"
@@ -322,6 +323,51 @@ func TestStoppedContainerOneShotRevoke(t *testing.T) {
 			sawRun = true
 			if !slices.Contains(a, wantConfig) {
 				t.Errorf("one-shot run args = %v; want config mount %q", a, wantConfig)
+			}
+		}
+	}
+	if !sawRun {
+		t.Errorf("expected one-shot podman run; args = %v", cmd.args)
+	}
+}
+
+func TestStoppedContainerNonDefaultInstanceOneShotMasterKey(t *testing.T) {
+	dir := t.TempDir()
+	writeSAGYAML(t, dir, yamlWithCanary)
+
+	ds := newDeleteStorage([]string{"sag-res-test-res.conn"}, "test-res")
+	inst := instance.Names{Name: "sag-e2e", Port: 8444}
+
+	cmd := &fakePodmanCmd{running: false}
+	opts := DeleteOptions{
+		CfgDir:   dir,
+		Backend:  ds,
+		Podman:   cmd,
+		Out:      io.Discard,
+		Err:      io.Discard,
+		Image:    "sag:test",
+		Instance: inst,
+	}
+
+	tty := writeTTY(t, "test-res\n")
+
+	err := Delete(context.Background(), "test-res", tty, opts)
+	if err != nil {
+		t.Fatalf("want nil, got %v", err)
+	}
+
+	p := deploy.DefaultFlags.Product
+	wantMasterKey := p.Secret(inst.MasterKeySecret(), inst.MasterKeySecret(), "")
+	sawRun := false
+	for _, a := range cmd.args {
+		if len(a) > 0 && a[0] == "run" {
+			sawRun = true
+			if !slices.Contains(a, wantMasterKey) {
+				t.Errorf("one-shot run args = %v; want --secret %q", a, wantMasterKey)
+			}
+			defaultMasterKey := p.Secret(secret.MasterKeyName, secret.MasterKeyName, "")
+			if slices.Contains(a, defaultMasterKey) {
+				t.Errorf("one-shot run args = %v; must not contain default master key %q", a, defaultMasterKey)
 			}
 		}
 	}

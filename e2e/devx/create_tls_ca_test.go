@@ -159,12 +159,12 @@ func DXAC37_CreateTLSCA(t *testing.T, ctx context.Context) {
 		}
 
 		testR := dxh.NewRunner()
-		testOut, testErr := testR.Output(ctx, "podman", "exec", "sag", "sag", "resource", "test", "mydb-37")
+		testOut, testErr := testR.Output(ctx, "podman", "exec", dxh.SuiteNames().Container(), "sag", "resource", "test", "mydb-37")
 		if testErr != nil {
 			t.Fatalf("DXAC37: sag resource test mydb-37: %v\n%s", testErr, testOut)
 		}
 
-		caLabel := podmanSecretLabel(ctx, t, "sag-res-mydb-37.ca", "sag.role")
+		caLabel := podmanSecretLabel(ctx, t, dxh.SuiteNames().ResCASecret("mydb-37"), "sag.role")
 		if caLabel != "tls_ca" {
 			t.Fatalf("DXAC37: CA secret sag.role label = %q; want %q", caLabel, "tls_ca")
 		}
@@ -186,11 +186,11 @@ func DXAC37_CreateTLSCA(t *testing.T, ctx context.Context) {
 		if !strings.Contains(combined, "test hook: fail at step 3 (tls-ca)") {
 			t.Fatalf("DXAC37: hook output does not contain hook message")
 		}
-		if secretExists(ctx, t, "sag-res-mydb-37h.conn") {
-			t.Fatalf("DXAC37: hook left sag-res-mydb-37h.conn behind")
+		if secretExists(ctx, t, dxh.SuiteNames().ResConnSecret("mydb-37h")) {
+			t.Fatalf("DXAC37: hook left %s behind", dxh.SuiteNames().ResConnSecret("mydb-37h"))
 		}
-		if secretExists(ctx, t, "sag-res-mydb-37h.ca") {
-			t.Fatalf("DXAC37: hook left sag-res-mydb-37h.ca behind")
+		if secretExists(ctx, t, dxh.SuiteNames().ResCASecret("mydb-37h")) {
+			t.Fatalf("DXAC37: hook left %s behind", dxh.SuiteNames().ResCASecret("mydb-37h"))
 		}
 	})
 }

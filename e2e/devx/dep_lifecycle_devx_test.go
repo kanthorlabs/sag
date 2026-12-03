@@ -10,12 +10,14 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/kanthorlabs/sag/e2e/devx/dxh"
 )
 
 func runDependencyStatusVisibility(t *testing.T, ctx context.Context, mcpClient *http.Client, jwt string) {
 	t.Helper()
 	body := `{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"dependency_status","arguments":{}}}`
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp",
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dxh.SuiteNames().MCPURL(),
 		strings.NewReader(body))
 	if err != nil {
 		t.Fatalf("LCAC10: build request: %v", err)
@@ -72,7 +74,7 @@ func runDependencyRefreshErrors(t *testing.T, ctx context.Context, mcpClient *ht
 	callRefresh := func(name string) (isErr bool, content string) {
 		t.Helper()
 		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"dependency_refresh","arguments":{"name":%q}}}`, name)
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://localhost:8443/mcp",
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, dxh.SuiteNames().MCPURL(),
 			strings.NewReader(body))
 		if err != nil {
 			t.Fatalf("LCAC11: build request: %v", err)

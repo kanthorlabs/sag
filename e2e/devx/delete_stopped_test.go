@@ -92,11 +92,11 @@ func DXAC21_DeleteStopped(t *testing.T, ctx context.Context) {
 	if _, err := runSAGOutput(t, ctx, "service", "start"); err != nil {
 		t.Fatalf("DXAC21: service start for tombstone check: %v", err)
 	}
-	if _, err := r.Output(ctx, "podman", "cp", "sag:/var/lib/sag/approvals/"+name+".revoked.json", "-"); err != nil {
+	if _, err := r.Output(ctx, "podman", "cp", dxh.SuiteNames().Container()+":/var/lib/sag/approvals/"+name+".revoked.json", "-"); err != nil {
 		t.Fatalf("DXAC21: tombstone missing: %v", err)
 	}
 
-	if secretExists(ctx, t, "sag-res-"+name+".conn") {
+	if secretExists(ctx, t, dxh.SuiteNames().ResConnSecret(name)) {
 		t.Fatalf("DXAC21: conn secret still exists after delete")
 	}
 }

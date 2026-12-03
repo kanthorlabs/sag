@@ -62,7 +62,7 @@ func storageLogin(args []string, std IO) int {
 				return strings.TrimSpace(string(cred.Reveal())), nil
 			},
 			ContainerRun: func(ctx context.Context) (bool, error) {
-				out, err := runner.Run(ctx, nil, "container", "inspect", "--format", "{{.State.Running}}", "sag")
+				out, err := runner.Run(ctx, nil, "container", "inspect", "--format", "{{.State.Running}}", cfg.ResolveInstance().Container())
 				if err != nil {
 					return false, nil
 				}
@@ -72,7 +72,7 @@ func storageLogin(args []string, std IO) int {
 				return startFn(ctx, cfg, stepline.New(out))
 			},
 			StorageCheck: func(ctx context.Context, out io.Writer) error {
-				_, err := runner.Run(ctx, nil, "exec", "sag", "sag", "storage", "check")
+				_, err := runner.Run(ctx, nil, "exec", cfg.ResolveInstance().Container(), "sag", "storage", "check")
 				if err != nil {
 					fmt.Fprintln(out, "fail storage aws")
 					return err
@@ -109,7 +109,7 @@ func storageLogin(args []string, std IO) int {
 			return runSSOLogin(ctx, profile, t)
 		},
 		ContainerRun: func(ctx context.Context) (bool, error) {
-			out, err := runner.Run(ctx, nil, "container", "inspect", "--format", "{{.State.Running}}", "sag")
+			out, err := runner.Run(ctx, nil, "container", "inspect", "--format", "{{.State.Running}}", cfg.ResolveInstance().Container())
 			if err != nil {
 				return false, nil
 			}
@@ -119,7 +119,7 @@ func storageLogin(args []string, std IO) int {
 			return startFn(ctx, cfg, stepline.New(out))
 		},
 		StorageCheck: func(ctx context.Context, out io.Writer) error {
-			_, err := runner.Run(ctx, nil, "exec", "sag", "sag", "storage", "check")
+			_, err := runner.Run(ctx, nil, "exec", cfg.ResolveInstance().Container(), "sag", "storage", "check")
 			if err != nil {
 				fmt.Fprintln(out, "fail storage aws")
 				return err

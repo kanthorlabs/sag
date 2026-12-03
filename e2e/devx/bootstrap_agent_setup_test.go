@@ -40,7 +40,7 @@ func DXAC46_BootstrapAgentSetup(t *testing.T, ctx context.Context) {
 	cfgDir := dxh.CfgDir(home)
 	uid := fmt.Sprintf("%d", os.Getuid())
 	r := dxh.NewRunner()
-	tcfg := dxh.TeardownConfig{Home: home, UID: uid, CfgDir: cfgDir}
+	tcfg := dxh.TeardownConfig{Home: home, UID: uid, CfgDir: cfgDir, Names: dxh.SuiteNames()}
 
 	t.Run("happy", func(t *testing.T) {
 		assertSetupPrecondition(t, ctx, r, cfgDir)
@@ -191,12 +191,13 @@ func DXAC46_BootstrapAgentSetup(t *testing.T, ctx context.Context) {
 
 func assertSetupPrecondition(t *testing.T, ctx context.Context, r dxh.Runner, cfgDir string) {
 	t.Helper()
-	if _, err := os.Stat(cfgDir); err == nil {
-		t.Fatalf("precondition: cfg dir %s exists", cfgDir)
+	if _, err := os.Stat(filepath.Join(cfgDir, "ca.pem")); err == nil {
+		t.Fatalf("precondition: ca.pem exists in %s", cfgDir)
 	}
-	out, _ := r.Output(ctx, "podman", "ps", "-a", "--filter", "name=^sag$", "--format", "{{.Names}}")
+	name := dxh.SuiteNames().Container()
+	out, _ := r.Output(ctx, "podman", "ps", "-a", "--filter", "name=^"+name+"$", "--format", "{{.Names}}")
 	if strings.TrimSpace(string(out)) != "" {
-		t.Fatalf("precondition: container sag exists")
+		t.Fatalf("precondition: container %s exists", name)
 	}
 }
 
@@ -264,12 +265,12 @@ func assertClaudeMCPEntry(t *testing.T, claudeDir string) {
 		t.Errorf("claude .claude.json parse: %v", err)
 		return
 	}
-	if _, ok := top.MCPServers["sag"]; !ok {
+	if _, ok := top.MCPServers[dxh.SuiteNames().MCPServerKey()]; !ok {
 		var keys []string
 		for k := range top.MCPServers {
 			keys = append(keys, k)
 		}
-		t.Errorf("claude .claude.json missing mcpServers.sag; got keys: %v", keys)
+		t.Errorf("claude .claude.json missing mcpServers.%s; got keys: %v", dxh.SuiteNames().MCPServerKey(), keys)
 	}
 }
 
@@ -283,8 +284,8 @@ func assertPiDirUnchanged(t *testing.T, piDir string, before map[string]fileSnap
 	}
 	mcpFile := filepath.Join(piDir, "mcp.json")
 	if data, err := os.ReadFile(mcpFile); err == nil {
-		if strings.Contains(string(data), `"sag"`) {
-			t.Errorf("pi mcp.json has sag entry; want absent (pi=no)")
+		if strings.Contains(string(data), `"`+dxh.SuiteNames().MCPServerKey()+`"`) {
+			t.Errorf("pi mcp.json has %s entry; want absent (pi=no)", dxh.SuiteNames().MCPServerKey())
 		}
 	}
 	guardFile := filepath.Join(piDir, "extensions", "sag-guard.ts")

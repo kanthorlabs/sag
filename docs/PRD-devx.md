@@ -1275,7 +1275,7 @@ Each criterion has one e2e test, except DX-AC44, which is a Node test, and DX-AC
 | DX-AC33 | The product binary ignores each `SAG_TEST_*` variable. Its symbol table has no `devxtest` symbol. Exactly one non-test source file contains `--showsecret`, the Podman `ReadGroup` file. | Build check | A, B |
 | DX-AC34 | On macOS with an installed Podman, `bootstrap --autostart yes --agent-setup claude-code=no --agent-setup pi=no` writes an `ok` or `warn` line for Podman and does not change it. `answers.json` holds the absolute `podman_path`. `/healthz` returns 200. `launchctl print gui/<uid>/net.kanthorlabs.sag` shows the agent. After `sag service stop`, `launchctl kickstart -k gui/<uid>/net.kanthorlabs.sag` gives `/healthz` 200 within 30 s. | macOS | A |
 | DX-AC35 | On macOS, `credential create`, `list`, and `delete` behave as DX-AC9, DX-AC17, and DX-AC20. The PostgreSQL container uses a free host port. | macOS, PostgreSQL container | A |
-| DX-AC36 | `sag agent issue a`, `sag credential check`, and `sag serve` on the host exit 2. A host command exits 1 while another process holds `<cfg>/lock`. Phase B: each host command as UID 0 exits 1. | Phase B clause: `sudo -n` | A, B |
+| DX-AC36 | `sag agent issue a`, `sag credential check`, and `sag serve` on the host exit 2. A host command exits 1 while another process holds `<cfg>/lock`. Phase B: each host command as UID 0 exits 1. | Phase B clause: `unshare -r` on Linux | A, B |
 | DX-AC37 | `create --tls-ca <file>` against a PostgreSQL with a private CA exits 0, and `sag resource test` passes. The CA secret has the label `sag.role=tls_ca`. A test hook makes step 3 fail after step 2, and both new secrets are absent. `delete` removes both secrets. | TLS PostgreSQL container | A, B |
 | DX-AC38 | A test flag marks `podman` absent, and a test flag stops `bootstrap` before the install command. `bootstrap` downloads the pinned pkg, accepts its SHA-256, exits 0, and prints the path of the verified file. `installer` does not run. With a wrong test SHA-256, `bootstrap` exits 1 and the file is absent. | macOS, test build | A |
 | DX-AC39 | With `CLAUDE_CONFIG_DIR` set to a test directory whose `.claude.json` and `settings.json` hold other keys, `agent setup claude-code --deny-rules no` exits 0. `.claude.json` has mode 0600 and has `mcpServers.sag` with `type` `http`, the endpoint URL, an `Authorization` header, and no `command` key. The input holds one integer above 2^53, one `\u` escape, `<`, and `&`. After a compact step, each other value of `.claude.json` equals the input. `settings.json` is a symbolic link to a target with mode 0640. The link stays, and its target has `env.NODE_EXTRA_CA_CERTS` equal to `<cfg>/ca.pem` and mode 0640. `skills/sag/SKILL.md` holds the marker and `--agent claude-code`. The JWT of the entry authenticates at `/mcp` with `sub` `claude-code`. The stub `claude` received `mcp get sag` in an empty directory, with no `NODE_EXTRA_CA_CERTS` in its environment. Without `CLAUDE_CONFIG_DIR`, the entry goes to `~/.claude.json` and the skill to `~/.claude/skills/sag/SKILL.md`. In phase A, this default path case runs with the real-harness criteria (section 17.1). | Harness stubs | A, B |
@@ -1314,7 +1314,7 @@ Each criterion has one e2e test, except DX-AC44, which is a Node test, and DX-AC
 Both phases:
 
 - The tests drive terminals with `github.com/creack/pty`.
-- The DX tests use the real `HOME` of the test user, because Podman and the start at login read it. They run in series, because the container name `sag`, port 8443, and the start at login are global. DX-AC79 through DX-AC83 set `SAG_CONFIG_DIR` to a temporary dir and use instance name `sag-e2e` with a free port.
+- The DX tests use the real `HOME` of the test user, because Podman and the start at login read it. The devx suite sets `SAG_CONFIG_DIR` to a temporary dir, uses instance name `sag-e2e`, and picks a free port. It runs next to a live `sag` instance. DX-AC79 through DX-AC83 verify instance isolation.
 - The section 15 teardown runs between test groups. DX-AC1 to DX-AC4 run first, in this order.
 - An agent setup test sets `CLAUDE_CONFIG_DIR` or `PI_CODING_AGENT_DIR` to a test directory, except the default path case of DX-AC39.
 - A test that changes a shell profile copies it first. After the test, it removes the lines of section 12.5 and compares the file with the copy.
@@ -1426,7 +1426,7 @@ instance:
   image: docker.io/kanthorlabs/sag:main   # default: the image that the release selects
 ```
 
-Absent fields take their default values. A set `image` overrides the image that the release selects for `sag service start` and the Quadlet file. An absent `instance` section gives all defaults. The live install needs no migration.
+Absent fields take their default values. A set `image` overrides the image that the release selects for `bootstrap`, `sag service start`, and the Quadlet file. An absent `instance` section gives all defaults. The live install needs no migration.
 
 **Name derivation.** `internal/instance` derives every host-visible identifier from `instance.name`:
 
@@ -1459,6 +1459,6 @@ With name `sag`, every output is byte-identical to the values used before this s
 
 **Agent setup.** `agent setup` writes the skill text and the allow rules with the MCP server key of the instance.
 
-**Instance line.** When the instance name is not `sag`, each host command prints `instance <name> (<config dir>)` as its first line.
+**Instance line.** When the instance name is not `sag`, each host command prints `instance <name> (<config dir>)` as its first line on standard error.
 
 **devx suite.** The devx suite runs as a separate instance: `SAG_CONFIG_DIR` is a temporary dir, the name is `sag-e2e`, and the port is a free port. Preconditions and teardown check and remove only that instance's objects. The suite runs next to a live `sag` instance.

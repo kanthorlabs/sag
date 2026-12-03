@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/kanthorlabs/sag/internal/instance"
 )
 
 const minFreeGiB = 10
@@ -16,6 +18,14 @@ type PreconditionConfig struct {
 	LaunchAgentExists func() bool
 	QuadletExists     func() bool
 	Marker            bool
+	Names             instance.Names
+}
+
+func (cfg PreconditionConfig) names() instance.Names {
+	if cfg.Names.Name == "" {
+		return instance.Default()
+	}
+	return cfg.Names
 }
 
 func CheckPreconditions(ctx context.Context, r Runner, cfg PreconditionConfig) error {
@@ -25,20 +35,30 @@ func CheckPreconditions(ctx context.Context, r Runner, cfg PreconditionConfig) e
 	if err := CheckFreeSpace(ctx, r); err != nil {
 		return err
 	}
-	if err := checkContainers(ctx, r); err != nil {
+	names := cfg.names()
+	if err := checkContainers(ctx, r, names); err != nil {
 		return err
 	}
 	if cfg.PortHeld != nil && cfg.PortHeld() {
-		return fmt.Errorf("precondition: port 8443 is held")
+		return fmt.Errorf("precondition: port %d is held", names.Port)
 	}
-	if err := checkVolumeAbsent(ctx, r); err != nil {
-		return err
-	}
-	if err := checkImageAbsent(ctx, r); err != nil {
-		return err
-	}
-	if err := checkSecrets(ctx, r); err != nil {
-		return err
+	if names.IsDefault() {
+		if err := checkVolumeAbsent(ctx, r); err != nil {
+			return err
+		}
+		if err := checkImageAbsent(ctx, r); err != nil {
+			return err
+		}
+		if err := checkSecrets(ctx, r); err != nil {
+			return err
+		}
+	} else {
+		if err := checkNamedVolumeAbsent(ctx, r, names.Volume()); err != nil {
+			return err
+		}
+		if err := checkNamedSecretsAbsent(ctx, r, names); err != nil {
+			return err
+		}
 	}
 	if err := checkGroupSecretsAbsent(ctx, r); err != nil {
 		return err
@@ -104,8 +124,8 @@ func checkMachine(ctx context.Context, r Runner) error {
 	return nil
 }
 
-func checkContainers(ctx context.Context, r Runner) error {
-	for _, name := range []string{"sag", "sag-dev", "sag-dev-pg"} {
+func checkContainers(ctx context.Context, r Runner, names instance.Names) error {
+	for _, name := range []string{names.Container(), "sag-dev", "sag-dev-pg"} {
 		out, err := r.Output(ctx, "podman", "ps", "-a", "--filter", "name=^"+name+"$", "--format", "{{.Names}}")
 		if err != nil {
 			return fmt.Errorf("precondition: podman ps %s: %w", name, err)
@@ -121,6 +141,47 @@ func checkVolumeAbsent(ctx context.Context, r Runner) error {
 	_, err := r.Output(ctx, "podman", "volume", "inspect", "sag-state")
 	if err == nil {
 		return fmt.Errorf("precondition: volume sag-state exists")
+	}
+	return nil
+}
+
+func checkNamedVolumeAbsent(ctx context.Context, r Runner, volume string) error {
+	_, err := r.Output(ctx, "podman", "volume", "inspect", volume)
+	if err == nil {
+		return fmt.Errorf("precondition: volume %s exists", volume)
+	}
+	return nil
+}
+
+func checkNamedSecretsAbsent(ctx context.Context, r Runner, names instance.Names) error {
+	for _, name := range []string{names.MasterKeySecret(), names.TLSCertSecret(), names.TLSKeySecret(), names.AwsCredentialsSecret()} {
+		out, err := r.Output(ctx, "podman", "secret", "ls", "--filter", "name=^"+name+"$", "--format", "{{.Name}}")
+		if err != nil {
+			return fmt.Errorf("precondition: secret ls %s: %w", name, err)
+		}
+		if strings.TrimSpace(string(out)) != "" {
+			return fmt.Errorf("precondition: secret %s exists", name)
+		}
+	}
+	allOut, err := r.Output(ctx, "podman", "secret", "ls", "--format", "{{.Name}}")
+	if err != nil {
+		return fmt.Errorf("precondition: secret ls sag.resource: %w", err)
+	}
+	for _, sname := range parseLines(allOut) {
+		labelOut, err := r.Output(ctx, "podman", "secret", "inspect", sname, "--format", `{{index .Spec.Labels "sag.resource"}}`)
+		if err != nil {
+			return fmt.Errorf("precondition: secret inspect %s: %w", sname, err)
+		}
+		if strings.TrimSpace(string(labelOut)) == "" {
+			continue
+		}
+		instOut, err := r.Output(ctx, "podman", "secret", "inspect", sname, "--format", `{{index .Spec.Labels "sag.instance"}}`)
+		if err != nil {
+			return fmt.Errorf("precondition: secret inspect %s: %w", sname, err)
+		}
+		if strings.TrimSpace(string(instOut)) == names.Name {
+			return fmt.Errorf("precondition: secrets with sag.resource label exist for instance %s", names.Name)
+		}
 	}
 	return nil
 }
@@ -197,20 +258,30 @@ func CheckLinuxPreconditions(ctx context.Context, r Runner, cfg PreconditionConf
 	if err := CheckLinuxFreeSpace(ctx, r); err != nil {
 		return err
 	}
-	if err := checkContainers(ctx, r); err != nil {
+	names := cfg.names()
+	if err := checkContainers(ctx, r, names); err != nil {
 		return err
 	}
 	if cfg.PortHeld != nil && cfg.PortHeld() {
-		return fmt.Errorf("precondition: port 8443 is held")
+		return fmt.Errorf("precondition: port %d is held", names.Port)
 	}
-	if err := checkVolumeAbsent(ctx, r); err != nil {
-		return err
-	}
-	if err := checkImageAbsent(ctx, r); err != nil {
-		return err
-	}
-	if err := checkSecrets(ctx, r); err != nil {
-		return err
+	if names.IsDefault() {
+		if err := checkVolumeAbsent(ctx, r); err != nil {
+			return err
+		}
+		if err := checkImageAbsent(ctx, r); err != nil {
+			return err
+		}
+		if err := checkSecrets(ctx, r); err != nil {
+			return err
+		}
+	} else {
+		if err := checkNamedVolumeAbsent(ctx, r, names.Volume()); err != nil {
+			return err
+		}
+		if err := checkNamedSecretsAbsent(ctx, r, names); err != nil {
+			return err
+		}
 	}
 	if err := checkGroupSecretsAbsent(ctx, r); err != nil {
 		return err
@@ -224,7 +295,7 @@ func CheckLinuxPreconditions(ctx context.Context, r Runner, cfg PreconditionConf
 	if cfg.QuadletExists() {
 		return fmt.Errorf("precondition: quadlet file exists")
 	}
-	return checkLinuxUnit(ctx, r)
+	return checkLinuxUnit(ctx, r, names)
 }
 
 func CheckLinuxFreeSpace(ctx context.Context, r Runner) error {
@@ -264,13 +335,14 @@ func CheckLinuxPreconditionsWithRecovery(ctx context.Context, r Runner, cfg Prec
 	return CheckLinuxPreconditions(ctx, r, cfg)
 }
 
-func checkLinuxUnit(ctx context.Context, r Runner) error {
-	out, err := r.Output(ctx, "systemctl", "--user", "show", "-p", "LoadState", "--value", "sag.service")
+func checkLinuxUnit(ctx context.Context, r Runner, names instance.Names) error {
+	unit := names.SystemdUnit() + ".service"
+	out, err := r.Output(ctx, "systemctl", "--user", "show", "-p", "LoadState", "--value", unit)
 	if err != nil {
-		return fmt.Errorf("precondition: systemctl --user show sag.service: %w", err)
+		return fmt.Errorf("precondition: systemctl --user show %s: %w", unit, err)
 	}
 	if state := strings.TrimSpace(string(out)); state != "not-found" {
-		return fmt.Errorf("precondition: unit sag.service exists (LoadState %s)", state)
+		return fmt.Errorf("precondition: unit %s exists (LoadState %s)", unit, state)
 	}
 	return nil
 }
