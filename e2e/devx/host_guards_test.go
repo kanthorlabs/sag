@@ -27,7 +27,7 @@ func testHostGuards(t *testing.T, ctx context.Context, groupDir, binDir string) 
 
 		internalCmds := [][]string{
 			{sagDevxtest, "serve"},
-			{sagDevxtest, "credential", "check", "dummy"},
+			{sagDevxtest, "resource", "check", "dummy"},
 			{sagDevxtest, "audit", "read"},
 			{sagDevxtest, "agent", "issue", "a"},
 		}
@@ -90,10 +90,10 @@ func testHostGuards(t *testing.T, ctx context.Context, groupDir, binDir string) 
 					{sagDevxtest, "bootstrap", "--autostart", "no"},
 					{sagDevxtest, "service", "start"},
 					{sagDevxtest, "service", "stop"},
-					{sagDevxtest, "credential", "create", "dummy", "--kind", "openai"},
-					{sagDevxtest, "credential", "list"},
-					{sagDevxtest, "credential", "inspect", "dummy"},
-					{sagDevxtest, "credential", "delete", "dummy"},
+					{sagDevxtest, "resource", "create", "dummy", "--kind", "openai"},
+					{sagDevxtest, "resource", "list"},
+					{sagDevxtest, "resource", "inspect", "dummy"},
+					{sagDevxtest, "resource", "delete", "dummy"},
 					{sagDevxtest, "logs", "daemon"},
 					{sagDevxtest, "logs", "audit"},
 					{sagDevxtest, "agent", "setup", "pi"},

@@ -116,7 +116,7 @@ func TestTeardownRemovesOnlyLabeled(t *testing.T) {
 	}
 }
 
-func TestTeardownNeverCallsCredentialDelete(t *testing.T) {
+func TestTeardownNeverCallsResourceDelete(t *testing.T) {
 	r, cfg := newCleanTeardownFake("/home/u", "1000", "/home/u/.config/sag")
 	r.set("podman secret ls --format {{.Name}}", []byte("sag-res-canary.conn\n"), nil)
 	r.set(`podman secret inspect sag-res-canary.conn --format {{index .Spec.Labels "sag.resource"}}`, []byte("true"), nil)
@@ -130,8 +130,11 @@ func TestTeardownNeverCallsCredentialDelete(t *testing.T) {
 
 	for _, call := range r.calls {
 		joined := strings.Join(call, " ")
-		if strings.Contains(joined, "credential") && strings.Contains(joined, "delete") {
-			t.Errorf("teardown called credential delete: %v", call)
+		if strings.Contains(joined, "resource") && strings.Contains(joined, "delete") {
+			t.Errorf("teardown called resource delete: %v", call)
+		}
+		if strings.Contains(joined, "dependency") && strings.Contains(joined, "delete") {
+			t.Errorf("teardown called dependency delete: %v", call)
 		}
 	}
 }

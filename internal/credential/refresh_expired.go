@@ -86,7 +86,7 @@ func RefreshExpired(ctx context.Context, tty *os.File, opts RefreshExpiredOption
 		lock, err = acquireLock(lockCtx, lockPath)
 		if err != nil {
 			if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-				return fmt.Errorf("refuse lock: run sag credential refresh --expired on a terminal")
+				return fmt.Errorf("refuse lock: run sag dependency refresh --expired on a terminal")
 			}
 			return fmt.Errorf("acquire refresh lock: %w", err)
 		}
@@ -292,7 +292,7 @@ func runExpiredLogin(ctx context.Context, profile string, cfg *config.Config, tt
 			if errors.As(runErr, &exitErr) {
 				code = exitErr.ExitCode()
 			}
-			return fmt.Errorf("refuse login aws/%s: command exited %d; run sag credential refresh --expired on a terminal", profile, code)
+			return fmt.Errorf("refuse login aws/%s: command exited %d; run sag dependency refresh --expired on a terminal", profile, code)
 		}
 		return fmt.Errorf("aws sso login: %w", runErr)
 	}

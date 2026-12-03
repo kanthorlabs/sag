@@ -1,0 +1,5 @@
+exit:2
+--- stdout ---
+--- stderr ---
+sag: resource create: --kind is required
+usage: sag resource create <name> --kind <kind> [--backend podman|aws-sm | --group <name> [--existing-key <key>]] [--agent <sub>]... [--description <text>] [--tls disable|verify-full|insecure-skip-verify] [--tls-ca <path>] [--via <dep>] [--stdin] [--accept-failed-check]

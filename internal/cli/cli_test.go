@@ -56,7 +56,7 @@ func TestUID0Refused(t *testing.T) {
 		{"bootstrap"},
 		{"service", "start"},
 		{"service", "stop"},
-		{"credential", "create"},
+		{"resource", "create"},
 		{"jwt", "generate", "a"},
 	} {
 		std, errOut := hostIO()
@@ -72,11 +72,11 @@ func TestUID0Refused(t *testing.T) {
 func TestInternalCommandOnHostExit2(t *testing.T) {
 	for _, args := range [][]string{
 		{"serve"},
-		{"credential", "check"},
+		{"resource", "check"},
 		{"audit", "read"},
 		{"agent", "issue", "a"},
 		{"secret", "cat", "x"},
-		{"credential", "copy-aws", "a", "b"},
+		{"resource", "copy-aws", "a", "b"},
 		{"storage", "check"},
 	} {
 		std, errOut := hostIO()
@@ -120,6 +120,23 @@ func TestRunDispatchesEachCommand(t *testing.T) {
 	for i := range calls {
 		if strings.Join(got[i], " ") != strings.Join(calls[i], " ") {
 			t.Fatalf("call %d dispatched %q; want %q", i, got[i], calls[i])
+		}
+	}
+}
+
+func TestCredentialCommandsUnknown(t *testing.T) {
+	for _, args := range [][]string{
+		{"credential"},
+		{"credential", "list"},
+		{"credential", "create", "db"},
+		{"credential", "inspect", "db"},
+		{"credential", "delete", "db"},
+		{"credential", "refresh", "db"},
+		{"credential", "login", "aws/p", "--", "aws"},
+	} {
+		std, _ := testIO()
+		if code := Run(args, std); code != ExitUsage {
+			t.Fatalf("Run(%q) = %d; want ExitUsage (credential removed)", args, code)
 		}
 	}
 }

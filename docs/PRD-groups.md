@@ -19,8 +19,8 @@ A secret group is one storage item that holds many small credentials. One item c
 - Groups on the Podman backend and on the AWS Secrets Manager backend, through one interface.
 - Grouped `connection` references of resources.
 - `storage.groups` and `storage.default_group` in `sag.yaml`.
-- `sag credential create --group` and `--existing-key`.
-- Grouped keys in `sag credential delete`, `list` and `inspect`.
+- `sag resource create --group` and `--existing-key`.
+- Grouped keys in `sag resource delete`, `list` and `inspect`.
 - Group reads in the daemon.
 
 **Out of scope:**
@@ -225,12 +225,12 @@ PRD-devx 11.1 states that host commands never call `Load`. This exception applie
 
 ## 5. CLI
 
-### 5.1 `sag credential create`
+### 5.1 `sag resource create`
 
 Synopsis additions:
 
 ```
-sag credential create <name> --kind <kind> --agent <sub>... [--group <group>] [--existing-key <key>] ...
+sag resource create <name> --kind <kind> --agent <sub>... [--group <group>] [--existing-key <key>] ...
 ```
 
 Group selection:
@@ -254,7 +254,7 @@ Validation additions to PRD-devx 7.4. The first failure gives exit 1, except whe
 
 Effects of a grouped create (writable group), under `<cfg>/lock`:
 
-1. `AddKey(<item>, <name>.conn, <value>)`. `ErrExists` gives exit 1: `key <name>.conn exists in group <g>; run sag credential delete <name>`.
+1. `AddKey(<item>, <name>.conn, <value>)`. `ErrExists` gives exit 1: `key <name>.conn exists in group <g>; run sag resource delete <name>`.
 2. If `--tls-ca` is present, `Put` the CA secret in the backend of the group, as PRD-devx 7.5 states.
 3. Add `resources.<name>` with `connection: <prefix>:<item>#<name>.conn`.
 4. Run `sag service start`.
@@ -274,7 +274,7 @@ Effects of `--existing-key <key>` (read-only group):
 - A resource never owns a key in a group with `writable: false`.
 - A resource never owns a group item.
 
-### 5.3 `sag credential delete`
+### 5.3 `sag resource delete`
 
 Changes to PRD-devx 9.3:
 
@@ -284,7 +284,7 @@ Changes to PRD-devx 9.3:
 - Step 9 prints `skip <reference> in read-only group <g>; not removed` for a key in a read-only group.
 - The pending record of an interrupted delete gets the field `owned_group_refs`, a list of the owned grouped references. `delete` writes it together with `unowned`. A second `delete` reads the references from the record, not from a label search, and calls `RemoveKey` again. `RemoveKey` of an absent key is a no-op.
 
-### 5.4 `sag credential list` and `inspect`
+### 5.4 `sag resource list` and `inspect`
 
 For a grouped reference:
 
@@ -350,8 +350,8 @@ For a grouped reference:
 
 No migrate command. The operator holds the value:
 
-1. Run `sag credential delete <name>` for the dedicated credential.
-2. Run `sag credential create <name> --group <g>` with the same value.
+1. Run `sag resource delete <name>` for the dedicated resource.
+2. Run `sag resource create <name> --group <g>` with the same value.
 3. Run `sag resource test <name>`.
 
 ---
@@ -386,13 +386,13 @@ The PRD text wins over the plan and over the tests. A test that conflicts with t
 | SG-AC5 | Conflict retry: a fake returns `ErrConflict` on the first two `WriteGroup` calls. `AddKey` succeeds on attempt 3 and reads the group again before each attempt. A fake that always returns `ErrConflict` gives the exact text `group <group>: concurrent update; try again` after exactly 5 write attempts. The waits are inside [d/2, d] of section 4.2, observed through an injected sleep function. | unit | 1 |
 | SG-AC6 | Concurrent writers: 5 goroutines call `AddKey` with different keys on one item of a fake `GroupStorage` that implements the compare-and-swap of section 4.1. After all return nil, the value holds all 5 keys. `go test -race` reports no race. | unit | 1 |
 | SG-AC7 | Podman `GroupStorage` against real Podman: `InitGroup` creates the item with the label `sag.group=<g>`. `ReadGroup` returns `{}` and a token. `WriteGroup` with that token stores the new value, and the label `sag.group=<g>` is still on the item. `WriteGroup` with the old token returns `ErrConflict` and the value does not change. A second `InitGroup` returns nil. | integration (Podman) | 1 |
-| SG-AC8 | `sag credential create orders --group personal` on a Podman group stores the key `orders.conn` in the item, writes `connection: secret:sag-group-personal#orders.conn`, and leaves the label `sag.group=personal` as the only label of the item. `sag credential create users --group personal` adds `users.conn` and keeps `orders.conn`. | e2e (Podman) | 1 |
+| SG-AC8 | `sag resource create orders --group personal` on a Podman group stores the key `orders.conn` in the item, writes `connection: secret:sag-group-personal#orders.conn`, and leaves the label `sag.group=personal` as the only label of the item. `sag resource create users --group personal` adds `users.conn` and keeps `orders.conn`. | e2e (Podman) | 1 |
 | SG-AC9 | After SG-AC8, SAG serves both resources: `SELECT 1` through the MCP tool returns `1` for `orders` and for `users`. The `podman run` arguments and the Quadlet mount the item once. | e2e (Podman) | 1 |
-| SG-AC10 | `sag credential delete orders` on a grouped resource removes `orders.conn` and keeps `users.conn`. `sag credential delete users` leaves the value `{}`, and the item still exists. A second `delete users` gives `resource users not found` and changes nothing. | e2e (Podman) | 1 |
+| SG-AC10 | `sag resource delete orders` on a grouped resource removes `orders.conn` and keeps `users.conn`. `sag resource delete users` leaves the value `{}`, and the item still exists. A second `resource delete users` gives `resource users not found` and changes nothing. | e2e (Podman) | 1 |
 | SG-AC27 | A grouped create with `--tls-ca` or an auto-detected RDS CA stores the CA secret as a dedicated item in the group backend with `sag.role: tls_ca`, writes a dedicated `tls_ca` reference in `sag.yaml`, and fails validation when the CA secret already exists. A service-start failure after the CA Put deletes the CA secret and removes the group key. | unit | 1 |
 | SG-AC26 | `sag resource test <name>` exits 0 for a resource in a Podman group and for a resource in an `aws-sm` group (LocalStack). It exits 1 with a fixed text when the key is absent from the item. | e2e (Podman, LocalStack) | 2 |
 | SG-AC25 | Interrupted delete: a delete of a grouped resource that stops after the `sag.yaml` change writes `owned_group_refs` with the grouped reference. A second `delete` removes the key from the group item. | unit | 1 |
-| SG-AC11 | `sag credential list --json` and `inspect --json` of a grouped resource show the fields of section 5.4 with exactly the field set of PRD-devx 8. `owned` is `true` for a resource in a writable group and `false` for a resource in a read-only group. A recording `podman` runner and a recording AWS client see zero `--showsecret`, `GetSecretValue` and `Load` calls. The output holds no credential value. | unit | 1 |
+| SG-AC11 | `sag resource list --json` and `resource inspect --json` of a grouped resource show the fields of section 5.4 with exactly the field set of PRD-devx 8. `owned` is `true` for a resource in a writable group and `false` for a resource in a read-only group. A recording `podman` runner and a recording AWS client see zero `--showsecret`, `GetSecretValue` and `Load` calls. The output holds no credential value. | unit | 1 |
 | SG-AC12 | `--group` with `--backend` gives exit 2 and the exact text. An unknown group, a read-only group without `--existing-key`, and `--existing-key` on a writable group each give exit 1 and the exact text of section 5.1. No secret and no `sag.yaml` change exist after each failure. | unit | 1 |
 | SG-AC13 | `default_group`: `create` without `--group` and without `--backend` groups the key into the default group. `create --backend podman` with a default group set creates the dedicated secret `sag-res-<name>.conn`. | unit | 1 |
 | SG-AC14 | Rollback: a failed `sag service start` after a grouped `AddKey` restores `sag.yaml` and removes the key. The other keys of the group stay. | unit | 1 |
@@ -402,7 +402,7 @@ The PRD text wins over the plan and over the tests. A test that conflicts with t
 | SG-AC18 | `create --group <ro> --existing-key infra-db.conn` on a read-only group writes only the `sag.yaml` entry with `<prefix>:<item>#infra-db.conn`. Run it for a read-only `podman` group and a read-only `aws-sm` group. A recording `podman` runner and a recording AWS client see zero mutating calls and zero value reads. `create` reads nothing from standard input or the terminal. | unit | 1 |
 | SG-AC19 | AWS `GroupStorage` against LocalStack 3.8.1: `InitGroup` creates the item with the tag `sag.group=<g>`. `ReadGroup` returns `{}` and the `VersionId`. `WriteGroup` with that token moves `AWSCURRENT` to the new value. `WriteGroup` with the old token returns `ErrConflict`, and `AWSCURRENT` still holds the value of the first write. A second `InitGroup` returns nil. | integration (LocalStack) | 2 |
 | SG-AC20 | AWS compare-and-swap order: a recording client sees, for one `WriteGroup`, `PutSecretValue` with `VersionStages` `["SAGPENDING"]`, then `UpdateSecretVersionStage` with `MoveToVersionId` equal to the new version and `RemoveFromVersionId` equal to the token. `InvalidParameterException` and `InvalidRequestException` from the second call each give `ErrConflict`. | unit | 2 |
-| SG-AC21 | `sag credential create orders --group team` on an `aws-sm` group (LocalStack) stores `orders.conn`, writes `connection: aws-sm:sag/groups/team#orders.conn`, and the item has the tag `sag.group=team` as its only tag. `sag credential delete orders` leaves `{}` and the item exists. | e2e (LocalStack) | 2 |
+| SG-AC21 | `sag resource create orders --group team` on an `aws-sm` group (LocalStack) stores `orders.conn`, writes `connection: aws-sm:sag/groups/team#orders.conn`, and the item has the tag `sag.group=team` as its only tag. `sag resource delete orders` leaves `{}` and the item exists. | e2e (LocalStack) | 2 |
 | SG-AC22 | Daemon AWS path: two resources in one `aws-sm` group open at start with exactly one `GetSecretValue` call, counted by a recording client. Both serve `SELECT 1`. Each extracted value is registered with the scrubber. | unit | 2 |
 | SG-AC23 | When the AWS group item is unreachable, both resources of that group are unavailable. A resource of a Podman group and a dedicated `aws-sm` resource in another item are served. When the item becomes reachable, the open retry brings both resources back. | unit | 2 |
 | SG-AC24 | e2e on LocalStack: a container from the product image serves `SELECT 1` for two resources in one `aws-sm` group. | e2e (Podman, LocalStack) | 2 |

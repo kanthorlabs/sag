@@ -56,7 +56,7 @@ func DXAC16_CreateRollback(t *testing.T, ctx context.Context) {
 
 	code, combined := runSAGWithEnv(t, ctx, []byte(dsn),
 		[]string{"SAG_TEST_FAIL_CRED_CREATE=1"},
-		"credential", "create", name,
+		"resource", "create", name,
 		"--kind", "postgres",
 		"--agent", "pi",
 		"--stdin",

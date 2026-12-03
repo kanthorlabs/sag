@@ -33,49 +33,49 @@ func DXAC17_ListInspect(t *testing.T, ctx context.Context) {
 	}
 
 	t.Log("text list")
-	listOut, listErr, listRunErr := runSAGSeparate(t, ctx, "credential", "list")
+	listOut, listErr, listRunErr := runSAGSeparate(t, ctx, "resource", "list")
 	if listRunErr != nil {
-		t.Fatalf("credential list (text): %v", listRunErr)
+		t.Fatalf("resource list (text): %v", listRunErr)
 	}
 	listText := listOut + listErr
-	assertNoCanaryPart(t, "credential list (text)", listText, canary)
-	assertSection8FieldsInText(t, "credential list (text)", listText, false)
+	assertNoCanaryPart(t, "resource list (text)", listText, canary)
+	assertSection8FieldsInText(t, "resource list (text)", listText, false)
 
 	t.Log("text inspect canary")
 	if err := dxh.WaitLaunchAgentIdle(ctx, dxh.NewRunner(), uid); err != nil {
 		t.Fatalf("waitLaunchAgentIdle: %v", err)
 	}
-	inspectOut, inspectErr, inspectRunErr := runSAGSeparate(t, ctx, "credential", "inspect", "canary")
+	inspectOut, inspectErr, inspectRunErr := runSAGSeparate(t, ctx, "resource", "inspect", "canary")
 	if inspectRunErr != nil {
-		t.Fatalf("credential inspect canary (text): %v", inspectRunErr)
+		t.Fatalf("resource inspect canary (text): %v", inspectRunErr)
 	}
 	inspectText := inspectOut + inspectErr
-	assertNoCanaryPart(t, "credential inspect (text)", inspectText, canary)
-	assertSection8FieldsInText(t, "credential inspect (text)", inspectText, true)
+	assertNoCanaryPart(t, "resource inspect (text)", inspectText, canary)
+	assertSection8FieldsInText(t, "resource inspect (text)", inspectText, true)
 
 	t.Log("json list")
 	if err := dxh.WaitLaunchAgentIdle(ctx, dxh.NewRunner(), uid); err != nil {
 		t.Fatalf("waitLaunchAgentIdle: %v", err)
 	}
-	jsonListOut, jsonListErr, jsonListRunErr := runSAGSeparate(t, ctx, "credential", "list", "--json")
+	jsonListOut, jsonListErr, jsonListRunErr := runSAGSeparate(t, ctx, "resource", "list", "--json")
 	if jsonListRunErr != nil {
-		t.Fatalf("credential list --json: %v", jsonListRunErr)
+		t.Fatalf("resource list --json: %v", jsonListRunErr)
 	}
-	assertNoCanaryPart(t, "credential list --json", jsonListOut+jsonListErr, canary)
+	assertNoCanaryPart(t, "resource list --json", jsonListOut+jsonListErr, canary)
 
 	var listResult struct {
-		Credentials []map[string]any `json:"credentials"`
+		Resources []map[string]any `json:"resources"`
 	}
 	if err := json.Unmarshal([]byte(jsonListOut), &listResult); err != nil {
-		t.Fatalf("credential list --json: parse: %v", err)
+		t.Fatalf("resource list --json: parse: %v", err)
 	}
-	if len(listResult.Credentials) == 0 {
-		t.Fatal("credential list --json: no credentials")
+	if len(listResult.Resources) == 0 {
+		t.Fatal("resource list --json: no resources")
 	}
 
-	canaryEntry := findEntryByName(listResult.Credentials, "canary")
+	canaryEntry := findEntryByName(listResult.Resources, "canary")
 	if canaryEntry == nil {
-		t.Fatal("credential list --json: no entry with name=canary")
+		t.Fatal("resource list --json: no entry with name=canary")
 	}
 	checkEntryFieldSet(t, "list", canaryEntry, false)
 	if secrets, ok := canaryEntry["secrets"].([]any); ok {
@@ -91,15 +91,15 @@ func DXAC17_ListInspect(t *testing.T, ctx context.Context) {
 	if err := dxh.WaitLaunchAgentIdle(ctx, dxh.NewRunner(), uid); err != nil {
 		t.Fatalf("waitLaunchAgentIdle: %v", err)
 	}
-	jsonInspectOut, jsonInspectErr, jsonInspectRunErr := runSAGSeparate(t, ctx, "credential", "inspect", "canary", "--json")
+	jsonInspectOut, jsonInspectErr, jsonInspectRunErr := runSAGSeparate(t, ctx, "resource", "inspect", "canary", "--json")
 	if jsonInspectRunErr != nil {
-		t.Fatalf("credential inspect --json: %v", jsonInspectRunErr)
+		t.Fatalf("resource inspect --json: %v", jsonInspectRunErr)
 	}
-	assertNoCanaryPart(t, "credential inspect --json", jsonInspectOut+jsonInspectErr, canary)
+	assertNoCanaryPart(t, "resource inspect --json", jsonInspectOut+jsonInspectErr, canary)
 
 	var inspectResult map[string]any
 	if err := json.Unmarshal([]byte(jsonInspectOut), &inspectResult); err != nil {
-		t.Fatalf("credential inspect --json: parse: %v", err)
+		t.Fatalf("resource inspect --json: parse: %v", err)
 	}
 	checkEntryFieldSet(t, "inspect", inspectResult, true)
 	if cr, ok := inspectResult["container_running"].(bool); !ok || !cr {

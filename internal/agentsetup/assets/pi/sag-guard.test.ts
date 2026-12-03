@@ -21,16 +21,28 @@ function otherToolCall(toolName: string, command: string) {
   return handler({ toolName, input: { command } }, {}) as Promise<{ block?: boolean; reason?: string } | undefined>;
 }
 
-test("blocks sag credential delete anywhere", async () => {
-  const r = await toolCall("sag credential delete x");
+test("blocks sag resource delete anywhere", async () => {
+  const r = await toolCall("sag resource delete x");
   assert.strictEqual(r?.block, true);
-  assert.strictEqual(r?.reason, "sag-guard: sag credential delete blocked");
+  assert.strictEqual(r?.reason, "sag-guard: sag resource delete blocked");
 });
 
-test("blocks sag credential delete embedded in sh -c", async () => {
-  const r = await toolCall('sh -c "sag credential delete y"');
+test("blocks sag resource delete embedded in sh -c", async () => {
+  const r = await toolCall('sh -c "sag resource delete y"');
   assert.strictEqual(r?.block, true);
-  assert.strictEqual(r?.reason, "sag-guard: sag credential delete blocked");
+  assert.strictEqual(r?.reason, "sag-guard: sag resource delete blocked");
+});
+
+test("blocks sag dependency delete anywhere", async () => {
+  const r = await toolCall("sag dependency delete x");
+  assert.strictEqual(r?.block, true);
+  assert.strictEqual(r?.reason, "sag-guard: sag dependency delete blocked");
+});
+
+test("blocks sag dependency delete embedded in sh -c", async () => {
+  const r = await toolCall('sh -c "sag dependency delete y"');
+  assert.strictEqual(r?.block, true);
+  assert.strictEqual(r?.reason, "sag-guard: sag dependency delete blocked");
 });
 
 test("blocks podman secret rm anywhere", async () => {
@@ -116,8 +128,13 @@ test("passes cat docs/script", async () => {
   assert.strictEqual(r, undefined);
 });
 
-test("passes other tool with sag credential delete in input", async () => {
-  const r = await otherToolCall("write_file", "sag credential delete x");
+test("passes other tool with sag resource delete in input", async () => {
+  const r = await otherToolCall("write_file", "sag resource delete x");
+  assert.strictEqual(r, undefined);
+});
+
+test("passes other tool with sag dependency delete in input", async () => {
+  const r = await otherToolCall("write_file", "sag dependency delete x");
   assert.strictEqual(r, undefined);
 });
 

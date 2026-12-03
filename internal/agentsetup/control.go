@@ -15,13 +15,14 @@ import (
 )
 
 const (
-	denyRuleSagDelete = "Bash(sag credential delete:*)"
-	denyRulePodmanRM  = "Bash(podman secret rm:*)"
-	denyRuleScript    = "Bash(script:*)"
-	guardMarker       = "// managed by sag agent setup"
+	denyRuleSagResourceDelete   = "Bash(sag resource delete:*)"
+	denyRuleSagDependencyDelete = "Bash(sag dependency delete:*)"
+	denyRulePodmanRM            = "Bash(podman secret rm:*)"
+	denyRuleScript              = "Bash(script:*)"
+	guardMarker                 = "// managed by sag agent setup"
 )
 
-var sagDenyRules = []string{denyRuleSagDelete, denyRulePodmanRM, denyRuleScript}
+var sagDenyRules = []string{denyRuleSagResourceDelete, denyRuleSagDependencyDelete, denyRulePodmanRM, denyRuleScript}
 
 var writeJSONFn func(path string, keyPath []string, value any) error = writeJSON
 

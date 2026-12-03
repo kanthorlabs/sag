@@ -34,7 +34,7 @@ func LCAC16_PreToolUseHookFires(t *testing.T, ctx context.Context) {
 	markerFile := filepath.Join(markerDir, "pre-tool-use-fired")
 
 	stubSag := "#!/bin/sh\n"
-	stubSag += "if [ \"$1\" = \"credential\" ] && [ \"$2\" = \"refresh\" ] && [ \"$3\" = \"--expired\" ] && [ \"$4\" = \"--quiet\" ]; then\n"
+	stubSag += "if [ \"$1\" = \"dependency\" ] && [ \"$2\" = \"refresh\" ] && [ \"$3\" = \"--expired\" ] && [ \"$4\" = \"--quiet\" ]; then\n"
 	stubSag += "  touch " + markerFile + "\n"
 	stubSag += "  exit 3\n"
 	stubSag += "fi\n"

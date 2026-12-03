@@ -25,13 +25,17 @@ const usage = `usage:
   sag bootstrap [--auto-approve <name>@<version>]... [--autostart yes|no] [--accept-podman-version]
   sag service start
   sag service stop
-  sag credential create <name> --kind <kind> [--backend podman|aws-sm | --group <name> [--existing-key <key>]] [--agent <sub>]... [--description <text>] [--tls disable|verify-full|insecure-skip-verify] [--tls-ca <path>] [--via <dep>] [--stdin] [--accept-failed-check]
-  sag credential create <name> --kind aws-ssm --target <id> --region <region> --profile <profile> [--document <doc>] [--accept-failed-check]
-  sag credential refresh <dep>
-  sag credential list [--json]
-  sag credential inspect <name> [--json]
-  sag credential delete <name>
-  sag credential update <name> [--via <dep> | --no-via] [--agent <sub>]... [--description <text>] [--rename <new>]
+  sag resource create <name> --kind <kind> [--backend podman|aws-sm | --group <name> [--existing-key <key>]] [--agent <sub>]... [--description <text>] [--tls disable|verify-full|insecure-skip-verify] [--tls-ca <path>] [--via <dep>] [--stdin] [--accept-failed-check]
+  sag dependency create <name> --kind aws-ssm --target <id> --region <region> --profile <profile> [--document <doc>] [--accept-failed-check]
+  sag dependency refresh <dep>
+  sag resource list [--json]
+  sag dependency list [--json]
+  sag resource inspect <name> [--json]
+  sag dependency inspect <name> [--json]
+  sag resource delete <name>
+  sag dependency delete <name>
+  sag resource update <name> [--via <dep> | --no-via] [--agent <sub>]... [--description <text>] [--rename <new>]
+  sag dependency login aws/<profile> -- <argv>...
   sag storage login [--static]
   sag logs daemon [--follow] [--since <duration>] [--tail <n>]
   sag logs audit [--date <YYYY-MM-DD>]
@@ -85,13 +89,13 @@ var commands = []command{
 	{path: []string{"extension", "approve"}, run: extensionApprove, kind: kindHostOnly},
 	{path: []string{"extension", "revoke"}, run: extensionRevoke, kind: kindHostOnly},
 	{path: []string{"storage", "check"}, run: storageCheck, kind: kindInternal},
-	{path: []string{"credential", "check"}, run: credentialCheck, kind: kindInternal},
+	{path: []string{"resource", "check"}, run: resourceCheck, kind: kindInternal},
 	{path: []string{"audit", "read"}, run: auditRead, kind: kindInternal},
 	{path: []string{"agent", "issue"}, run: agentIssue, kind: kindInternal},
 	{path: []string{"dep", "reload"}, run: depReload, kind: kindInternal},
 	{path: []string{"dep", "status"}, run: depStatus, kind: kindInternal},
 	{path: []string{"secret", "cat"}, run: secretCat, kind: kindInternal},
-	{path: []string{"credential", "copy-aws"}, run: credentialCopyAWS, kind: kindInternal},
+	{path: []string{"resource", "copy-aws"}, run: resourceCopyAWS, kind: kindInternal},
 }
 
 func Run(args []string, std IO) int {

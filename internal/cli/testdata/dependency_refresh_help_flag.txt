@@ -1,0 +1,10 @@
+exit:0
+--- stdout ---
+usage: sag dependency refresh <dep>
+       sag dependency refresh --expired [--quiet] [--detach]
+
+flags:
+  --detach                       detach the refresh process
+  --expired                      refresh all expired tokens
+  --quiet                        suppress stdout output
+--- stderr ---

@@ -60,7 +60,7 @@ func DXAC25_Logs(t *testing.T, ctx context.Context) {
 		n, n^0x5a5a5a5a5a5a5a5a, n^0x2b2b2b2b2b2b2b2b)
 
 	code25, out25 := runSAG(t, ctx, []byte(dsn),
-		"credential", "create", "dxac25r",
+		"resource", "create", "dxac25r",
 		"--kind", "postgres",
 		"--agent", "dxac25pi",
 		"--tls", "disable",
@@ -68,7 +68,7 @@ func DXAC25_Logs(t *testing.T, ctx context.Context) {
 		"--accept-failed-check",
 	)
 	if code25 != 0 {
-		t.Fatalf("DXAC25: credential create dxac25r: exit %d; output: %s", code25, out25)
+		t.Fatalf("DXAC25: resource create dxac25r: exit %d; output: %s", code25, out25)
 	}
 
 	t.Cleanup(func() {

@@ -113,6 +113,38 @@ func TestConfigCheckUsage(t *testing.T) {
 	}
 }
 
+func TestConfigCheckHostUsesResolvedPath(t *testing.T) {
+	resolvedPath := configFixture("valid")
+	var resolvedCalled bool
+
+	old := resolveHostConfigPathFn
+	resolveHostConfigPathFn = func() (string, error) {
+		resolvedCalled = true
+		return resolvedPath, nil
+	}
+	t.Cleanup(func() { resolveHostConfigPathFn = old })
+
+	setConfigCheckPaths(t, Paths{
+		Config:    configFixture("unknown-key"),
+		Secrets:   filepath.Join(t.TempDir(), "absent"),
+		SecretUID: os.Getuid(),
+	})
+
+	out, errOut := &bytes.Buffer{}, &bytes.Buffer{}
+	std := IO{In: strings.NewReader(""), Out: out, Err: errOut, IsTerminal: func(any) bool { return false }, Mode: ModeHost}
+	code := Run([]string{"config", "check"}, std)
+
+	if !resolvedCalled {
+		t.Error("resolveHostConfigPathFn was not called in host mode")
+	}
+	if code != ExitOK {
+		t.Fatalf("config check on host = %d; want ExitOK; stderr: %q", code, errOut.String())
+	}
+	if !strings.Contains(out.String(), "config ok") {
+		t.Errorf("stdout = %q; want 'config ok'", out.String())
+	}
+}
+
 func TestAWSRefSkipsFileCheck(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"sag-tls-cert", "sag-tls-key", "sag-master-key", "sag-aws-credentials", "sag-local-db"} {

@@ -49,17 +49,17 @@ func DXAC29_CertRenewal(t *testing.T, ctx context.Context) {
 		t.Fatalf("healthz after bootstrap (step 1): %v", err)
 	}
 
-	t.Log("step 2: credential list must write expiry warn to stderr and exit 0")
+	t.Log("step 2: resource list must write expiry warn to stderr and exit 0")
 	if err := dxh.WaitLaunchAgentIdle(ctx, dxh.NewRunner(), uid); err != nil {
 		t.Fatalf("waitLaunchAgentIdle (step 2): %v", err)
 	}
-	credStdout, credStderr, credRunErr := runSAGSeparate(t, ctx, "credential", "list")
+	credStdout, credStderr, credRunErr := runSAGSeparate(t, ctx, "resource", "list")
 	_ = credStdout
 	if credRunErr != nil {
-		t.Fatalf("credential list (step 2): want exit 0, got %v", credRunErr)
+		t.Fatalf("resource list (step 2): want exit 0, got %v", credRunErr)
 	}
 	if !expiryWarnRe.MatchString(credStderr) {
-		t.Fatalf("credential list (step 2): want expiry warn matching %q in stderr, got stderr=%q",
+		t.Fatalf("resource list (step 2): want expiry warn matching %q in stderr, got stderr=%q",
 			expiryWarnRe.String(), credStderr)
 	}
 

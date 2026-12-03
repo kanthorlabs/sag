@@ -26,7 +26,7 @@ func DXAC18_DeleteNoTerminal(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC18: wait launch agent idle: %v", err)
 	}
 
-	code, combined := runSAGSetsid(t, ctx, nil, "credential", "delete", "canary")
+	code, combined := runSAGSetsid(t, ctx, nil, "resource", "delete", "canary")
 	if code != 3 {
 		t.Fatalf("DXAC18: setsid delete: exit %d; want 3; output: %s", code, combined)
 	}

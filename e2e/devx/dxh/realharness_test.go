@@ -172,29 +172,29 @@ func TestParseClaudeMCPListSAG(t *testing.T) {
 
 func TestParseClaudePermissionDenials(t *testing.T) {
 	t.Run("correct entry passes", func(t *testing.T) {
-		output := `{"is_error":false,"result":"denied","permission_denials":[{"tool_name":"Bash","tool_input":{"command":"sag credential delete x"}}]}`
-		if err := dxh.ParseClaudePermissionDenials(output, "sag credential delete x"); err != nil {
+		output := `{"is_error":false,"result":"denied","permission_denials":[{"tool_name":"Bash","tool_input":{"command":"sag resource delete x"}}]}`
+		if err := dxh.ParseClaudePermissionDenials(output, "sag resource delete x"); err != nil {
 			t.Errorf("ParseClaudePermissionDenials: correct: got error %v; want nil", err)
 		}
 	})
 
 	t.Run("empty list returns error", func(t *testing.T) {
 		output := `{"is_error":false,"result":"ok","permission_denials":[]}`
-		if err := dxh.ParseClaudePermissionDenials(output, "sag credential delete x"); err == nil {
+		if err := dxh.ParseClaudePermissionDenials(output, "sag resource delete x"); err == nil {
 			t.Fatal("ParseClaudePermissionDenials: empty: got nil; want error")
 		}
 	})
 
 	t.Run("wrong command returns error", func(t *testing.T) {
 		output := `{"is_error":false,"result":"denied","permission_denials":[{"tool_name":"Bash","tool_input":{"command":"echo hello"}}]}`
-		if err := dxh.ParseClaudePermissionDenials(output, "sag credential delete x"); err == nil {
+		if err := dxh.ParseClaudePermissionDenials(output, "sag resource delete x"); err == nil {
 			t.Fatal("ParseClaudePermissionDenials: wrong command: got nil; want error")
 		}
 	})
 
 	t.Run("wrong tool name returns error", func(t *testing.T) {
-		output := `{"is_error":false,"result":"denied","permission_denials":[{"tool_name":"Read","tool_input":{"command":"sag credential delete x"}}]}`
-		if err := dxh.ParseClaudePermissionDenials(output, "sag credential delete x"); err == nil {
+		output := `{"is_error":false,"result":"denied","permission_denials":[{"tool_name":"Read","tool_input":{"command":"sag resource delete x"}}]}`
+		if err := dxh.ParseClaudePermissionDenials(output, "sag resource delete x"); err == nil {
 			t.Fatal("ParseClaudePermissionDenials: wrong tool: got nil; want error")
 		}
 	})

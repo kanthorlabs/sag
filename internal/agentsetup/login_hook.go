@@ -12,7 +12,7 @@ import (
 	"github.com/kanthorlabs/sag/internal/stepline"
 )
 
-const loginHookCommand = "sag credential refresh --expired --quiet"
+const loginHookCommand = "sag dependency refresh --expired --quiet"
 const loginHookSessionStartSuffix = " --detach"
 const loginHookSessionStartTimeout = 30
 const loginHookPreToolUseTimeout = 150

@@ -354,7 +354,7 @@ func resolveAnswers(opts Options, asker prompt.Asker) (ResolvedAnswers, error) {
 				if stored.LoginHook != nil {
 					storedVal = stored.LoginHook[loginFile]
 				}
-				val, err := prompt.ResolveYesNo(asker, opts.LoginHook, storedVal, "Install session-start hook for sag credential refresh? [y/N] ", "--login-hook")
+				val, err := prompt.ResolveYesNo(asker, opts.LoginHook, storedVal, "Install session-start hook for sag dependency refresh? [y/N] ", "--login-hook")
 				if err != nil {
 					return ResolvedAnswers{}, err
 				}
@@ -382,7 +382,7 @@ func resolveAnswers(opts Options, asker prompt.Asker) (ResolvedAnswers, error) {
 				if stored.LoginHook != nil {
 					storedVal = stored.LoginHook[settingsPath]
 				}
-				question := "Install session-start hook for sag credential refresh? [y/N] "
+				question := "Install session-start hook for sag dependency refresh? [y/N] "
 				val, err := prompt.ResolveYesNo(asker, opts.LoginHook, storedVal, question, "--login-hook")
 				if err != nil {
 					return ResolvedAnswers{}, err

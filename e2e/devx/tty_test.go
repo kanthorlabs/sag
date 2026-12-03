@@ -17,7 +17,7 @@ func deleteViaStartTTY(t *testing.T, ctx context.Context, name string) (int, *dx
 	}
 	groupDir := t.TempDir()
 	binDir := t.TempDir()
-	tty, err := dxh.StartTTY(ctx, groupDir, binDir, bin, "credential", "delete", name)
+	tty, err := dxh.StartTTY(ctx, groupDir, binDir, bin, "resource", "delete", name)
 	if err != nil {
 		t.Fatalf("deleteViaStartTTY: StartTTY: %v", err)
 	}

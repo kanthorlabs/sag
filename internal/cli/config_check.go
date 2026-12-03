@@ -29,6 +29,22 @@ func configCheckRun(fs *flag.FlagSet, positionals []string, std IO) int {
 		return ExitUsage
 	}
 	configPath := fs.Lookup("config").Value.String()
+
+	var configExplicit bool
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "config" {
+			configExplicit = true
+		}
+	})
+
+	if !configExplicit && std.Mode == ModeHost {
+		resolved, err := resolveHostConfigPathFn()
+		if err != nil {
+			return fail(std, err)
+		}
+		configPath = resolved
+	}
+
 	cfg, err := config.Load(configPath)
 	if err != nil {
 		return fail(std, err)

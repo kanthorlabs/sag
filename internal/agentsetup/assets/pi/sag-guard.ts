@@ -12,8 +12,11 @@ export function check(toolName: string, input: unknown): { block: true; reason: 
   if (typeof cmd !== "string") {
     return undefined;
   }
-  if (cmd.includes("sag credential delete")) {
-    return { block: true, reason: "sag-guard: sag credential delete blocked" };
+  if (cmd.includes("sag resource delete")) {
+    return { block: true, reason: "sag-guard: sag resource delete blocked" };
+  }
+  if (cmd.includes("sag dependency delete")) {
+    return { block: true, reason: "sag-guard: sag dependency delete blocked" };
   }
   if (cmd.includes("podman secret rm")) {
     return { block: true, reason: "sag-guard: podman secret rm blocked" };

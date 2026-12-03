@@ -66,8 +66,8 @@ func CLAC11_PiLoginHook(t *testing.T, ctx context.Context) {
 		if !strings.Contains(content, "session_start") {
 			t.Errorf("CLAC11: sag-login.ts must handle session_start event")
 		}
-		if !strings.Contains(content, `spawn("sag", ["credential", "refresh", "--expired", "--quiet"]`) {
-			t.Errorf("CLAC11: sag-login.ts must run 'sag credential refresh --expired --quiet'")
+		if !strings.Contains(content, `spawn("sag", ["dependency", "refresh", "--expired", "--quiet"]`) {
+			t.Errorf("CLAC11: sag-login.ts must run 'sag dependency refresh --expired --quiet'")
 		}
 	})
 

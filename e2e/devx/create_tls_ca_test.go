@@ -139,7 +139,7 @@ func DXAC37_CreateTLSCA(t *testing.T, ctx context.Context) {
 
 	t.Run("create_ok", func(t *testing.T) {
 		code, _ := runSAG(t, ctx, []byte(dsn),
-			"credential", "create", "mydb-37",
+			"resource", "create", "mydb-37",
 			"--kind", "postgres",
 			"--agent", "pi",
 			"--stdin",
@@ -150,7 +150,7 @@ func DXAC37_CreateTLSCA(t *testing.T, ctx context.Context) {
 			t.Fatalf("DXAC37: create with TLS CA: exit %d; want 0", code)
 		}
 
-		listOut, listErr := runSAGOutput(t, ctx, "credential", "list")
+		listOut, listErr := runSAGOutput(t, ctx, "resource", "list")
 		if listErr != nil {
 			t.Fatalf("DXAC37: credential list: %v", listErr)
 		}
@@ -173,7 +173,7 @@ func DXAC37_CreateTLSCA(t *testing.T, ctx context.Context) {
 	t.Run("hook_both_secrets_absent", func(t *testing.T) {
 		code, combined := runSAGWithEnv(t, ctx, []byte(dsn),
 			[]string{"SAG_TEST_FAIL_TLS_CA_CREATE=1"},
-			"credential", "create", "mydb-37h",
+			"resource", "create", "mydb-37h",
 			"--kind", "postgres",
 			"--agent", "pi",
 			"--stdin",

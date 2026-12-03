@@ -21,7 +21,7 @@ func TestAllowToolsAdds4RulesAndKeepsOtherKeys(t *testing.T) {
 	defer restore()
 
 	settings := filepath.Join(dir, "settings.json")
-	initial := `{"other":"value","permissions":{"deny":["Bash(sag credential delete:*)"]}}`
+	initial := `{"other":"value","permissions":{"deny":["Bash(sag resource delete:*)","Bash(sag dependency delete:*)"]}}`
 	if err := os.WriteFile(settings, []byte(initial), 0o600); err != nil {
 		t.Fatal(err)
 	}

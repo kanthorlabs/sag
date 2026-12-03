@@ -38,7 +38,7 @@ func DXAC24_HostJWTGenerate(t *testing.T, ctx context.Context) {
 
 	code, out := runSAG(t, ctx,
 		[]byte("postgres://u:p@127.0.0.1:1/db"),
-		"credential", "create", "dxac24jwt",
+		"resource", "create", "dxac24jwt",
 		"--kind", "postgres",
 		"--agent", "claude-code-dev",
 		"--tls", "disable",
@@ -46,7 +46,7 @@ func DXAC24_HostJWTGenerate(t *testing.T, ctx context.Context) {
 		"--accept-failed-check",
 	)
 	if code != 0 {
-		t.Fatalf("DXAC24: credential create dxac24jwt: exit %d; output %s", code, out)
+		t.Fatalf("DXAC24: resource create dxac24jwt: exit %d; output %s", code, out)
 	}
 
 	if err := dxh.WaitLaunchAgentIdle(ctx, dxh.NewRunner(), uid); err != nil {

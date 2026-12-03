@@ -136,7 +136,7 @@ sag bootstrap \
 ### 4. Register a database
 
 ```sh
-sag credential create mydb --kind postgres --agent claude-code
+sag resource create mydb --kind postgres --agent claude-code
 ```
 
 SAG asks for the PostgreSQL connection string on the terminal. The value is not echoed. For a database on this machine, use `host.containers.internal` as the host in the connection string. On Linux, that database must listen on a non-loopback address.
@@ -157,7 +157,7 @@ sag resource test mydb
 
 ## Configuration
 
-The configuration file is `~/.config/sag/sag.yaml` (or `$XDG_CONFIG_HOME/sag/sag.yaml`). Bootstrap creates it. `sag credential create` adds resources to it. Avoid editing it by hand; use the credential commands.
+The configuration file is `~/.config/sag/sag.yaml` (or `$XDG_CONFIG_HOME/sag/sag.yaml`). Bootstrap creates it. `sag resource create` and `sag dependency create` add entries to it. Avoid editing it by hand; use the resource and dependency commands.
 
 | Path | Purpose | Mode |
 |---|---|---|
@@ -182,7 +182,7 @@ Run `sag storage login` to authenticate with an AWS SSO profile. The secret is c
 
 For a host without SSO, run `sag storage login --static` and enter the access key ID and secret access key when prompted.
 
-Pass `--backend aws-sm` to `sag credential create` to store a credential in AWS Secrets Manager.
+Pass `--backend aws-sm` to `sag resource create` to store a credential in AWS Secrets Manager.
 
 ---
 
@@ -201,25 +201,25 @@ To get a newer dev image, run `podman pull docker.io/kanthorlabs/sag:main`, then
 
 To check that SAG listens only on loopback, run `ss -ltnp` on Debian or `lsof -nP -iTCP:8443 -sTCP:LISTEN` on macOS. Port 8443 must show `127.0.0.1` only, never `0.0.0.0` or a public address.
 
-### Credentials
+### Resources
 
 ```sh
 # Register a new PostgreSQL database
-sag credential create mydb --kind postgres --agent claude-code [--agent pi]
+sag resource create mydb --kind postgres --agent claude-code [--agent pi]
 
 # List all resources
-sag credential list [--json]
+sag resource list [--json]
 
 # Show one resource
-sag credential inspect mydb [--json]
+sag resource inspect mydb [--json]
 
 # Remove a resource (requires typed confirmation on the terminal)
-sag credential delete mydb
+sag resource delete mydb
 ```
 
-`credential list` and `credential inspect` never print a credential value.
+`resource list` and `resource inspect` never print a credential value.
 
-`credential delete` reads the typed resource name from the terminal (`/dev/tty`) only. It has no `--yes`, `--stdin`, or `--json` flag; each of these flags gives exit 2. Without a terminal, or with a wrong typed name, it exits 3 and changes nothing.
+`resource delete` reads the typed resource name from the terminal (`/dev/tty`) only. It has no `--yes`, `--stdin`, or `--json` flag; each of these flags gives exit 2. Without a terminal, or with a wrong typed name, it exits 3 and changes nothing.
 
 ### Databases behind an AWS bastion
 
@@ -231,22 +231,22 @@ SAG reaches a database through an AWS Systems Manager port-forwarding session to
    ```
 2. Register the bastion as a dependency:
    ```sh
-   sag credential create <dep> --kind aws-ssm \
+   sag dependency create <dep> --kind aws-ssm \
      --target <bastion-instance-id> --region <region> --profile <profile>
    ```
    SAG checks the SSO credentials, copies the cached SSO token into the Podman secret `sag-dep-<dep>.sso`, and restarts SAG.
 3. Register the database through the bastion. Use the database hostname as the bastion sees it (for example the RDS endpoint):
    ```sh
-   sag credential create <db> --kind postgres --agent claude-code --via <dep>
+   sag resource create <db> --kind postgres --agent claude-code --via <dep>
    sag resource test <db>
    ```
-4. When the SSO session ends, a tool call on `<db>` returns `resource_unavailable` and `sag logs daemon` shows `aws sso session expired; run sag credential refresh <dep>`. Run:
+4. When the SSO session ends, a tool call on `<db>` returns `resource_unavailable` and `sag logs daemon` shows `aws sso session expired; run sag dependency refresh <dep>`. Run:
    ```sh
-   sag credential refresh <dep>
+   sag dependency refresh <dep>
    ```
    On a terminal, this runs `aws sso login` when the token is expired, updates the secret, and restarts SAG.
 
-`sag credential delete <dep>` refuses while a resource lists the dependency in `via`. The IAM role needs `ssm:StartSession` on the bastion with the document `AWS-StartPortForwardingSessionToRemoteHost`.
+`sag dependency delete <dep>` refuses while a resource lists the dependency in `via`. The IAM role needs `ssm:StartSession` on the bastion with the document `AWS-StartPortForwardingSessionToRemoteHost`.
 
 ### Logs
 
@@ -288,10 +288,11 @@ Agent setup writes the MCP entry with its JWT into `~/.claude.json`. The entry s
 {"type": "http", "url": "https://localhost:8443/mcp", "headers": {"Authorization": "Bearer <JWT>"}}
 ```
 
-It also sets `NODE_EXTRA_CA_CERTS` in `~/.claude/settings.json` to trust the SAG CA, and optionally adds three deny rules:
+It also sets `NODE_EXTRA_CA_CERTS` in `~/.claude/settings.json` to trust the SAG CA, and optionally adds four deny rules:
 
 ```
-Bash(sag credential delete:*)
+Bash(sag resource delete:*)
+Bash(sag dependency delete:*)
 Bash(podman secret rm:*)
 Bash(script:*)
 ```
@@ -373,7 +374,7 @@ SAG_CONFIG_DIR=~/.config/sag-e2e sag bootstrap
 ### 4. Register databases and set up agents
 
 ```sh
-SAG_CONFIG_DIR=~/.config/sag-e2e sag credential create <name> --kind postgres --agent claude-code
+SAG_CONFIG_DIR=~/.config/sag-e2e sag resource create <name> --kind postgres --agent claude-code
 SAG_CONFIG_DIR=~/.config/sag-e2e sag agent setup claude-code
 ```
 
@@ -415,7 +416,7 @@ An AI agent with a shell in the operator account (threat actor T8) can read Podm
 | `skip tailscale command absent; loopback only` | Tailscale is not installed. | Install Tailscale, or use loopback only. |
 | `skip tailscale down; loopback only` | Tailscale is installed but not connected. | Run `tailscale up`. |
 | `fail tailscale TCP 8443 serves another target` | Port 8443 of `tailscale serve` is used by another rule. | Remove that rule manually. |
-| `resource <name> not found` | The resource name is unknown. | Run `sag credential list` to see the registered names. |
+| `resource <name> not found` | The resource name is unknown. | Run `sag resource list` to see the registered names. |
 | `container sag stopped; run sag service start` | The SAG container is not running. No secret was written. | Run `sag service start`, then run the command again. |
 | `unsupported platform <os>/<arch>` | The OS, distribution, or architecture is not supported. | Use macOS arm64 or Debian 13 (amd64 or arm64). |
 | `fail podman installed <version>, pin <pin>` | The installed Podman is older than the pin. Bootstrap does not change an installed Podman. | Upgrade Podman yourself, then run `sag bootstrap` again. Or run `sag bootstrap --accept-podman-version` to keep the installed Podman at your own risk. |
@@ -433,17 +434,17 @@ For daemon errors, run `sag logs daemon --tail 100`.
 ## FAQ
 
 **Can I use SAG with a database on this machine?**
-Use `host.containers.internal` as the host in the connection string. `localhost` and `127.0.0.1` resolve to the container, not the host. When the DSN host is a loopback address, `sag credential create` prints:
+Use `host.containers.internal` as the host in the connection string. `localhost` and `127.0.0.1` resolve to the container, not the host. When the DSN host is a loopback address, `sag resource create` prints:
 
 ```
 warn dsn host is a loopback address; in the container it is the container; for a database on this machine use host.containers.internal; on Linux the database must listen on a non-loopback address
 ```
 
 **Can I register multiple databases?**
-Run `sag credential create` once per database. Each resource has its own credential and its own list of agent identities.
+Run `sag resource create` once per database. Each resource has its own credential and its own list of agent identities.
 
 **Can I use the same agent identity for multiple resources?**
-Pass the same `--agent <sub>` to each `sag credential create` call. The JWT for that sub grants access to each resource that lists it.
+Pass the same `--agent <sub>` to each `sag resource create` call. The JWT for that sub grants access to each resource that lists it.
 
 **What is the JWT lifetime?**
 The JWT is long-lived. Increment `auth.version` in `sag.yaml` and restart SAG to invalidate all current JWTs. This forces each agent to reconnect and report an authentication failure.
@@ -470,11 +471,12 @@ No. Supported platforms: macOS arm64 and Debian 13 (amd64 or arm64).
 
 ## Uninstall
 
-SAG has no uninstall command. Run these steps in order. Step 1 comes first because `credential delete` also revokes the resource approval with `sag extension revoke` and removes the owned secrets. It needs `sag.yaml`, the state volume, and `sag-master-key`, which later steps remove.
+SAG has no uninstall command. Run these steps in order. Step 1 comes first because `resource delete` and `dependency delete` also revoke the resource approval with `sag extension revoke` and remove the owned secrets. They need `sag.yaml`, the state volume, and `sag-master-key`, which later steps remove.
 
-1. Delete each registered resource:
+1. Delete each registered resource and dependency:
    ```sh
-   sag credential delete <name>   # once per resource in: sag credential list
+   sag resource delete <name>      # once per resource in: sag resource list
+   sag dependency delete <name>    # once per dependency in: sag dependency list
    ```
 
 2. Stop SAG and remove the Tailscale rule:
@@ -527,7 +529,7 @@ SAG has no uninstall command. Run these steps in order. Step 1 comes first becau
    claude mcp remove sag -s user
    # Also remove from ~/.claude/settings.json:
    #   env.NODE_EXTRA_CA_CERTS
-   #   the three deny rules (sag credential delete, podman secret rm, script)
+   #   the four deny rules (sag resource delete, sag dependency delete, podman secret rm, script)
    rm -rf ~/.claude/skills/sag
    # Remove each file in ~/.claude/backups/ that holds mcpServers.sag:
    grep -l '"sag"' ~/.claude/backups/* 2>/dev/null

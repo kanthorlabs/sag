@@ -18,8 +18,8 @@ This document specifies the cloud SSO login registration and automatic refresh f
 **In scope:**
 
 - A top-level `logins` map in `sag.yaml` that holds a custom login command per `<provider>/<profile>`.
-- `sag credential login` to register or remove a login command.
-- `sag credential refresh --expired` to refresh all expired SSO tokens in one call.
+- `sag dependency login` to register or remove a login command.
+- `sag dependency refresh --expired` to refresh all expired SSO tokens in one call.
 - `--quiet` flag for use in a session-start hook with no stdout output.
 - `sag dep reload` as a new internal container command that updates the in-memory token without a daemon restart.
 - `sag agent setup --login-hook yes|no` that installs the hook in Claude Code and pi.
@@ -94,7 +94,7 @@ For each SSO profile named `<profile>` found in `~/.aws/config`:
 
 ```
 info aws profile <profile> found; to create a dependency:
-info   sag credential create <dep> --kind aws-ssm --profile <profile> --target <id> --region <region>
+info   sag dependency create <dep> --kind aws-ssm --profile <profile> --target <id> --region <region>
 info   sag agent setup claude-code --login-hook yes
 ```
 
@@ -112,12 +112,12 @@ Bootstrap does not fail or exit non-zero because of these lines.
 
 ## 4. Commands
 
-### 4.1 `sag credential login <provider>/<profile> -- <argv>...`
+### 4.1 `sag dependency login <provider>/<profile> -- <argv>...`
 
 Registers or replaces a `logins` entry.
 
 ```
-sag credential login aws/<profile> -- <argv>...
+sag dependency login aws/<profile> -- <argv>...
 ```
 
 Steps:
@@ -134,15 +134,15 @@ Exit 0 on success. Exit 1 on failure. Exit 2 on a usage error.
 The separator `--` is required. A missing `<argv>` after `--` gives exit 2 and the usage line:
 
 ```
-usage: sag credential login aws/<profile> -- <argv>...
+usage: sag dependency login aws/<profile> -- <argv>...
 ```
 
-### 4.2 `sag credential login <provider>/<profile> --default`
+### 4.2 `sag dependency login <provider>/<profile> --default`
 
 Removes a `logins` entry and restores the default command.
 
 ```
-sag credential login aws/<profile> --default
+sag dependency login aws/<profile> --default
 ```
 
 Steps:
@@ -155,24 +155,24 @@ Steps:
 
 Exit 0 on success. Exit 1 on failure.
 
-### 4.3 `sag credential refresh --expired [--quiet] [--detach]`
+### 4.3 `sag dependency refresh --expired [--quiet] [--detach]`
 
 Refreshes the Podman secret of each dependency whose SSO token is absent, expired, or expires within 1 hour.
 
 ```
-sag credential refresh --expired [--quiet] [--detach]
+sag dependency refresh --expired [--quiet] [--detach]
 ```
 
-The existing `sag credential refresh <dep>` behavior is unchanged.
+The existing `sag dependency refresh <dep>` behavior is unchanged.
 
 **`--detach` flag:** Requires `--expired`. The parent process starts a detached child with `setsid`, passes `--expired --quiet` to it, and exits 0 immediately. The child writes its log to `<cfg>/logs/credential-refresh.log`. The parent never waits for the child. This flag is for use in the `SessionStart` hook only.
 
 **Lock:**
 - Without `--quiet`: lock acquisition is unbounded. The call waits until the lock is free.
-- With `--quiet`: lock acquisition is bounded by the same 120-second deadline as the login command. When the deadline expires, the call exits 3 with `refuse lock: run sag credential refresh --expired on a terminal`.
+- With `--quiet`: lock acquisition is bounded by the same 120-second deadline as the login command. When the deadline expires, the call exits 3 with `refuse lock: run sag dependency refresh --expired on a terminal`.
 - `refresh --expired` holds the lock for the full operation after acquisition, the same as `refresh <dep>`.
 
-**Login deadline:** Each login command runs with a 120-second deadline. When the deadline expires or the parent context is canceled (by SIGINT or SIGTERM), the command is killed and the call exits 3 with `refuse login aws/<profile>: command exited <code>; run sag credential refresh --expired on a terminal`.
+**Login deadline:** Each login command runs with a 120-second deadline. When the deadline expires or the parent context is canceled (by SIGINT or SIGTERM), the command is killed and the call exits 3 with `refuse login aws/<profile>: command exited <code>; run sag dependency refresh --expired on a terminal`.
 
 **Profile grouping (D-cl-5):** Group all `aws-ssm` dependencies by their `profile` field. For each profile, run the login command one time. Update all dependencies that share that profile.
 
@@ -189,7 +189,7 @@ The existing `sag credential refresh <dep>` behavior is unchanged.
    - With `--quiet`: to the host standard error.
 2. When the command exits 0: re-read the cached token files. For each dependency on that profile: build the SSO secret JSON, write or replace the Podman secret, and send it to the running daemon with `podman exec -i sag sag dep reload <dep>` (section 4.4). When the daemon does not run, skip the reload step. Print `ok dependency <dep> secret sag-dep-<dep>.sso`.
 3. When the command exits non-zero and a terminal is available (`/dev/tty` opens): print `fail login aws/<profile>: command exited <code>` and exit 1.
-4. When the command exits non-zero and no terminal is available, or when the login deadline fires: exit 3 with the message `refuse login aws/<profile>: command exited <code>; run sag credential refresh --expired on a terminal`.
+4. When the command exits non-zero and no terminal is available, or when the login deadline fires: exit 3 with the message `refuse login aws/<profile>: command exited <code>; run sag dependency refresh --expired on a terminal`.
 
 **`--quiet` behavior:**
 - No stdout output in any case.
@@ -204,9 +204,9 @@ When no dependency needs a refresh, print nothing and exit 0.
 
 **Update of PRD-deps 6.2 step 6:** When the daemon runs, replace the Podman secret and send `dep reload` as above. When the daemon does not run, replace the Podman secret only; the daemon reads it at next start.
 
-### 4.4 `sag credential delete <dep>` logins cleanup
+### 4.4 `sag dependency delete <dep>` logins cleanup
 
-When `credential delete <dep>` removes a dependency and no other remaining dependency uses `dep.profile`, it also deletes `logins.aws/<dep.profile>` from `sag.yaml`. When another dependency still uses that profile, the entry stays. When no `logins.aws/<dep.profile>` entry exists, the step is a no-op.
+When `dependency delete <dep>` removes a dependency and no other remaining dependency uses `dep.profile`, it also deletes `logins.aws/<dep.profile>` from `sag.yaml`. When another dependency still uses that profile, the entry stays. When no `logins.aws/<dep.profile>` entry exists, the step is a no-op.
 
 ### 4.5 `sag dep reload <dep>` (internal)
 
@@ -230,7 +230,7 @@ Response: `{"ok":true}` or `{"ok":false,"error":"<text>"}` followed by newline.
 
 **Authentication:** Filesystem ownership. Only processes running as uid 65532 inside the container can connect to a socket owned by uid 65532 with mode 0600. No other authentication is required.
 
-**Reload validation:** Before updating any state, the daemon checks that the `accountId`, `roleName`, `region`, and `startUrl` fields of the reload secret match the values in the currently loaded secret. A mismatch gives `{"ok":false,"error":"dependency <dep>: secret identity mismatch"}` and no state change. A changed identity requires `sag credential create` and a full restart.
+**Reload validation:** Before updating any state, the daemon checks that the `accountId`, `roleName`, `region`, and `startUrl` fields of the reload secret match the values in the currently loaded secret. A mismatch gives `{"ok":false,"error":"dependency <dep>: secret identity mismatch"}` and no state change. A changed identity requires `sag dependency create` and a full restart.
 
 **Daemon handler (D-cl-7):** On receiving a reload request:
 
@@ -259,7 +259,7 @@ The `--login-hook` flag follows the same question, marker, removal, and stored-a
 
 | Answer | Flag | Prompt | Needed when |
 |---|---|---|---|
-| Login hook | `--login-hook yes\|no` | `Install session-start hook for sag credential refresh? [y/N]` | The hook is absent, `sag.yaml` has at least one `aws-ssm` dependency, and `answers.json` has no `login_hook` value for the hook path. |
+| Login hook | `--login-hook yes\|no` | `Install session-start hook for sag dependency refresh? [y/N]` | The hook is absent, `sag.yaml` has at least one `aws-ssm` dependency, and `answers.json` has no `login_hook` value for the hook path. |
 
 Plan conflict: none specific. The setup answer is stored in `answers.json` keyed by the hook file path.
 
@@ -279,7 +279,7 @@ When the `--login-hook` answer is `yes`, agent setup writes two hook entries to 
         "hooks": [
           {
             "type": "command",
-            "command": "sag credential refresh --expired --quiet --detach",
+            "command": "sag dependency refresh --expired --quiet --detach",
             "timeout": 30
           }
         ]
@@ -302,7 +302,7 @@ The `--detach` flag causes the hook to exit 0 immediately. The detached child ru
         "hooks": [
           {
             "type": "command",
-            "command": "sag credential refresh --expired --quiet",
+            "command": "sag dependency refresh --expired --quiet",
             "timeout": 150
           }
         ]
@@ -318,15 +318,15 @@ The `PreToolUse` entry does not use `--detach`. It blocks until the refresh comp
 
 Agent setup uses the JSON write rule of PRD-devx 12.4 for this write.
 
-**Identification and migration:** Agent setup identifies the SAG `SessionStart` entry by the `command` string `sag credential refresh --expired --quiet` (without `--detach`) or `sag credential refresh --expired --quiet --detach`. When it finds the form without `--detach`, it replaces the entry in-place with the new command and timeout 30. When it finds the up-to-date form, it writes `ok login-hook claude-code` and skips the write.
+**Identification and migration:** Agent setup identifies the SAG `SessionStart` entry by the `command` string `sag dependency refresh --expired --quiet` (without `--detach`) or `sag dependency refresh --expired --quiet --detach`. When it finds the form without `--detach`, it replaces the entry in-place with the new command and timeout 30. When it finds the up-to-date form, it writes `ok login-hook claude-code` and skips the write.
 
-Agent setup identifies the SAG `PreToolUse` entry by the `matcher` and `command` string `sag credential refresh --expired --quiet`. When it finds the entry with timeout 300, it updates the timeout to 150 in-place. When it finds the entry with timeout 150, it writes `ok login-hook claude-code` and skips the write.
+Agent setup identifies the SAG `PreToolUse` entry by the `matcher` and `command` string `sag dependency refresh --expired --quiet`. When it finds the entry with timeout 300, it updates the timeout to 150 in-place. When it finds the entry with timeout 150, it writes `ok login-hook claude-code` and skips the write.
 
 A second run after migration writes `ok login-hook claude-code` and leaves the file unchanged.
 
 An outdated entry needs no new answer. Agent setup updates it without `--login-hook` and without a prompt. The update keeps all other fields of the entry. Only an absent entry needs `--login-hook yes` or a yes answer.
 
-**`--quiet` output contract:** `sag credential refresh --expired --quiet` writes no stdout. Claude Code reads the stdout of a `SessionStart` hook and adds it to the session context. An empty stdout adds nothing to the context.
+**`--quiet` output contract:** `sag dependency refresh --expired --quiet` writes no stdout. Claude Code reads the stdout of a `SessionStart` hook and adds it to the session context. An empty stdout adds nothing to the context.
 
 **Non-blocking on failure:** Claude Code 2.1.332 adds the stderr of a failed `SessionStart` hook to the session context but does not block the session. A non-zero exit from the hook does not prevent the agent from starting. The `--detach` flag ensures the `SessionStart` hook exits 0 before the browser opens for `aws sso login`.
 
@@ -382,23 +382,23 @@ Fixtures use placeholder values only: profile names `myprofile`, `alpha`, `beta`
 |---|---|---|---|
 | CL-AC1 | `sag config check` exits 0 for a `logins` map with one valid `aws/myprofile` entry and a non-empty `command`. | unit | A |
 | CL-AC2 | `sag config check` exits 1 and prints the exact error text for each rule of section 2.2: a missing `/`, an unknown provider, an absent `command`, a non-list `command`, an empty `command[0]`, and an unknown field. Use one `sag.yaml` fixture per rule. | unit | A |
-| CL-AC3 | `sag credential login aws/myprofile -- granted sso login --profile myprofile` exits 0 and writes `ok login aws/myprofile`. `sag.yaml` holds `logins.aws/myprofile.command: [granted, sso, login, --profile, myprofile]`. A second run with a different command replaces the entry. | unit | A |
-| CL-AC4 | `sag credential login aws/myprofile --default` exits 0 and writes `ok login aws/myprofile default`. `sag.yaml` has no `logins.aws/myprofile` key after the call. Running `--default` for an absent key exits 0. | unit | A |
-| CL-AC5 | `sag credential login aws/myprofile` without `--` or `--default` exits 2 and prints the usage line. `sag credential login aws/myprofile --` without `<argv>` exits 2. No `sag.yaml` change occurs on either call. | unit | A |
-| CL-AC6 | `sag credential refresh --expired` with two dependencies on the same profile and a valid non-expired token exits 0, prints nothing, and runs no login command. With a fixture where the token is expired, it runs the login command exactly one time for that profile (not once per dependency), writes both Podman secrets, and exits 0. The login command receives stdin from `/dev/null`. | unit | A |
-| CL-AC7 | With an expired token and no terminal (stdin redirected to `/dev/null`, no `/dev/tty`), `sag credential refresh --expired` runs the login command. When the login command exits non-zero, `sag credential refresh --expired` exits 3 with the exact message `refuse login aws/<profile>: command exited <code>; run sag credential refresh --expired on a terminal`. When the login command exits 0, `sag credential refresh --expired` exits 0. When the login command takes longer than 120 seconds, it is killed and `sag credential refresh --expired` exits 3 with the same message. When SIGINT or SIGTERM arrives, the login command is stopped and the call exits 3 with the same message. | unit | A |
-| CL-AC8 | `sag credential refresh --expired --quiet` with an expired token and a stub login command that exits 0: exits 0, produces no stdout, and writes the secret. With a stub login command that exits 1 and no terminal: exits 3, produces no stdout, and writes the error message to stderr. When the host lock is held by another process, `sag credential refresh --expired --quiet` exits 3 within the 120-second deadline with `refuse lock: run sag credential refresh --expired on a terminal`. `sag credential refresh --expired --detach` exits 0 immediately without waiting for the refresh to complete; the detached child logs errors to `<cfg>/logs/credential-refresh.log`. | unit | A |
+| CL-AC3 | `sag dependency login aws/myprofile -- granted sso login --profile myprofile` exits 0 and writes `ok login aws/myprofile`. `sag.yaml` holds `logins.aws/myprofile.command: [granted, sso, login, --profile, myprofile]`. A second run with a different command replaces the entry. | unit | A |
+| CL-AC4 | `sag dependency login aws/myprofile --default` exits 0 and writes `ok login aws/myprofile default`. `sag.yaml` has no `logins.aws/myprofile` key after the call. Running `--default` for an absent key exits 0. | unit | A |
+| CL-AC5 | `sag dependency login aws/myprofile` without `--` or `--default` exits 2 and prints the usage line. `sag dependency login aws/myprofile --` without `<argv>` exits 2. No `sag.yaml` change occurs on either call. | unit | A |
+| CL-AC6 | `sag dependency refresh --expired` with two dependencies on the same profile and a valid non-expired token exits 0, prints nothing, and runs no login command. With a fixture where the token is expired, it runs the login command exactly one time for that profile (not once per dependency), writes both Podman secrets, and exits 0. The login command receives stdin from `/dev/null`. | unit | A |
+| CL-AC7 | With an expired token and no terminal (stdin redirected to `/dev/null`, no `/dev/tty`), `sag dependency refresh --expired` runs the login command. When the login command exits non-zero, `sag dependency refresh --expired` exits 3 with the exact message `refuse login aws/<profile>: command exited <code>; run sag dependency refresh --expired on a terminal`. When the login command exits 0, `sag dependency refresh --expired` exits 0. When the login command takes longer than 120 seconds, it is killed and `sag dependency refresh --expired` exits 3 with the same message. When SIGINT or SIGTERM arrives, the login command is stopped and the call exits 3 with the same message. | unit | A |
+| CL-AC8 | `sag dependency refresh --expired --quiet` with an expired token and a stub login command that exits 0: exits 0, produces no stdout, and writes the secret. With a stub login command that exits 1 and no terminal: exits 3, produces no stdout, and writes the error message to stderr. When the host lock is held by another process, `sag dependency refresh --expired --quiet` exits 3 within the 120-second deadline with `refuse lock: run sag dependency refresh --expired on a terminal`. `sag dependency refresh --expired --detach` exits 0 immediately without waiting for the refresh to complete; the detached child logs errors to `<cfg>/logs/credential-refresh.log`. | unit | A |
 | CL-AC9 | `sag dep reload <dep>` on the host exits 2. Inside the container, with a fake daemon that listens on a temp Unix domain socket and responds `{"ok":true}`, `sag dep reload <dep>` exits 0. The fake receives the dep name and the base64 secret from the request. With a fake that responds `{"ok":false,"error":"token invalid"}`, `sag dep reload` exits 1. With no socket present, `sag dep reload` exits 1 within 10 seconds. | unit | A |
-| CL-AC10 | Stub part: `sag agent setup claude-code --login-hook yes` adds the `SessionStart` hook entry to `settings.json` with `type: command`, `command: sag credential refresh --expired --quiet --detach`, and `timeout: 30`. It also adds the `PreToolUse` hook entry with `command: sag credential refresh --expired --quiet` and `timeout: 150`. A second run leaves the file unchanged. When `settings.json` has a `SessionStart` entry with the old command (without `--detach`) or old timeout (300), agent setup replaces it in-place. When `settings.json` has a `PreToolUse` entry with timeout 300, agent setup updates it to 150 in-place. Both updates also run without `--login-hook` and without a terminal, and keep `type: command`. `--login-hook no` does not add either entry. With an `aws-ssm` dependency in `sag.yaml`, without a terminal and without `--login-hook`, agent setup exits 3 and names `--login-hook`. Real-harness part (phase A, Claude Code 2.1.332): after `agent setup claude-code --login-hook yes`, start a new `claude -p` session. A stub `sag` on `PATH` writes a marker file when called with `credential refresh --expired --quiet --detach`. Assert the marker file exists after the session starts. | devx | A |
-| CL-AC11 | `sag agent setup pi --login-hook yes` writes `<dir>/extensions/sag-login.ts` with the marker in line 1. The file uses `spawn` from `child_process` and handles the `session_start` event by running `sag credential refresh --expired --quiet` asynchronously. A second run leaves the file unchanged. `--login-hook no` does not write the file. | devx | A |
+| CL-AC10 | Stub part: `sag agent setup claude-code --login-hook yes` adds the `SessionStart` hook entry to `settings.json` with `type: command`, `command: sag dependency refresh --expired --quiet --detach`, and `timeout: 30`. It also adds the `PreToolUse` hook entry with `command: sag dependency refresh --expired --quiet` and `timeout: 150`. A second run leaves the file unchanged. When `settings.json` has a `SessionStart` entry with the old command (without `--detach`) or old timeout (300), agent setup replaces it in-place. When `settings.json` has a `PreToolUse` entry with timeout 300, agent setup updates it to 150 in-place. Both updates also run without `--login-hook` and without a terminal, and keep `type: command`. `--login-hook no` does not add either entry. With an `aws-ssm` dependency in `sag.yaml`, without a terminal and without `--login-hook`, agent setup exits 3 and names `--login-hook`. Real-harness part (phase A, Claude Code 2.1.332): after `agent setup claude-code --login-hook yes`, start a new `claude -p` session. A stub `sag` on `PATH` writes a marker file when called with `dependency refresh --expired --quiet --detach`. Assert the marker file exists after the session starts. | devx | A |
+| CL-AC11 | `sag agent setup pi --login-hook yes` writes `<dir>/extensions/sag-login.ts` with the marker in line 1. The file uses `spawn` from `child_process` and handles the `session_start` event by running `sag dependency refresh --expired --quiet` asynchronously. A second run leaves the file unchanged. `--login-hook no` does not write the file. | devx | A |
 | CL-AC12 | Bootstrap with a test `~/.aws/config` that holds two SSO profiles `alpha` and `beta` prints one `info aws profile <profile> found` block per profile in the next-step output. With `az` in `PATH` (stub), bootstrap prints `info az cli found; not supported in this version`. With `gcloud` in `PATH` (stub), bootstrap prints `info gcloud cli found; not supported in this version`. Bootstrap exits 0 in all cases. | devx | A |
 | CL-AC13 | Bootstrap with no SSO profiles in `~/.aws/config` and no `az` or `gcloud` in `PATH` prints no `info` lines related to cloud CLIs. | devx | A |
-| CL-AC14 | The in-daemon reload path: a fake daemon listens on a Unix domain socket. After `sag credential refresh --expired` writes a new Podman secret, it sends a reload request for each dependency on the refreshed profile. Each request carries the dep name and the new secret. The fake responds `{"ok":true}`. `sag credential refresh --expired` prints `ok dependency <dep> secret sag-dep-<dep>.sso` for each dep and exits 0. | unit | A |
+| CL-AC14 | The in-daemon reload path: a fake daemon listens on a Unix domain socket. After `sag dependency refresh --expired` writes a new Podman secret, it sends a reload request for each dependency on the refreshed profile. Each request carries the dep name and the new secret. The fake responds `{"ok":true}`. `sag dependency refresh --expired` prints `ok dependency <dep> secret sag-dep-<dep>.sso` for each dep and exits 0. | unit | A |
 | CL-AC15 | The daemon reload handler: inject a fake SSO portal and a fake SSO OIDC server. Start the daemon with an expired SSO secret. Send a reload request on `/var/lib/sag/reload.sock` with a refreshed SSO secret whose identity fields match. Assert that the daemon cancels the running Start, waits for it to return, then restarts with the new credentials, and responds `{"ok":true}` after the dep reaches `ready`. Assert that subsequent `SELECT 1` on the dependent resource returns `1`. | e2e | A |
-| CL-AC16 | `sag credential refresh --expired --quiet` produces no stdout when: no token is expired; a token is expired and the login command exits 0; a token is expired and the login command exits non-zero (exit 3, no stdout); the lock wait times out (exit 3, no stdout). All cases: errors go to stderr only. `sag credential refresh --expired --quiet --detach` produces no stdout and exits 0 immediately. | unit | A |
-| CL-AC18 | Two concurrent `sag credential refresh --expired` calls on one profile: the first caller takes the host lock and runs the login command. The second caller waits for the lock (unbounded, no `--quiet`). After the first completes, the second finds a valid token and runs no login command. Use a stub login command with an atomic counter. Assert the counter equals 1 after both calls complete. With `--quiet`, the second caller's lock wait is bounded by the 120-second deadline. When the first caller holds the lock past the deadline, the second caller exits 3 with `refuse lock: run sag credential refresh --expired on a terminal`. | unit | A |
+| CL-AC16 | `sag dependency refresh --expired --quiet` produces no stdout when: no token is expired; a token is expired and the login command exits 0; a token is expired and the login command exits non-zero (exit 3, no stdout); the lock wait times out (exit 3, no stdout). All cases: errors go to stderr only. `sag dependency refresh --expired --quiet --detach` produces no stdout and exits 0 immediately. | unit | A |
+| CL-AC18 | Two concurrent `sag dependency refresh --expired` calls on one profile: the first caller takes the host lock and runs the login command. The second caller waits for the lock (unbounded, no `--quiet`). After the first completes, the second finds a valid token and runs no login command. Use a stub login command with an atomic counter. Assert the counter equals 1 after both calls complete. With `--quiet`, the second caller's lock wait is bounded by the 120-second deadline. When the first caller holds the lock past the deadline, the second caller exits 3 with `refuse lock: run sag dependency refresh --expired on a terminal`. | unit | A |
 | CL-AC19 | A reload request arrives while the dep Start is in progress (simulated by a slow fake Start stub). The reload handler cancels the running Start, waits for it to return, and then starts with the new token. Assert no concurrent Stop and Start. Run with `go test -race`. | unit | A |
 | CL-AC20 | The daemon reload handler rejects a secret whose `accountId`, `roleName`, `region`, or `startUrl` differs from the loaded secret. Each mismatch gives `{"ok":false,"error":"dependency <dep>: secret identity mismatch"}` and no state change. Assert the dep stays in its current state. | unit | A |
-| CL-AC21 | `sag credential create <dep> --kind aws-ssm --target <id> --region <region>` without `--profile` exits 1 and prints the exact text `aws profile not found: (empty); available profiles: <list>` where `<list>` names each SSO profile from a fixture `~/.aws/config`. With a config that has no SSO profiles, the list is empty. | unit | A |
-| CL-AC22 | `sag credential delete dep-a` when `dep-a` is the only dependency using profile `myprofile` removes `logins.aws/myprofile` from `sag.yaml`. When a second dependency `dep-b` also uses `myprofile`, `credential delete dep-a` leaves `logins.aws/myprofile` in `sag.yaml`. When no `logins.aws/myprofile` entry exists, `credential delete dep-a` exits 0 without error. | unit | A |
+| CL-AC21 | `sag dependency create <dep> --kind aws-ssm --target <id> --region <region>` without `--profile` exits 1 and prints the exact text `aws profile not found: (empty); available profiles: <list>` where `<list>` names each SSO profile from a fixture `~/.aws/config`. With a config that has no SSO profiles, the list is empty. | unit | A |
+| CL-AC22 | `sag dependency delete dep-a` when `dep-a` is the only dependency using profile `myprofile` removes `logins.aws/myprofile` from `sag.yaml`. When a second dependency `dep-b` also uses `myprofile`, `dependency delete dep-a` leaves `logins.aws/myprofile` in `sag.yaml`. When no `logins.aws/myprofile` entry exists, `dependency delete dep-a` exits 0 without error. | unit | A |
 | CL-AC23 | `sag agent setup claude-code --deny-rules no` with no `aws-ssm` dependency in `sag.yaml` and no terminal exits 0 and writes no hook. `sag agent setup pi --shell-profile no --guard no` with no `aws-ssm` dependency and no terminal exits 0 and writes no hook. With one `aws-ssm` dependency and no `--login-hook` flag and no terminal, both exit 3 and name `--login-hook`. | unit | A |

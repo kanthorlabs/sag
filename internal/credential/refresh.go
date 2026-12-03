@@ -79,7 +79,7 @@ func RefreshDependency(ctx context.Context, name string, tty *os.File, opts Refr
 func loginForDependency(ctx context.Context, name, awsProfile, cacheDir, startUrl, ssoSession string, tty *os.File, opts RefreshDepOptions) (awssso.SSOSecret, error) {
 	if err := opts.RunSSOLogin(ctx, awsProfile, tty); err != nil {
 		if tty == nil {
-			return awssso.SSOSecret{}, fmt.Errorf("refuse aws sso login: command exited %v; run sag credential refresh %s on a terminal", err, name)
+			return awssso.SSOSecret{}, fmt.Errorf("refuse aws sso login: command exited %v; run sag dependency refresh %s on a terminal", err, name)
 		}
 		return awssso.SSOSecret{}, fmt.Errorf("aws sso login: %w", err)
 	}

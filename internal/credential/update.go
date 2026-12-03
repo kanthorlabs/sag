@@ -176,7 +176,7 @@ func updateRename(ctx context.Context, opts UpdateOptions) error {
 		return fmt.Errorf("resource %s not found", opts.Name)
 	}
 	if _, ok := cfg.Resources[opts.Rename]; ok {
-		return fmt.Errorf("resource %s exists; run sag credential delete %s first", opts.Rename, opts.Rename)
+		return fmt.Errorf("resource %s exists; run sag resource delete %s first", opts.Rename, opts.Rename)
 	}
 
 	if opts.Via != "" {
@@ -558,7 +558,7 @@ func buildPodmanSecretCreateArgs(newName string, labels map[string]string) []str
 }
 
 func buildCopyAWSArgs(container, oldName, newName string, labels map[string]string) []string {
-	args := []string{"exec", container, "sag", "credential", "copy-aws", oldName, newName}
+	args := []string{"exec", container, "sag", "resource", "copy-aws", oldName, newName}
 	for k, v := range labels {
 		args = append(args, "--label", k+"="+v)
 	}

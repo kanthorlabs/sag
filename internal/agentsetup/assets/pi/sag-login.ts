@@ -14,7 +14,7 @@ export function refreshEnv(dir: string, base: NodeJS.ProcessEnv): NodeJS.Process
 export default function (pi: ExtensionAPI) {
   pi.on("session_start", async () => {
     await new Promise<void>((resolve) => {
-      const child = spawn("sag", ["credential", "refresh", "--expired", "--quiet"], {
+      const child = spawn("sag", ["dependency", "refresh", "--expired", "--quiet"], {
         stdio: ["ignore", "ignore", "inherit"],
         env: refreshEnv(configDir, process.env),
       });

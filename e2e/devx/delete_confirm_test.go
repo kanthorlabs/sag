@@ -27,7 +27,7 @@ func DXAC19_DeleteConfirm(t *testing.T, ctx context.Context) {
 	}
 
 	t.Run("yes_flag_exit2", func(t *testing.T) {
-		code, combined := runSAGSetsid(t, ctx, nil, "credential", "delete", "--yes", "canary")
+		code, combined := runSAGSetsid(t, ctx, nil, "resource", "delete", "--yes", "canary")
 		if code != 2 {
 			t.Fatalf("DXAC19: --yes: exit %d; want 2; output: %s", code, combined)
 		}
@@ -37,7 +37,7 @@ func DXAC19_DeleteConfirm(t *testing.T, ctx context.Context) {
 	})
 
 	t.Run("ac_order_exit2", func(t *testing.T) {
-		code, combined := runSAGSetsid(t, ctx, nil, "credential", "delete", "canary", "--yes")
+		code, combined := runSAGSetsid(t, ctx, nil, "resource", "delete", "canary", "--yes")
 		if code != 2 {
 			t.Fatalf("DXAC19: canary --yes: exit %d; want 2; output: %s", code, combined)
 		}
@@ -53,7 +53,7 @@ func DXAC19_DeleteConfirm(t *testing.T, ctx context.Context) {
 		}
 		groupDir := t.TempDir()
 		binDir := t.TempDir()
-		tty, err := dxh.StartTTY(ctx, groupDir, binDir, bin, "credential", "delete", "canary")
+		tty, err := dxh.StartTTY(ctx, groupDir, binDir, bin, "resource", "delete", "canary")
 		if err != nil {
 			t.Fatalf("DXAC19: StartTTY: %v", err)
 		}

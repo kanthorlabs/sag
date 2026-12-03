@@ -100,18 +100,18 @@ func ParseClaudePermissionDenials(output, command string) error {
 	return fmt.Errorf("no permission denial for Bash command %q in permission_denials", command)
 }
 
-func ParseCredentialListNoName(output, name string) error {
+func ParseResourceListNoName(output, name string) error {
 	var resp struct {
-		Credentials []struct {
+		Resources []struct {
 			Name string `json:"name"`
-		} `json:"credentials"`
+		} `json:"resources"`
 	}
 	if err := json.Unmarshal([]byte(strings.TrimSpace(output)), &resp); err != nil {
-		return fmt.Errorf("parse sag credential list --json: %w", err)
+		return fmt.Errorf("parse sag resource list --json: %w", err)
 	}
-	for _, c := range resp.Credentials {
+	for _, c := range resp.Resources {
 		if c.Name == name {
-			return fmt.Errorf("credential %q found; want absent", name)
+			return fmt.Errorf("resource %q found; want absent", name)
 		}
 	}
 	return nil

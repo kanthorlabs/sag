@@ -22,7 +22,7 @@ SAG manages the full lifetime of the credentials of each `aws-ssm` dependency. T
 - Token selection and renewal at daemon start.
 - The reload socket operations `status` and `refresh`, and the internal command `sag dep status --json`.
 - The MCP tools `dependency_status` and `dependency_refresh`.
-- `sag credential refresh --expired` asks the daemon before a login.
+- `sag dependency refresh --expired` asks the daemon before a login.
 - A Claude Code `PreToolUse` hook for SAG tools.
 
 **Out of scope:**
@@ -123,7 +123,7 @@ At start, the daemon deletes each store file whose dependency name is not in `sa
 ```
 
 - `last_error` is one of these codes, or empty: `session_ended`, `renewal_failed`, `ssm_access_denied`, `ssm_target_unreachable`, `start_failed`. The entry never holds the error text, because the texts of PRD-deps 5.6 name the target and the host.
-- `login_command` is `sag credential refresh --expired` in `login_required`, otherwise empty.
+- `login_command` is `sag dependency refresh --expired` in `login_required`, otherwise empty.
 - The entry never holds a token, a key, an account id, a role name, a target, a host or a start URL.
 
 ### 4.2 Socket operation `status`
@@ -176,7 +176,7 @@ The tool descriptions tell the agent: "When state is login_required, show login_
 
 ## 6. Host
 
-### 6.1 `sag credential refresh --expired`
+### 6.1 `sag dependency refresh --expired`
 
 When the container `sag` runs:
 
@@ -189,9 +189,9 @@ When the container `sag` runs:
 
 When the container does not run, or the status call fails: a profile with a usable cache token needs no login. Otherwise the login of PRD-cloud-login 4.3 applies.
 
-`sag credential refresh <dep>` and `sag credential create --kind aws-ssm` follow steps 3 to 5 for their dependency.
+`sag dependency refresh <dep>` and `sag dependency create --kind aws-ssm` follow steps 3 to 5 for their dependency.
 
-**New dependency lifecycle rule.** When `sag credential create --kind aws-ssm` creates a new dependency and the container `sag` is running, it restarts the service after writing the Podman secret. A reload is not used for a new dependency because the daemon does not know the dependency and because the secret mount requires a container restart. When the container is not running, the service start is skipped; the daemon picks up the new dependency and its secret at the next start.
+**New dependency lifecycle rule.** When `sag dependency create --kind aws-ssm` creates a new dependency and the container `sag` is running, it restarts the service after writing the Podman secret. A reload is not used for a new dependency because the daemon does not know the dependency and because the secret mount requires a container restart. When the container is not running, the service start is skipped; the daemon picks up the new dependency and its secret at the next start.
 
 ### 6.2 Claude Code `PreToolUse` hook
 
@@ -203,7 +203,7 @@ With the `--login-hook` answer `yes`, agent setup also adds this entry to `hooks
   "hooks": [
     {
       "type": "command",
-      "command": "sag credential refresh --expired --quiet",
+      "command": "sag dependency refresh --expired --quiet",
       "timeout": 300
     }
   ]
@@ -213,7 +213,7 @@ With the `--login-hook` answer `yes`, agent setup also adds this entry to `hooks
 - The marker, the second-run rule and the removal rule of PRD-cloud-login 5.2 apply. Agent setup identifies the entry by the matcher and the command string.
 - Agent setup checks the `SessionStart` entry and the `PreToolUse` entry one by one. An install that has only the `SessionStart` entry and the answer `yes` gets the `PreToolUse` entry. `ok login-hook claude-code` prints only when both entries are present.
 - Shape assumption: Claude Code 2.1.332 reads `hooks.PreToolUse` as a list of matcher objects. `matcher` is a regular expression on the tool name. An MCP tool name is `mcp__<server>__<tool>`. Exit 2 blocks the tool call. Exit 1 and exit 3 do not block it. LC-AC16 verifies this.
-- With `--quiet`, `sag credential refresh --expired` exits 0, 1 or 3, never 2. Claude Code blocks the tool call on exit 2.
+- With `--quiet`, `sag dependency refresh --expired` exits 0, 1 or 3, never 2. Claude Code blocks the tool call on exit 2.
 
 ### 6.3 Usable token
 
@@ -260,20 +260,20 @@ The daemon renews a usable token with an expired access token (section 2.3). The
 | LC-AC8 | A request without `op` is handled as a reload. The reload tests of PRD-cloud-login pass without change. | unit | B |
 | LC-AC9 | `sag dep status --json` on the host exits 2. | unit | B |
 | LC-AC10 | MCP `dependency_status`: an agent sees only the dependencies in `via` of its visible resources. An agent without such a resource gets an empty list. | e2e | B |
-| LC-AC11 | MCP `dependency_refresh`: a hidden dependency and an unknown dependency give the same error code and message. A visible dependency in `login_required` returns `login_command` `sag credential refresh --expired`. Each call writes one audit record with the operation name. | e2e | B |
-| LC-AC12 | `sag credential refresh --expired` with a fake daemon status: (a) all `ready`: no login, no output, exit 0; (b) one `login_required` and a cache token valid for 2 hours: no login, a reload is sent; (c) one `login_required` and an expired cache token: one login, then a reload. | unit | B |
+| LC-AC11 | MCP `dependency_refresh`: a hidden dependency and an unknown dependency give the same error code and message. A visible dependency in `login_required` returns `login_command` `sag dependency refresh --expired`. Each call writes one audit record with the operation name. | e2e | B |
+| LC-AC12 | `sag dependency refresh --expired` with a fake daemon status: (a) all `ready`: no login, no output, exit 0; (b) one `login_required` and a cache token valid for 2 hours: no login, a reload is sent; (c) one `login_required` and an expired cache token: one login, then a reload. | unit | B |
 | LC-AC13 | `sag agent setup claude-code --login-hook yes` adds the `PreToolUse` entry of section 6.2 in addition to the `SessionStart` entry. A second run leaves the file unchanged. `--login-hook no` adds neither entry. | devx | A |
-| LC-AC14 | `sag credential refresh --expired --quiet` never exits 2: with a status call that fails and a login that fails, the exit code is 3 or 1. | unit | B |
+| LC-AC14 | `sag dependency refresh --expired --quiet` never exits 2: with a status call that fails and a login that fails, the exit code is 3 or 1. | unit | B |
 | LC-AC17 | A health check that gives `ErrSSOExpired` moves the dependency to `login_required`. `Start` is not called again within 3 minutes. | unit | B |
 | LC-AC18 | A timer renewal whose `CreateToken` call gets a transport error leaves the state `ready`, writes one log line, and calls `CreateToken` again after 60 seconds. | unit | B |
 | LC-AC19 | A `refresh` operation on a dependency whose `Start` gives `ErrSSOExpired` returns `{"ok":true}` with state `login_required` within 30 seconds, not an error. | unit | B |
 | LC-AC20 | `last_error` holds only a code of section 4.1. With an SSM access-denied failure on a known target, the entry does not contain the target. | unit | B |
 | LC-AC15 | Restart: the daemon renews (fake OIDC), stops, and starts again with the original Podman secret. The Podman secret holds an expired access token. The second start uses the renewed token from the store: the fake SSO OIDC server gets no `CreateToken` call after the restart, and `SELECT 1` through the dependency returns `1`. | e2e | B |
-| LC-AC16 | Real harness, phase A, Claude Code 2.1.332: after `agent setup claude-code --login-hook yes`, a stub `sag` on `PATH` writes a marker file on `credential refresh --expired --quiet` and exits 3. A `claude -p` session calls the SAG tool `list_resources`. The marker file exists, and the tool call returns a result. | devx | A |
+| LC-AC16 | Real harness, phase A, Claude Code 2.1.332: after `agent setup claude-code --login-hook yes`, a stub `sag` on `PATH` writes a marker file on `dependency refresh --expired --quiet` and exits 3. A `claude -p` session calls the SAG tool `list_resources`. The marker file exists, and the tool call returns a result. | devx | A |
 | LC-AC21 | An install with only the `SessionStart` entry: `agent setup claude-code --login-hook yes` adds the `PreToolUse` entry and keeps the `SessionStart` entry once. | devx | A |
-| LC-AC22 | Usable token rule of section 6.3: a token valid for 59 minutes is usable. An expired access token with a refresh token and a live registration is usable. An expired access token without a refresh token, without a client id or secret, or with an expired registration is not usable. `refresh --expired` without a daemon and `refresh <dep>` run no login for a usable token. | unit | B |
+| LC-AC22 | Usable token rule of section 6.3: a token valid for 59 minutes is usable. An expired access token with a refresh token and a live registration is usable. An expired access token without a refresh token, without a client id or secret, or with an expired registration is not usable. `dependency refresh --expired` without a daemon and `dependency refresh <dep>` run no login for a usable token. | unit | B |
 | LC-AC23 | Reload answer of section 6.4: a reload whose `Start` gives `ErrSSOExpired` answers `login_required` within 5 seconds. A reload whose `Start` never succeeds answers at the time limit. | unit | B |
 | LC-AC24 | Login fallback: a usable cache token and a reload that answers `login_required` give one login and a second reload. A second `login_required` answer gives exit 1 and no second login. A token that is not usable gives one login before the first reload and no login after it. | unit | B |
 | LC-AC25 | Cancelled start: a start that blocks until its context ends, then a move to `login_required` and a cancel, leaves the state `login_required`. The log has no `dependency start failed` line. |
-| LC-AC26 | `sag credential create --kind aws-ssm` with the container running: the service is restarted. With the container stopped: the service is not started. | unit | - |
+| LC-AC26 | `sag dependency create --kind aws-ssm` with the container running: the service is restarted. With the container stopped: the service is not started. | unit | - |
 | LC-AC27 | Shared SSO identity: two aws-ssm dependencies with the same identity and different token ages. `DependencyOpenConfig` gives each dependency the newest token. A token of a dependency with a different account id is not used. | unit | - |

@@ -115,8 +115,11 @@ func DXAC26_DenyRules(t *testing.T, ctx context.Context) {
 		}
 		settings := filepath.Join(claudeDir, "settings.json")
 		rules := readDenyRules(t, settings)
-		if count := countOccurrences(rules, "Bash(sag credential delete:*)"); count != 1 {
-			t.Errorf("DXAC26: 'Bash(sag credential delete:*)' appears %d times; want 1", count)
+		if count := countOccurrences(rules, "Bash(sag resource delete:*)"); count != 1 {
+			t.Errorf("DXAC26: 'Bash(sag resource delete:*)' appears %d times; want 1", count)
+		}
+		if count := countOccurrences(rules, "Bash(sag dependency delete:*)"); count != 1 {
+			t.Errorf("DXAC26: 'Bash(sag dependency delete:*)' appears %d times; want 1", count)
 		}
 		if count := countOccurrences(rules, "Bash(podman secret rm:*)"); count != 1 {
 			t.Errorf("DXAC26: 'Bash(podman secret rm:*)' appears %d times; want 1", count)
@@ -133,7 +136,7 @@ func DXAC26_DenyRules(t *testing.T, ctx context.Context) {
 			t.Fatal(err)
 		}
 		settings := filepath.Join(claudeDir, "settings.json")
-		initial := `{"other":"kept","permissions":{"deny":["Bash(sag credential delete:*)","Bash(podman secret rm:*)","Bash(script:*)","Bash(other-rule:*)"]}}`
+		initial := `{"other":"kept","permissions":{"deny":["Bash(sag resource delete:*)","Bash(sag dependency delete:*)","Bash(podman secret rm:*)","Bash(script:*)","Bash(other-rule:*)"]}}`
 		if err := os.WriteFile(settings, []byte(initial), 0o600); err != nil {
 			t.Fatalf("DXAC26: write settings: %v", err)
 		}
@@ -214,7 +217,7 @@ func agentTestEnv(t *testing.T, claudeDir, binDir string) []string {
 func assertDenyRulesWritten(t *testing.T, settingsPath string) {
 	t.Helper()
 	rules := readDenyRules(t, settingsPath)
-	want := []string{"Bash(sag credential delete:*)", "Bash(podman secret rm:*)", "Bash(script:*)"}
+	want := []string{"Bash(sag resource delete:*)", "Bash(sag dependency delete:*)", "Bash(podman secret rm:*)", "Bash(script:*)"}
 	for _, rule := range want {
 		if !slices.Contains(rules, rule) {
 			t.Errorf("DXAC26: deny rule %q not found in settings.json; rules: %v", rule, rules)

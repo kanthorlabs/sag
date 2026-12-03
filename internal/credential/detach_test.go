@@ -24,7 +24,7 @@ func TestDetachRefreshStartsChildAndReturns(t *testing.T) {
 	if started == nil {
 		t.Fatal("Starter was not called")
 	}
-	wantArgs := []string{"credential", "refresh", "--expired", "--quiet"}
+	wantArgs := []string{"dependency", "refresh", "--expired", "--quiet"}
 	if len(started.Args) != len(wantArgs)+1 {
 		t.Fatalf("child args = %v; want %v appended to binary", started.Args, wantArgs)
 	}

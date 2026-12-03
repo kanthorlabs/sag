@@ -48,7 +48,7 @@ func DXAC23_DeleteForeignSecret(t *testing.T, ctx context.Context) {
 	connSecret := dxh.SuiteNames().ResConnSecret(name)
 
 	code, _ := runSAG(t, ctx, []byte(dsn),
-		"credential", "create", name,
+		"resource", "create", name,
 		"--kind", "postgres",
 		"--agent", "pi",
 		"--tls", "disable",
@@ -87,7 +87,7 @@ func DXAC23_DeleteForeignSecret(t *testing.T, ctx context.Context) {
 	}
 	groupDir := t.TempDir()
 	binDir := t.TempDir()
-	tty, startErr := dxh.StartTTY(ctx, groupDir, binDir, bin, "credential", "delete", name)
+	tty, startErr := dxh.StartTTY(ctx, groupDir, binDir, bin, "resource", "delete", name)
 	if startErr != nil {
 		t.Fatalf("DXAC23: StartTTY: %v", startErr)
 	}

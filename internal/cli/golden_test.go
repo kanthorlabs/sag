@@ -86,6 +86,11 @@ func mockPathsForGolden(t *testing.T) {
 		SecretUID: os.Getuid(),
 		State:     "/var/lib/sag",
 	}
+	savedResolve := resolveHostConfigPathFn
+	t.Cleanup(func() { resolveHostConfigPathFn = savedResolve })
+	resolveHostConfigPathFn = func() (string, error) {
+		return filepath.Join("..", "config", "testdata", "valid.yaml"), nil
+	}
 }
 
 func mockUIDForGolden(t *testing.T, id int) {
@@ -114,7 +119,7 @@ func TestGolden(t *testing.T) {
 
 		// host guard: internal commands refuse on host
 		{name: "guard_serve_on_host", args: []string{"serve"}, mode: ModeHost},
-		{name: "guard_credential_check_on_host", args: []string{"credential", "check"}, mode: ModeHost},
+		{name: "guard_resource_check_on_host", args: []string{"resource", "check"}, mode: ModeHost},
 		{name: "guard_audit_read_on_host", args: []string{"audit", "read"}, mode: ModeHost},
 		{name: "guard_agent_issue_on_host", args: []string{"agent", "issue", "sub"}, mode: ModeHost},
 		{name: "guard_dep_reload_on_host", args: []string{"dep", "reload"}, mode: ModeHost},
@@ -134,11 +139,11 @@ func TestGolden(t *testing.T) {
 			setup: func(t *testing.T) { mockUIDForGolden(t, 0) },
 		},
 		{
-			name: "guard_root_credential_create", args: []string{"credential", "create"}, mode: ModeHost,
+			name: "guard_root_resource_create", args: []string{"resource", "create"}, mode: ModeHost,
 			setup: func(t *testing.T) { mockUIDForGolden(t, 0) },
 		},
 		{
-			name: "guard_root_credential_refresh", args: []string{"credential", "refresh"}, mode: ModeHost,
+			name: "guard_root_dependency_refresh", args: []string{"dependency", "refresh"}, mode: ModeHost,
 			setup: func(t *testing.T) { mockUIDForGolden(t, 0) },
 		},
 		{
@@ -198,43 +203,43 @@ func TestGolden(t *testing.T) {
 		// host mode no args: same --json check → no --json found, then terminal check → ExitRefusal
 		{name: "jwt_generate_no_args_host", args: []string{"jwt", "generate"}, mode: ModeHost},
 
-		// credential refresh (kindHostOnly)
+		// dependency refresh (kindHostOnly)
 		// no args: flag parse ok, NArg==0 and !expired → usage (before config load)
-		{name: "credential_refresh_no_args_host", args: []string{"credential", "refresh"}, mode: ModeHost},
+		{name: "dependency_refresh_no_args_host", args: []string{"dependency", "refresh"}, mode: ModeHost},
 		// LC-AC14: --quiet never exits 2
-		{name: "credential_refresh_quiet_only", args: []string{"credential", "refresh", "--quiet"}, mode: ModeHost},
-		{name: "credential_refresh_quiet_unknown", args: []string{"credential", "refresh", "--quiet", "--unknown-flag"}, mode: ModeHost},
+		{name: "dependency_refresh_quiet_only", args: []string{"dependency", "refresh", "--quiet"}, mode: ModeHost},
+		{name: "dependency_refresh_quiet_unknown", args: []string{"dependency", "refresh", "--quiet", "--unknown-flag"}, mode: ModeHost},
 		// without --quiet: unknown flag → usage
-		{name: "credential_refresh_unknown_flag", args: []string{"credential", "refresh", "--unknown-flag"}, mode: ModeHost},
+		{name: "dependency_refresh_unknown_flag", args: []string{"dependency", "refresh", "--unknown-flag"}, mode: ModeHost},
 
-		// credential delete (kindHostOnly)
+		// resource delete (kindHostOnly)
 		// ParseDeleteArgs checks flags before openTTY → safe for these cases
-		{name: "credential_delete_no_args_host", args: []string{"credential", "delete"}, mode: ModeHost},
-		{name: "credential_delete_yes_flag", args: []string{"credential", "delete", "--yes"}, mode: ModeHost},
-		{name: "credential_delete_yes_name", args: []string{"credential", "delete", "--yes", "res"}, mode: ModeHost},
-		{name: "credential_delete_extra_arg", args: []string{"credential", "delete", "res", "extra"}, mode: ModeHost},
+		{name: "resource_delete_no_args_host", args: []string{"resource", "delete"}, mode: ModeHost},
+		{name: "resource_delete_yes_flag", args: []string{"resource", "delete", "--yes"}, mode: ModeHost},
+		{name: "resource_delete_yes_name", args: []string{"resource", "delete", "--yes", "res"}, mode: ModeHost},
+		{name: "resource_delete_extra_arg", args: []string{"resource", "delete", "res", "extra"}, mode: ModeHost},
 
-		// credential login (kindHostOnly) — CL-AC5: exact usage text
+		// dependency login (kindHostOnly)
 		// len==0 check is before config load → safe
-		{name: "credential_login_no_args_host", args: []string{"credential", "login"}, mode: ModeHost},
+		{name: "dependency_login_no_args_host", args: []string{"dependency", "login"}, mode: ModeHost},
 		// separator check is before config load → safe
-		{name: "credential_login_no_separator", args: []string{"credential", "login", "aws/x"}, mode: ModeHost},
-		{name: "credential_login_no_separator_argv", args: []string{"credential", "login", "aws/x", "argv1"}, mode: ModeHost},
-		{name: "credential_login_help_flag", args: []string{"credential", "login", "--help"}, mode: ModeHost},
-		{name: "credential_login_has_separator_flag", args: []string{"credential", "login", "aws/x", "--has-separator", "argv1"}, mode: ModeHost},
-		{name: "credential_login_extra_before_separator", args: []string{"credential", "login", "aws/x", "extra", "--", "argv1"}, mode: ModeHost},
+		{name: "dependency_login_no_separator", args: []string{"dependency", "login", "aws/x"}, mode: ModeHost},
+		{name: "dependency_login_no_separator_argv", args: []string{"dependency", "login", "aws/x", "argv1"}, mode: ModeHost},
+		{name: "dependency_login_help_flag", args: []string{"dependency", "login", "--help"}, mode: ModeHost},
+		{name: "dependency_login_has_separator_flag", args: []string{"dependency", "login", "aws/x", "--has-separator", "argv1"}, mode: ModeHost},
+		{name: "dependency_login_extra_before_separator", args: []string{"dependency", "login", "aws/x", "extra", "--", "argv1"}, mode: ModeHost},
 		// empty argv after -- check is before config load → safe
-		{name: "credential_login_empty_argv_after_sep", args: []string{"credential", "login", "aws/x", "--"}, mode: ModeHost},
+		{name: "dependency_login_empty_argv_after_sep", args: []string{"dependency", "login", "aws/x", "--"}, mode: ModeHost},
 
-		// credential create (kindHostOnly, but guard passes in container mode too)
-		// parseCredentialCreateFlags checks len==0 before config load → safe
-		{name: "credential_create_no_args", args: []string{"credential", "create"}, mode: ModeContainer},
+		// resource create (kindHostOnly, but guard passes in container mode too)
+		// len==0 check before config load → safe
+		{name: "resource_create_no_args", args: []string{"resource", "create"}, mode: ModeContainer},
 		// kind required check is before config load → safe
-		{name: "credential_create_no_kind", args: []string{"credential", "create", "myres"}, mode: ModeContainer},
-		// --kind=aws-ssm (eq form) does not trigger dep routing → parseCredentialCreateFlags → extra positional → usage
-		{name: "credential_create_kind_eq_awsssm_extra", args: []string{"credential", "create", "--kind=aws-ssm", "x"}, mode: ModeContainer},
-		// --kind aws-ssm (space form) triggers dep routing → target required check is before config load → safe
-		{name: "credential_create_awsssm_no_target", args: []string{"credential", "create", "myres", "--kind", "aws-ssm"}, mode: ModeContainer},
+		{name: "resource_create_no_kind", args: []string{"resource", "create", "myres"}, mode: ModeContainer},
+		// --kind aws-ssm → resource create refuses with "dependency kind" message → ExitUsage (before config load)
+		{name: "resource_create_kind_awsssm", args: []string{"resource", "create", "x", "--kind", "aws-ssm"}, mode: ModeContainer},
+		// dependency create without --target → target required check is before config load → safe
+		{name: "dependency_create_no_target", args: []string{"dependency", "create", "myres", "--kind", "aws-ssm"}, mode: ModeContainer},
 
 		// extension approve (kindHostOnly)
 		// --json check and terminal check are before external calls → safe
@@ -257,13 +262,13 @@ func TestGolden(t *testing.T) {
 		// len==1 → safe terminal check, then tries config load → real side effect → DROPPED
 		// (see dropped cases list at end of file)
 
-		// credential inspect (kindHostOnly, container mode guard passes)
+		// resource inspect (kindHostOnly, container mode guard passes)
 		// len==0 check is before config load → safe
-		{name: "credential_inspect_no_args_container", args: []string{"credential", "inspect"}, mode: ModeContainer},
+		{name: "resource_inspect_no_args_container", args: []string{"resource", "inspect"}, mode: ModeContainer},
 
-		// credential list: flag parse errors are before config load → safe
-		{name: "credential_list_unknown_flag_container", args: []string{"credential", "list", "--nope"}, mode: ModeContainer},
-		{name: "credential_list_extra_arg_container", args: []string{"credential", "list", "extra"}, mode: ModeContainer},
+		// resource list: flag parse errors are before config load → safe
+		{name: "resource_list_unknown_flag_container", args: []string{"resource", "list", "--nope"}, mode: ModeContainer},
+		{name: "resource_list_extra_arg_container", args: []string{"resource", "list", "extra"}, mode: ModeContainer},
 
 		// --help: tree commands print synopsis+flags to stdout and exit 0
 		{name: "logs_daemon_help_flag", args: []string{"logs", "daemon", "--help"}, mode: ModeHost},
@@ -280,26 +285,26 @@ func TestGolden(t *testing.T) {
 		// bootstrap: fs.SetOutput(std.Err) then fs.Parse → flag writes usage to stderr → ExitUsage
 		{name: "bootstrap_help_flag", args: []string{"bootstrap", "--help"}, mode: ModeHost},
 
-		// credential check (kindInternal, runs in container): fs.SetOutput(std.Err) → ExitUsage
-		{name: "credential_check_help_flag", args: []string{"credential", "check", "--help"}, mode: ModeContainer},
+		// resource check (kindInternal, runs in container): fs.SetOutput(std.Err) → ExitUsage
+		{name: "resource_check_help_flag", args: []string{"resource", "check", "--help"}, mode: ModeContainer},
 
 		// audit read: fs.SetOutput(std.Err) then fs.Parse → flag writes to stderr → ExitUsage
 		{name: "audit_read_help_flag", args: []string{"audit", "read", "--help"}, mode: ModeContainer, setup: func(t *testing.T) { withFakeUTCToday(t, "2026-01-02") }},
 
-		// credential refresh: flag writes to stderr → ExitUsage (--quiet check: not in args → ExitUsage)
-		{name: "credential_refresh_help_flag", args: []string{"credential", "refresh", "--help"}, mode: ModeHost},
+		// dependency refresh: flag writes to stderr → ExitUsage (--quiet check: not in args → ExitUsage)
+		{name: "dependency_refresh_help_flag", args: []string{"dependency", "refresh", "--help"}, mode: ModeHost},
 
-		// credential list: flag writes to stderr → ExitUsage (before buildCfgNoLockFn)
-		{name: "credential_list_help_flag", args: []string{"credential", "list", "--help"}, mode: ModeHost},
+		// resource list: flag writes to stderr → ExitUsage (before buildCfgNoLockFn)
+		{name: "resource_list_help_flag", args: []string{"resource", "list", "--help"}, mode: ModeHost},
 
-		// credential inspect x --help: name="x", then fs.Parse(["--help"]) → ExitUsage (before buildCfgNoLockFn)
-		{name: "credential_inspect_x_help_flag", args: []string{"credential", "inspect", "x", "--help"}, mode: ModeHost},
+		// resource inspect x --help: name="x", then fs.Parse(["--help"]) → ExitUsage (before buildCfgNoLockFn)
+		{name: "resource_inspect_x_help_flag", args: []string{"resource", "inspect", "x", "--help"}, mode: ModeHost},
 
-		// credential create x --help: flag writes to stderr → ExitUsage (before buildCfgFn)
-		{name: "credential_create_x_help_flag", args: []string{"credential", "create", "x", "--help"}, mode: ModeHost},
+		// resource create x --help: flag writes to stderr → ExitUsage (before buildCfgFn)
+		{name: "resource_create_x_help_flag", args: []string{"resource", "create", "x", "--help"}, mode: ModeHost},
 
-		// credential delete --help: ParseDeleteArgs returns ErrDeleteFlagRejected → ExitUsage (before openTTY)
-		{name: "credential_delete_help_flag", args: []string{"credential", "delete", "--help"}, mode: ModeHost},
+		// resource delete --help: ParseDeleteArgs returns ErrDeleteFlagRejected → ExitUsage (before openTTY)
+		{name: "resource_delete_help_flag", args: []string{"resource", "delete", "--help"}, mode: ModeHost},
 
 		// logs: bad flag and extra arg (all before buildCfgNoLockFn)
 		{name: "logs_daemon_bad_flag", args: []string{"logs", "daemon", "--bogus"}, mode: ModeHost},
@@ -347,14 +352,14 @@ func TestGolden(t *testing.T) {
 		{name: "resource_test_all_with_name", args: []string{"resource", "test", "--all", "extra"}, mode: ModeContainer},
 		{name: "resource_test_two_names", args: []string{"resource", "test", "name1", "name2"}, mode: ModeContainer},
 
-		// credential create x --kind postgres --bogus: flag error before buildCfgFn
-		{name: "credential_create_name_bad_flag", args: []string{"credential", "create", "x", "--kind", "postgres", "--bogus"}, mode: ModeContainer},
-		{name: "credential_inspect_name_bad_flag", args: []string{"credential", "inspect", "x", "--bogus"}, mode: ModeContainer},
+		// resource create x --kind postgres --bogus: flag error before buildCfgFn
+		{name: "resource_create_name_bad_flag", args: []string{"resource", "create", "x", "--kind", "postgres", "--bogus"}, mode: ModeContainer},
+		{name: "resource_inspect_name_bad_flag", args: []string{"resource", "inspect", "x", "--bogus"}, mode: ModeContainer},
 
-		{name: "credential_list_dashdash_extra", args: []string{"credential", "list", "--", "extra"}, mode: ModeContainer},
-		{name: "credential_inspect_json_no_name", args: []string{"credential", "inspect", "--json"}, mode: ModeContainer},
-		{name: "credential_delete_name_bad_flag", args: []string{"credential", "delete", "res", "--bogus"}, mode: ModeHost},
-		{name: "credential_delete_dashdash_twoargs", args: []string{"credential", "delete", "--", "res", "extra"}, mode: ModeHost},
+		{name: "resource_list_dashdash_extra", args: []string{"resource", "list", "--", "extra"}, mode: ModeContainer},
+		{name: "resource_inspect_json_no_name", args: []string{"resource", "inspect", "--json"}, mode: ModeContainer},
+		{name: "resource_delete_name_bad_flag", args: []string{"resource", "delete", "res", "--bogus"}, mode: ModeHost},
+		{name: "resource_delete_dashdash_twoargs", args: []string{"resource", "delete", "--", "res", "extra"}, mode: ModeHost},
 	}
 
 	// Dropped cases (would reach real Podman, config lock, or network calls):
