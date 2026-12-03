@@ -24,7 +24,7 @@ If a check fails, do not install the binary.
 ## 2. Register a database
 
 ```
-sag credential create mydb --kind postgres --agent claude-code
+sag resource create mydb --kind postgres --agent claude-code
 ```
 
 `sag` asks for the connection string on the terminal and does not echo it. For a database on this machine, use the host `host.containers.internal` in the connection string.

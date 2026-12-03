@@ -21,7 +21,7 @@ This document specifies the resource dependency framework for SAG and its first 
 - One dependency per resource (`via` with one entry).
 - PostgreSQL as the first dependent resource.
 - SSO credentials stored in a Podman secret and renewed in memory by the daemon.
-- `sag credential create`, `sag credential refresh`, and `sag credential delete` extensions for dependencies.
+- `sag dependency create`, `sag dependency refresh`, and `sag dependency delete` extensions for dependencies.
 - `sag config check` extensions for dependencies.
 - `resource test` through a dependency.
 - Secret mount `sag-dep-<dep>.sso` added to the Quadlet and to `sag service start`.
@@ -279,7 +279,7 @@ type SSMDepConfig struct {
 
 If `GetRoleCredentials` returns an authorization error and a `refreshToken` is present and `registrationExpiresAt` is in the future: `Start` calls SSO OIDC `CreateToken` with `grant_type=refresh_token` and retries `GetRoleCredentials` with the new access token. The new token values are registered with the scrubber immediately (section 6.5). No file is written.
 
-If `GetRoleCredentials` or renewal fails because the SSO session has ended, `Start` returns the fixed text `aws sso session expired; run sag credential refresh <dep>`.
+If `GetRoleCredentials` or renewal fails because the SSO session has ended, `Start` returns the fixed text `aws sso session expired; run sag dependency refresh <dep>`.
 
 `Health` sends a WebSocket ping on the most recently opened data channel and waits 5 seconds for a pong. If no channel is open, `Health` calls `GetRoleCredentials` with the cached or renewed access token to verify that credentials are still valid. A failure causes `dep_event=unhealthy` and triggers reconnect.
 
@@ -387,7 +387,7 @@ The `net.Conn` returned by `DialContext` must meet these requirements:
 
 | Condition | Fixed text (CLI and daemon log first line) |
 |---|---|
-| SSO session ended or renewal failed | `aws sso session expired; run sag credential refresh <dep>` |
+| SSO session ended or renewal failed | `aws sso session expired; run sag dependency refresh <dep>` |
 | AWS profile not found in `~/.aws/config` (host command only) | `aws profile not found: <profile>` |
 | SSM StartSession fails with 403 or 401 | `aws ssm: access denied; check IAM policy for ssm:StartSession on <target>` |
 | SSM StartSession fails with other error | `aws ssm: start session failed` |
@@ -418,7 +418,7 @@ Fields of the JSON document:
 | `accountId` | Profile field `sso_account_id` from `~/.aws/config` |
 | `roleName` | Profile field `sso_role_name` from `~/.aws/config` |
 
-### 6.2 `sag credential refresh <dep>` (host command)
+### 6.2 `sag dependency refresh <dep>` (host command)
 
 This command refreshes or creates the Podman secret `sag-dep-<dep>.sso`. The operator runs it on the host before starting SAG and again when `sag logs daemon` shows `aws sso session expired`.
 
@@ -428,7 +428,7 @@ Steps:
 2. Read the named profile from `~/.aws/config`. Read `sso_session` or the legacy `sso_start_url`, `sso_region`, `sso_account_id`, and `sso_role_name`.
    - Fail with exit 1 and `aws profile not found: <profile>` when the profile is absent.
 3. Locate the matching cached token file in `~/.aws/sso/cache`. Check whether `accessToken` is present and `expiresAt` is in the future.
-   - When the token is absent or expired: open `/dev/tty`. Exit 3 with `refuse aws sso login needs a terminal; run sag credential refresh <dep> on a terminal` when `/dev/tty` cannot be opened.
+   - When the token is absent or expired: open `/dev/tty`. Exit 3 with `refuse aws sso login needs a terminal; run sag dependency refresh <dep> on a terminal` when `/dev/tty` cannot be opened.
    - When a terminal is available: run `aws sso login --profile <profile>` on the host terminal. Wait for it to exit 0. Fail with exit 1 on a non-zero exit from `aws sso login`.
    - Re-read the cached token file after `aws sso login`.
 4. Build the JSON document from the token fields and the profile fields (section 6.1).
@@ -438,7 +438,7 @@ Steps:
 
 The secret value never appears in any output line. Exit 0 on success.
 
-`sag credential create <dep> --kind aws-ssm` runs the refresh flow (steps 2–6) after writing `dependencies.<dep>` to `sag.yaml` (section 7.1).
+`sag dependency create <dep> --kind aws-ssm` runs the refresh flow (steps 2–6) after writing `dependencies.<dep>` to `sag.yaml` (section 7.1).
 
 ### 6.3 Daemon credential model
 
@@ -496,7 +496,7 @@ The daemon registers these exact string values with the scrubber at the time eac
 ### 7.1 Create an `aws-ssm` dependency
 
 ```
-sag credential create <name> --kind aws-ssm \
+sag dependency create <name> --kind aws-ssm \
   --target <instance-id> \
   --region <region> \
   --profile <profile> \
@@ -514,23 +514,23 @@ Steps:
 4. Write `dependencies.<name>` to `sag.yaml` with `kind`, `target`, `region`, `profile`, and optionally `document`.
 5. Run the refresh flow of section 6.2 (steps 2–6): read the SSO token, write `sag-dep-<name>.sso`, restart SAG.
 
-### 7.2 `sag credential refresh <dep>`
+### 7.2 `sag dependency refresh <dep>`
 
-Described fully in section 6.2. This command is also available independently of `credential create`. The operator uses it to refresh the Podman secret after `aws sso login` on the host, without recreating the dependency entry in `sag.yaml`.
+Described fully in section 6.2. This command is also available independently of `dependency create`. The operator uses it to refresh the Podman secret after `aws sso login` on the host, without recreating the dependency entry in `sag.yaml`.
 
 Output lines follow the devx format `<status> <item> <detail>` (PRD-devx 1.3).
 
 ### 7.3 Link a resource to a dependency
 
 ```
-sag credential create <db> --kind postgres --via <dep-name> ...
+sag resource create <db> --kind postgres --via <dep-name> ...
 ```
 
 `--via <dep-name>` sets `via: [<dep-name>]` on the resource in `sag.yaml`. The dependency `<dep-name>` must already exist in `dependencies`. When it does not exist: fail with exit 1 and `dependency <dep-name>: not found`. `sag config check` runs after the write.
 
-### 7.4 `sag credential delete`
+### 7.4 `sag dependency delete`
 
-`delete` refuses to delete a dependency when any resource's `via` lists its name. The refusal message names each dependent resource:
+`sag dependency delete` refuses to delete a dependency when any resource's `via` lists its name. The refusal message names each dependent resource:
 
 ```
 dependency <name>: in use by resource <resource1>, <resource2>; delete those resources first
@@ -538,17 +538,17 @@ dependency <name>: in use by resource <resource1>, <resource2>; delete those res
 
 Exit code: 1.
 
-When the dependency is not in use and deletion proceeds, `delete` also removes the Podman secret `sag-dep-<name>.sso` after removing the dependency entry from `sag.yaml`. The secret removal follows the existing secret-removal path of PRD-devx 7 (record in `delete-pending`, remove, clean up).
+When the dependency is not in use and deletion proceeds, `sag dependency delete` also removes the Podman secret `sag-dep-<name>.sso` after removing the dependency entry from `sag.yaml`. The secret removal follows the existing secret-removal path of PRD-devx 7 (record in `delete-pending`, remove, clean up).
 
 ### 7.5 `sag resource test` through a dependency
 
 `resource test <name>` tests a resource that has a dependency by opening one real SSM session, connecting to the database through it, running the preflight query, and reporting the result. The command uses the same credential resolution as the daemon. Exit codes follow PRD 13.1.
 
-### 7.6 `sag credential list` and `sag credential inspect` for dependencies
+### 7.6 `sag dependency list` and `sag dependency inspect`
 
-`sag credential list` shows dependencies after the resource blocks. A blank line separates the resources section from the dependencies section. When there are no resources and no dependencies, the command prints `no credentials` and exits 0. When there are no resources but there are dependencies, the command prints only the dependencies section.
+`sag dependency list` lists all dependencies. When there are no dependencies, the command prints `no dependencies` and exits 0.
 
-The dependencies section header is `dependencies`. Below it, one aligned table (using `text/tabwriter`) lists every dependency with columns: `NAME`, `KIND`, `REGION`, `PROFILE`, `STATE`, `USED-BY`, `SECRET-EXISTS`. The `target` field (the bastion instance ID) is never printed in any output form.
+One aligned table (using `text/tabwriter`) lists every dependency with columns: `NAME`, `KIND`, `REGION`, `PROFILE`, `STATE`, `USED-BY`, `SECRET-EXISTS`. The `target` field (the bastion instance ID) is never printed in any output form.
 
 `STATE` comes from `podman exec sag sag dep status --json`. When the container is not running or the call fails, `STATE` is `unknown`, the command writes `warn dep-status unreachable; dependency state unknown` to standard error, and exits 0.
 
@@ -556,9 +556,9 @@ The dependencies section header is `dependencies`. Below it, one aligned table (
 
 `SECRET-EXISTS` is `true`, `false`, or `-` (null). It reflects whether `sag-dep-<name>.sso` exists in the Podman backend.
 
-`sag credential inspect <dep-name>` prints a dependency block when `<dep-name>` is a dependency and not a resource. The block is a two-column layout: `name:`, `kind:`, `region:`, `profile:`, `state:`, `used_by:`, followed by a blank line and a secrets table with columns `NAME`, `BACKEND`, `EXISTS`, `CREATED`.
+`sag dependency inspect <dep-name>` prints a dependency block. The block is a two-column layout: `name:`, `kind:`, `region:`, `profile:`, `state:`, `used_by:`, followed by a blank line and a secrets table with columns `NAME`, `BACKEND`, `EXISTS`, `CREATED`.
 
-`--json` of list: `{"credentials": [<resource object>], "dependencies": [<dep object>]}`. `--json` of inspect of a dependency name: one dependency object. The dependency object has exactly these fields: `name`, `kind`, `region`, `profile`, `state`, `used_by`, `secret`. The `secret` object has fields: `name`, `backend`, `exists`, `created_at`. The `target` field is absent from all JSON output.
+`--json` of list: `{"dependencies": [<dep object>]}`. `--json` of inspect: one dependency object. The dependency object has exactly these fields: `name`, `kind`, `region`, `profile`, `state`, `used_by`, `secret`. The `secret` object has fields: `name`, `backend`, `exists`, `created_at`. The `target` field is absent from all JSON output.
 
 ### 7.7 Exit codes
 
@@ -607,7 +607,7 @@ T8 reads the Podman secret `sag-dep-<dep>.sso` using `podman secret inspect --sh
 
 ### 8.4 No write to host `~/.aws` from the container
 
-SAG never writes to `~/.aws/config` or `~/.aws/sso/cache` from inside the container. The daemon holds renewed tokens in memory only. The `sag credential refresh` command runs on the host (not in the container) and reads `~/.aws` on the host.
+SAG never writes to `~/.aws/config` or `~/.aws/sso/cache` from inside the container. The daemon holds renewed tokens in memory only. The `sag dependency refresh` command runs on the host (not in the container) and reads `~/.aws` on the host.
 
 ### 8.5 Residual risks
 
@@ -615,7 +615,7 @@ SAG never writes to `~/.aws/config` or `~/.aws/sso/cache` from inside the contai
 - **R-dep-2.** T8 reads the Podman secret `sag-dep-<dep>.sso` and obtains the SSO access token and role credentials. Mitigation: use a dedicated IAM identity with the policy of section 8.2 limited to one bastion instance.
 - **R-dep-3.** An SSM idle timeout (default 20 minutes) closes a channel that has carried no data. The pgx `MaxConnIdleTime` of 15 minutes reduces but does not eliminate this risk for connections that receive no queries.
 - **R-dep-4.** The `StreamUrl` from `StartSession` contains a session token in its query string. The scrubber covers it by exact value (section 6.5). A scrubber registration gap would expose the token in the daemon log.
-- **R-dep-5.** The in-memory token renewal path renews without writing a file. After a daemon restart, the token from the Podman secret is used again. If the access token in the secret expired between the last `credential refresh` and the restart, the daemon cannot renew it without a new `sag credential refresh <dep>`.
+- **R-dep-5.** The in-memory token renewal path renews without writing a file. After a daemon restart, the token from the Podman secret is used again. If the access token in the secret expired between the last `dependency refresh` and the restart, the daemon cannot renew it without a new `sag dependency refresh <dep>`.
 
 ---
 
@@ -645,18 +645,18 @@ The PRD text wins over the plan and over the tests. A test that conflicts with t
 | DP-AC18 | Stop order. With one dependency and one dependent resource, stop the daemon. Assert that `resource.Close` log line appears before `dep_event=stop` in the daemon log. Run `goleak.VerifyNone` after daemon stop. | integration (fake agent) | A |
 | DP-AC19 | Reconnect after agent drops channel. Using a fake SSM agent that supports reconnect, close the WebSocket connection after `DialContext` returns. Assert that the resource returns `resource_unavailable` on the next tool call. Assert that the daemon reconnects (observe `dep_event=ready` in the log) within the backoff bound (at most 1 s + jitter for the first attempt). Assert that a subsequent `SELECT 1` returns `1`. Run `goleak.VerifyNone` after reconnect. | integration (fake agent) | A |
 | DP-AC20 | Partial availability. Configure two dependencies and two resources, one resource per dependency. Drop the WebSocket connection of one dependency. Assert that the resource linked to that dependency returns `resource_unavailable`. Assert that the other resource continues to serve `SELECT 1` correctly. | integration (fake agent) | A |
-| DP-AC21 | Expired SSO token text. Inject a bearer token provider that returns an authorization error from `GetRoleCredentials` with no valid refresh path. Call `Start`. Assert that `Start` returns the fixed text `aws sso session expired; run sag credential refresh <dep>`. Assert that no raw AWS SDK error text appears in the message. | unit | A |
-| DP-AC22 | Missing profile text. Set a profile name that does not exist in a test `~/.aws/config`. Call `sag credential create <dep> --kind aws-ssm --profile <profile>`. Assert exit 1 and output `aws profile not found: <profile>`. | unit | A |
+| DP-AC21 | Expired SSO token text. Inject a bearer token provider that returns an authorization error from `GetRoleCredentials` with no valid refresh path. Call `Start`. Assert that `Start` returns the fixed text `aws sso session expired; run sag dependency refresh <dep>`. Assert that no raw AWS SDK error text appears in the message. | unit | A |
+| DP-AC22 | Missing profile text. Set a profile name that does not exist in a test `~/.aws/config`. Call `sag dependency create <dep> --kind aws-ssm --profile <profile>`. Assert exit 1 and output `aws profile not found: <profile>`. | unit | A |
 | DP-AC23 | `Close` sends `TerminateSession`. A fake SSM server records all received messages. Call `conn.Close()`. Assert that the last binary message before the WebSocket close frame has `PayloadType=10` and a 4-byte payload with big-endian value `2`. The fake server reports the agent version as greater than `"2.3.722.0"` in the `handshake_request`. | integration (fake agent) | A |
 | DP-AC24 | SHA-256 digest validation on receive. Send a fake `output_stream_data` message where the `PayloadDigest` field does not match SHA-256 of the payload. Assert that `Read` returns a non-nil error. | unit | A |
-| DP-AC25 | `credential delete` refusal and secret removal. Create a dependency `dep-a` and a resource `orders` with `via: [dep-a]`. Run `sag credential delete dep-a`. Assert exit 1 and that the output contains `in use by resource orders`. Assert that the secret `sag-dep-dep-a.sso` still exists. Delete `orders` first. Run `sag credential delete dep-a` again. Assert exit 0. Assert that `sag-dep-dep-a.sso` no longer exists. | unit | A |
+| DP-AC25 | `dependency delete` refusal and secret removal. Create a dependency `dep-a` and a resource `orders` with `via: [dep-a]`. Run `sag dependency delete dep-a`. Assert exit 1 and that the output contains `in use by resource orders`. Assert that the secret `sag-dep-dep-a.sso` still exists. Delete `orders` first with `sag resource delete orders`. Run `sag dependency delete dep-a` again. Assert exit 0. Assert that `sag-dep-dep-a.sso` no longer exists. | unit | A |
 | DP-AC26 | Secret mount in Quadlet and `sag service start`. Configure `sag.yaml` with one `aws-ssm` dependency named `bastion`. Parse the Quadlet output of the builder and the `podman run` arguments of `sag service start`. Assert that each contains `sag-dep-bastion.sso,type=mount,uid=65532,mode=0400`. Configure `sag.yaml` with no `aws-ssm` dependency. Assert that neither output contains `sag-dep`. | unit | A |
-| DP-AC27 | `credential refresh` happy path and exit 3 without terminal. Run `sag credential refresh <dep>` with a test home `~/.aws` (fixture config + fixture cache with a valid non-expired access token). Assert exit 0, output line `ok dependency <dep> secret sag-dep-<dep>.sso`, and that the secret value does not appear in stdout or stderr. Run the same command with a fixture where the access token is expired and standard input redirected to `/dev/null` (no terminal). Assert exit 3. | unit | A |
-| DP-AC28 | In-memory token renewal. Provide a fake SSO OIDC server and a fake SSO portal server via `httptest.NewServer`, injected through the AWS SDK service endpoint options. The secret has an expired `accessToken` and a valid `refreshToken` with a future `registrationExpiresAt`. Call `Start`. Assert that `Start` calls `CreateToken` on the fake OIDC server and then calls `GetRoleCredentials` on the fake SSO portal with the new token. Assert exit 0 on `Start`. Assert that no file is written (run with a read-only temp directory as home). When the fake OIDC server returns an authorization error: assert that `Start` returns the fixed text `aws sso session expired; run sag credential refresh <dep>`. | unit | A |
+| DP-AC27 | `dependency refresh` happy path and exit 3 without terminal. Run `sag dependency refresh <dep>` with a test home `~/.aws` (fixture config + fixture cache with a valid non-expired access token). Assert exit 0, output line `ok dependency <dep> secret sag-dep-<dep>.sso`, and that the secret value does not appear in stdout or stderr. Run the same command with a fixture where the access token is expired and standard input redirected to `/dev/null` (no terminal). Assert exit 3. | unit | A |
+| DP-AC28 | In-memory token renewal. Provide a fake SSO OIDC server and a fake SSO portal server via `httptest.NewServer`, injected through the AWS SDK service endpoint options. The secret has an expired `accessToken` and a valid `refreshToken` with a future `registrationExpiresAt`. Call `Start`. Assert that `Start` calls `CreateToken` on the fake OIDC server and then calls `GetRoleCredentials` on the fake SSO portal with the new token. Assert exit 0 on `Start`. Assert that no file is written (run with a read-only temp directory as home). When the fake OIDC server returns an authorization error: assert that `Start` returns the fixed text `aws sso session expired; run sag dependency refresh <dep>`. | unit | A |
 | DP-AC29 | e2e in a real container. Start a container from the product image at UID 65532 with the secret `sag-dep-bastion.sso` mounted at `/run/secrets/sag-dep-bastion.sso`. Inject a fake SSO portal (httptest), a fake SSO OIDC server (httptest), and a fake SSM agent (httptest) reachable from the container through `host.containers.internal`. The fake SSM agent relays TCP to a real PostgreSQL container on the same Podman network. Assert that the daemon reads the secret, resolves credentials through the fake servers, opens an SSM session through the fake agent, and returns `1` from `SELECT 1` on the MCP tool. | e2e (Podman) | A |
 | DP-AC30 | pgx `MaxConnIdleTime`. Open a pgx pool for a resource with an `aws-ssm` dependency. Assert that `pgxpool.Config.MaxConnIdleTime` equals 15 minutes. Open a pgx pool for a resource with no dependency. Assert that `MaxConnIdleTime` is not set to 15 minutes by the dependency code. | unit | A |
-| DP-AC31 | `credential create --kind postgres --via <dep>` writes `via`. Run `sag credential create orders --kind postgres --via prod-bastion ...` where `prod-bastion` exists in `sag.yaml`. Assert exit 0 and that `resources.orders.via` equals `[prod-bastion]` in `sag.yaml`. Run `sag credential create orders2 --kind postgres --via unknown ...` where `unknown` does not exist. Assert exit 1 and that the output contains `dependency unknown: not found`. | unit | A |
-| DP-AC32 | Real AWS dogfood. Configure the `aws-ssm` dependency with a real bastion instance and a real PostgreSQL database. Run `sag credential refresh <dep>`. Assert exit 0. Run `sag resource test <name>`. Assert exit 0 and no errors. Run `SELECT 1` through the MCP tool. Assert the result is `1`. **This criterion is dogfood by Ulrich. It is not part of the CI gate.** | dogfood (real AWS) | manual |
+| DP-AC31 | `resource create --kind postgres --via <dep>` writes `via`. Run `sag resource create orders --kind postgres --via prod-bastion ...` where `prod-bastion` exists in `sag.yaml`. Assert exit 0 and that `resources.orders.via` equals `[prod-bastion]` in `sag.yaml`. Run `sag resource create orders2 --kind postgres --via unknown ...` where `unknown` does not exist. Assert exit 1 and that the output contains `dependency unknown: not found`. | unit | A |
+| DP-AC32 | Real AWS dogfood. Configure the `aws-ssm` dependency with a real bastion instance and a real PostgreSQL database. Run `sag dependency refresh <dep>`. Assert exit 0. Run `sag resource test <name>`. Assert exit 0 and no errors. Run `SELECT 1` through the MCP tool. Assert the result is `1`. **This criterion is dogfood by Ulrich. It is not part of the CI gate.** | dogfood (real AWS) | manual |
 | DP-AC33 | Basic port forwarding mode. The fake SSM agent applies the real agent rule: a handshake `ClientVersion` of `1.1.70` or later selects smux port forwarding, and the fake agent then does not relay raw data. Assert that the `ClientVersion` in `open_data_channel` and in `handshake_response` selects basic port forwarding. Assert that bytes written to the dialed connection reach the fake agent relay and that the reply returns. | integration (fake agent) | A |
 | DP-AC34 | Handshake sequence numbers. The fake SSM agent numbers `handshake_request` 0 and `handshake_complete` 1, so that its first data message is 2. It relays an incoming `input_stream_data` message only when the sequence number is the next expected number, and the `handshake_response` takes the first number. Assert that bytes written to the dialed connection reach the fake agent relay and that the reply returns. | integration (fake agent) | A |
 | DP-AC35 | Message identity. Write three payloads to a connection dialed through the fake SSM agent. Assert that each `input_stream_data` message that the agent receives has a non-zero `MessageId` and that no two messages share a `MessageId`. Assert that `ClientId` in `open_data_channel` is a version 4 UUID. | integration (fake agent) | A |
@@ -669,8 +669,8 @@ The PRD text wins over the plan and over the tests. A test that conflicts with t
 
 | ID | Decision | Assumption |
 |---|---|---|
-| P-D1 | The daemon reads SSO credentials from the Podman secret `sag-dep-<dep>.sso`, not from bind-mounted host files. `sag credential refresh <dep>` writes the secret on the host. This replaces D-dep-14. | D-dep-15 (devx-decisions.md): on macOS rootless Podman, a 0600 host file bind-mounted read-only appears as owner UID 0 in the container, and UID 65532 gets Permission denied. Bind mounts are not usable for this credential model. |
-| P-D2 | `sag credential create <name> --kind aws-ssm` is the CLI command to create a dependency entry. It follows the same pattern as resource credential creation. No new top-level command is introduced. | Consistent with existing `credential create` surface and PRD-devx 1.1. |
+| P-D1 | The daemon reads SSO credentials from the Podman secret `sag-dep-<dep>.sso`, not from bind-mounted host files. `sag dependency refresh <dep>` writes the secret on the host. This replaces D-dep-14. | D-dep-15 (devx-decisions.md): on macOS rootless Podman, a 0600 host file bind-mounted read-only appears as owner UID 0 in the container, and UID 65532 gets Permission denied. Bind mounts are not usable for this credential model. |
+| P-D2 | `sag dependency create <name> --kind aws-ssm` is the CLI command to create a dependency entry. The `sag dependency` subcommand holds all dependency lifecycle operations. No alias for the old `sag credential` name exists. | Consistent with the `sag resource` and `sag dependency` split and PRD-devx 1.1. |
 | P-D3 | `Start` for the `aws-ssm` kind does not open an SSM session. It calls `GetRoleCredentials` to verify credentials and caches the result in memory. Each `DialContext` opens one session. | Opening a session at `Start` would create a persistent session not connected to any database connection. Per D-dep-13, one session per `DialContext` is the design. |
 | P-D4 | The pgx `MaxConnIdleTime` for a resource with a dependency is 15 minutes. This value is not configurable in this version. | The SSM idle timeout default is 20 minutes. 15 minutes keeps idle connections below the threshold. |
-| P-D5 | `credential create --kind aws-ssm` runs `GetRoleCredentials` as the credential check. `StartSession` is not called at create time. | `GetRoleCredentials` validates the SSO access token and the role without creating an SSM session. `DescribeInstanceInformation` is an alternative but requires SSM read permissions that the minimal IAM policy of section 8.2 does not grant. |
+| P-D5 | `dependency create --kind aws-ssm` runs `GetRoleCredentials` as the credential check. `StartSession` is not called at create time. | `GetRoleCredentials` validates the SSO access token and the role without creating an SSM session. `DescribeInstanceInformation` is an alternative but requires SSM read permissions that the minimal IAM policy of section 8.2 does not grant. |

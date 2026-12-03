@@ -146,14 +146,14 @@ Log in to each SSO profile first, then register the bastions.
 
 ```sh
 aws sso login --profile sag-staging
-sag credential create bastion-staging \
+sag dependency create bastion-staging \
   --kind aws-ssm \
   --target i-0123456789abcdef0 \
   --region eu-central-1 \
   --profile sag-staging
 
 aws sso login --profile sag-prod
-sag credential create bastion-prod \
+sag dependency create bastion-prod \
   --kind aws-ssm \
   --target i-0fedcba9876543210 \
   --region eu-central-1 \
@@ -167,7 +167,7 @@ Each command reads the DSN from standard input. Pass it through a pipe from your
 ```sh
 # acme staging — the group is writable, so SAG writes the key
 your-password-manager get acme-staging-orders-dsn | \
-  sag credential create acme-staging-orders \
+  sag resource create acme-staging-orders \
     --kind postgres \
     --group acme-staging \
     --agent claude-code-staging \
@@ -176,7 +176,7 @@ your-password-manager get acme-staging-orders-dsn | \
     --stdin
 
 # acme production — the group is read-only; the acme team wrote the key
-sag credential create acme-prod-orders \
+sag resource create acme-prod-orders \
   --kind postgres \
   --group acme-prod \
   --existing-key acme-prod-orders.conn \
@@ -186,7 +186,7 @@ sag credential create acme-prod-orders \
 
 # globex staging
 your-password-manager get globex-staging-analytics-dsn | \
-  sag credential create globex-staging-analytics \
+  sag resource create globex-staging-analytics \
     --kind postgres \
     --group globex-staging \
     --agent claude-code-staging \
@@ -195,7 +195,7 @@ your-password-manager get globex-staging-analytics-dsn | \
     --stdin
 
 # globex production — read-only group
-sag credential create globex-prod-analytics \
+sag resource create globex-prod-analytics \
   --kind postgres \
   --group globex-prod \
   --existing-key globex-prod-analytics.conn \
@@ -279,7 +279,7 @@ The group must be `writable: false`. SAG never writes into a cross-account item.
 Register the resource with `--existing-key`:
 
 ```sh
-sag credential create partner-prod-reports \
+sag resource create partner-prod-reports \
   --kind postgres \
   --group partner-prod \
   --existing-key partner-prod-reports.conn \
@@ -360,7 +360,7 @@ The name must match `^[a-z][a-z0-9-]{0,30}$`. Every host-visible identifier uses
 
 ```sh
 SAG_CONFIG_DIR=~/.config/sag-prod sag bootstrap
-SAG_CONFIG_DIR=~/.config/sag-prod sag credential create <name> --kind postgres --agent claude-code
+SAG_CONFIG_DIR=~/.config/sag-prod sag resource create <name> --kind postgres --agent claude-code
 ```
 
 ### Set up agents

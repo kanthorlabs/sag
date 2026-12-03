@@ -597,7 +597,7 @@ Issue command: `sag jwt generate <sub> [--name <display>]` on the host.
 - Credentials come from a SecureStorage backend (section 11 of `docs/PRD-devx.md`). The Podman backend mounts each secret as a file at `/run/secrets/<name>` with `uid=65532` and `mode=0400`.
 - `sag.yaml` references a secret with `secret:<name>`. It never contains a secret value.
 - The secret value for a PostgreSQL resource is a DSN URL with user, password, host, port, and database only, for example `postgres://app:<password>@db.example.net:5432/app`. Host, port, database, and user are inside the protected value.
-- `sag credential create` replaces the manual steps below. For a manual setup, the operator creates the secret on the host. The operator reads the DSN without echo: `read -rs DSN && printf '%s' "$DSN" | podman secret create sag-orders -`.
+- `sag resource create` replaces the manual steps below. For a manual setup, the operator creates the secret on the host. The operator reads the DSN without echo: `read -rs DSN && printf '%s' "$DSN" | podman secret create sag-orders -`.
 - The operator adds `Secret=sag-orders,type=mount,target=sag-orders,uid=65532,mode=0400` to the Quadlet file, runs `systemctl --user daemon-reload`, and restarts the service with `systemctl --user restart sag`.
 
 ### 12.2 Database TLS
@@ -627,7 +627,7 @@ All commands run inside the container with `podman exec`, except `sag version` a
 | `sag extension approve <resource>` | Approve risky objects (section 9.2). |
 | `sag extension revoke <resource>` | Delete an approval. |
 | `sag version` | Print the version. |
-| The commands of section 1.1 of `docs/PRD-devx.md` | The devx host commands, for example `sag bootstrap`, `sag credential create`, and `sag agent setup`. |
+| The commands of section 1.1 of `docs/PRD-devx.md` | The devx host commands, for example `sag bootstrap`, `sag resource create`, `sag dependency create`, and `sag agent setup`. |
 
 ### 13.2 MCP endpoint
 
