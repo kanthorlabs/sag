@@ -33,7 +33,7 @@ test("session_start handler runs the refresh command and resolves on failure", a
   } finally {
     process.env.PATH = oldPath;
   }
-  assert.strictEqual(readFileSync(marker, "utf8").trim(), "credential refresh --expired --quiet");
+  assert.strictEqual(readFileSync(marker, "utf8").trim(), "dependency refresh --expired --quiet");
 });
 
 test("file has managed marker in line 1", async () => {

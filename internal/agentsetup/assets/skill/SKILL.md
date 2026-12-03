@@ -68,9 +68,9 @@ Each error carries a `code`, a `message`, and the `request_id`.
 To add a database for this agent, the human who operates SAG runs:
 
 ```
-sag credential create <name> --kind postgres --agent <sub>
+sag resource create <name> --kind postgres --agent <sub>
 ```
 
 ## Never run
 
-Never run `sag credential delete`, `podman secret`, or `sag agent setup`.
+Never run `sag resource delete`, `sag dependency delete`, `podman secret`, or `sag agent setup`.

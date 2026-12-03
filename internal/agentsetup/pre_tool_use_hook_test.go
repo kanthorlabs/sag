@@ -136,7 +136,7 @@ func TestPreToolUseHookAddedWhenOnlySessionStartPresent(t *testing.T) {
 
 	paths := ClaudeCodePaths(dir, dir, instance.Default())
 
-	existing := `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"sag credential refresh --expired --quiet","timeout":300}]}]}}`
+	existing := `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"sag dependency refresh --expired --quiet","timeout":300}]}]}}`
 	if err := os.WriteFile(paths.SettingsFile, []byte(existing), 0o600); err != nil {
 		t.Fatal(err)
 	}

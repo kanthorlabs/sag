@@ -40,7 +40,7 @@ func TestLoginHookTargetsInstanceConfigDir(t *testing.T) {
 	if err := json.Unmarshal(data, &top); err != nil {
 		t.Fatal(err)
 	}
-	baseCmd := `SAG_CONFIG_DIR='` + filepath.Dir(cfgDir) + `/it'\''s-e2e' sag credential refresh --expired --quiet`
+	baseCmd := `SAG_CONFIG_DIR='` + filepath.Dir(cfgDir) + `/it'\''s-e2e' sag dependency refresh --expired --quiet`
 	wantSS := baseCmd + " --detach"
 	wantPTU := baseCmd
 
