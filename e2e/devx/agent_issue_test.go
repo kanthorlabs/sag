@@ -171,9 +171,9 @@ func DXAC45_AgentIssue(t *testing.T, ctx context.Context) {
 
 	credName := fmt.Sprintf("dxac45-%d", time.Now().UnixMilli()%100000)
 
-	t.Run("credential_create_with_agent", func(t *testing.T) {
+	t.Run("resource_create_with_agent", func(t *testing.T) {
 		code, out := runSAG(t, ctx, []byte(canaryDSN),
-			"credential", "create", credName,
+			"resource", "create", credName,
 			"--kind", "postgres",
 			"--agent", "claude-code",
 			"--tls", "disable",
@@ -181,12 +181,12 @@ func DXAC45_AgentIssue(t *testing.T, ctx context.Context) {
 			"--accept-failed-check",
 		)
 		if code != 0 {
-			t.Fatalf("DXAC45-cred: credential create exit %d; output length=%d", code, len(out))
+			t.Fatalf("DXAC45-cred: resource create exit %d; output length=%d", code, len(out))
 		}
 	})
 
 	if err := dxh.WaitLaunchAgentIdle(ctx, dxh.NewRunner(), uid); err != nil {
-		t.Fatalf("DXAC45: wait idle after credential create: %v", err)
+		t.Fatalf("DXAC45: wait idle after resource create: %v", err)
 	}
 
 	t.Run("list_resources_returns_credential", func(t *testing.T) {

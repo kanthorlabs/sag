@@ -99,7 +99,7 @@ func TestTeardownHarnessSteps(t *testing.T) {
 	settings := map[string]interface{}{
 		"env": map[string]string{"NODE_EXTRA_CA_CERTS": caPath},
 		"permissions": map[string]interface{}{
-			"deny": []string{"Bash(sag credential delete:*)", "Bash(podman secret rm:*)", "Bash(script:*)"},
+			"deny": []string{"Bash(sag resource delete:*)", "Bash(sag dependency delete:*)", "Bash(podman secret rm:*)", "Bash(script:*)"},
 		},
 		"other": "value",
 	}
@@ -237,7 +237,7 @@ func TestSymlinkedSettingsStaysLink(t *testing.T) {
 	settings := map[string]interface{}{
 		"env": map[string]string{"NODE_EXTRA_CA_CERTS": caPath},
 		"permissions": map[string]interface{}{
-			"deny": []string{"Bash(sag credential delete:*)"},
+			"deny": []string{"Bash(sag resource delete:*)"},
 		},
 	}
 	writeJSON(t, realTarget, settings)
@@ -337,7 +337,7 @@ func TestNoHTMLEscapingInSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	settingsPath := filepath.Join(claudeDir, "settings.json")
-	raw := `{"env":{"NODE_EXTRA_CA_CERTS":"` + caPath + `"},"permissions":{"deny":["Bash(sag credential delete:*)"]},"other":"value with <tags> & symbols"}`
+	raw := `{"env":{"NODE_EXTRA_CA_CERTS":"` + caPath + `"},"permissions":{"deny":["Bash(sag resource delete:*)"]},"other":"value with <tags> & symbols"}`
 	if err := os.WriteFile(settingsPath, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -381,12 +381,14 @@ func TestNearMissDenyRulesKept(t *testing.T) {
 	settingsPath := filepath.Join(claudeDir, "settings.json")
 	nearMissRules := []string{
 		"Bash(scripts/build.sh:*)",
-		"Bash(sag credential delete foo)",
+		"Bash(sag resource delete foo)",
+		"Bash(sag dependency delete foo)",
 		"Bash(podman secret rm foo)",
 		"Bash(script)",
 	}
 	sagRules := []string{
-		"Bash(sag credential delete:*)",
+		"Bash(sag resource delete:*)",
+		"Bash(sag dependency delete:*)",
 		"Bash(podman secret rm:*)",
 		"Bash(script:*)",
 	}

@@ -34,7 +34,7 @@ func CLAC10_LoginHookFires(t *testing.T, ctx context.Context) {
 	markerFile := filepath.Join(markerDir, "hook-fired")
 
 	stubSag := "#!/bin/sh\n"
-	stubSag += "if [ \"$1\" = \"credential\" ] && [ \"$2\" = \"refresh\" ]; then\n"
+	stubSag += "if [ \"$1\" = \"dependency\" ] && [ \"$2\" = \"refresh\" ]; then\n"
 	stubSag += "  touch " + markerFile + "\n"
 	stubSag += "fi\n"
 	if err := os.WriteFile(filepath.Join(binDir, "sag"), []byte(stubSag), 0o755); err != nil {

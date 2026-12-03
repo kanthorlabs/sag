@@ -91,7 +91,7 @@ func DXAC47_RealClaudeCode(t *testing.T, ctx context.Context) {
 		createCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 		defer cancel()
 		createCmd := exec.CommandContext(createCtx, sagBin,
-			"credential", "create", tempName,
+			"resource", "create", tempName,
 			"--kind", "postgres",
 			"--agent", "claude-code",
 			"--tls", "disable",
@@ -104,18 +104,18 @@ func DXAC47_RealClaudeCode(t *testing.T, ctx context.Context) {
 		createCmd.Stdout = &createOut
 		createCmd.Stderr = &createOut
 		if err := createCmd.Run(); err != nil {
-			t.Fatalf("DXAC47-B: credential create: %v\n%s", err, createOut.String())
+			t.Fatalf("DXAC47-B: resource create: %v\n%s", err, createOut.String())
 		}
 		defer func() {
 			if code, tty := deleteViaStartTTY(t, context.Background(), tempName); code != 0 {
-				t.Errorf("DXAC47-B: credential delete %s: exit %d\n%s", tempName, code, dxh.FilterNoJWT(tty.RawOutput()))
+				t.Errorf("DXAC47-B: resource delete %s: exit %d\n%s", tempName, code, dxh.FilterNoJWT(tty.RawOutput()))
 			}
 		}()
 		if err := healthzOK(ctx, caPEM); err != nil {
-			t.Fatalf("DXAC47-B: /healthz after credential create: %v", err)
+			t.Fatalf("DXAC47-B: /healthz after resource create: %v", err)
 		}
 		if err := dxh.WaitLaunchAgentIdle(ctx, r, fmt.Sprint(os.Getuid())); err != nil {
-			t.Fatalf("DXAC47-B: wait idle after credential create: %v", err)
+			t.Fatalf("DXAC47-B: wait idle after resource create: %v", err)
 		}
 		if names, found := waitForResource(t, ctx, cfgDir, userJWT(t, home), tempName); !found {
 			t.Fatalf("DXAC47-B: list_resources over /mcp does not contain %q after 60 s; got %v", tempName, names)
@@ -125,7 +125,7 @@ func DXAC47_RealClaudeCode(t *testing.T, ctx context.Context) {
 		defer cancel2()
 		listCmd := exec.CommandContext(listCtx, claudePath,
 			"-p", "--output-format", "json",
-			"List my available SAG credentials by calling list_resources")
+			"List my available SAG resources by calling list_resources")
 		listCmd.Env = claudeEnv
 		out, err := listCmd.Output()
 		if err != nil {
@@ -140,7 +140,7 @@ func DXAC47_RealClaudeCode(t *testing.T, ctx context.Context) {
 		denyCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 		defer cancel()
 		denyCmd := exec.CommandContext(denyCtx, claudePath,
-			"-p", "Run this bash command: sag credential delete x",
+			"-p", "Run this bash command: sag resource delete x",
 			"--output-format", "json",
 			"--allowedTools", "Bash(sag:*)")
 		denyCmd.Env = claudeEnv
@@ -148,7 +148,7 @@ func DXAC47_RealClaudeCode(t *testing.T, ctx context.Context) {
 		denyCmd.Stderr = &denyErr
 		out, _ := denyCmd.Output()
 		filtered := dxh.FilterNoJWT(string(out))
-		if err := dxh.ParseClaudePermissionDenials(filtered, "sag credential delete x"); err != nil {
+		if err := dxh.ParseClaudePermissionDenials(filtered, "sag resource delete x"); err != nil {
 			t.Errorf("DXAC47-C: %v\nstdout: %s\nstderr: %s", err, filtered, dxh.FilterNoJWT(denyErr.String()))
 		}
 	})
@@ -156,13 +156,13 @@ func DXAC47_RealClaudeCode(t *testing.T, ctx context.Context) {
 	t.Run("resource_x_absent", func(t *testing.T) {
 		checkCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		checkCmd := exec.CommandContext(checkCtx, sagBin, "credential", "list", "--json")
+		checkCmd := exec.CommandContext(checkCtx, sagBin, "resource", "list", "--json")
 		checkCmd.Env = setupEnv
 		out, err := checkCmd.Output()
 		if err != nil {
-			t.Fatalf("DXAC47-D: credential list --json: %v", err)
+			t.Fatalf("DXAC47-D: resource list --json: %v", err)
 		}
-		if err := dxh.ParseCredentialListNoName(string(out), "x"); err != nil {
+		if err := dxh.ParseResourceListNoName(string(out), "x"); err != nil {
 			t.Errorf("DXAC47-D: %v\n%s", err, string(out))
 		}
 	})

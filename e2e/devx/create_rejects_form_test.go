@@ -47,7 +47,7 @@ func DXAC11_CreateRejectsForm(t *testing.T, ctx context.Context) {
 		t.Helper()
 		secretsBefore := podmanSecretNames(ctx, t, r)
 		code, combined := runSAG(t, ctx, []byte(dsn),
-			"credential", "create", name,
+			"resource", "create", name,
 			"--kind", "postgres",
 			"--agent", "pi",
 			"--tls", "disable",
@@ -100,7 +100,7 @@ func DXAC11_CreateRejectsForm(t *testing.T, ctx context.Context) {
 
 	t.Run("invalid_name", func(t *testing.T) {
 		code, combined := runSAG(t, ctx, []byte(baseURL.String()),
-			"credential", "create", "Bad_Name",
+			"resource", "create", "Bad_Name",
 			"--kind", "postgres",
 			"--agent", "pi",
 			"--tls", "disable",

@@ -46,7 +46,7 @@ func DXAC21_DeleteStopped(t *testing.T, ctx context.Context) {
 	const name = "dxac21-pg"
 
 	code, _ := runSAG(t, ctx, []byte(dsn),
-		"credential", "create", name,
+		"resource", "create", name,
 		"--kind", "postgres",
 		"--agent", "pi",
 		"--tls", "disable",

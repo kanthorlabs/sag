@@ -54,19 +54,19 @@ func DXAC10_CanaryNoLeak(t *testing.T, ctx context.Context) {
 	t.Log("collect sources")
 	namedSources := map[string]string{}
 
-	listOut, listErr, listRunErr := runSAGSeparate(t, ctx, "credential", "list")
+	listOut, listErr, listRunErr := runSAGSeparate(t, ctx, "resource", "list")
 	if listRunErr != nil {
-		t.Fatalf("credential list: %v", listRunErr)
+		t.Fatalf("resource list: %v", listRunErr)
 	}
-	namedSources["credential list stdout"] = listOut
-	namedSources["credential list stderr"] = listErr
+	namedSources["resource list stdout"] = listOut
+	namedSources["resource list stderr"] = listErr
 
-	inspectOut, inspectErr, inspectRunErr := runSAGSeparate(t, ctx, "credential", "inspect", "canary")
+	inspectOut, inspectErr, inspectRunErr := runSAGSeparate(t, ctx, "resource", "inspect", "canary")
 	if inspectRunErr != nil {
-		t.Fatalf("credential inspect canary: %v", inspectRunErr)
+		t.Fatalf("resource inspect canary: %v", inspectRunErr)
 	}
-	namedSources["credential inspect stdout"] = inspectOut
-	namedSources["credential inspect stderr"] = inspectErr
+	namedSources["resource inspect stdout"] = inspectOut
+	namedSources["resource inspect stderr"] = inspectErr
 
 	namedSources["canary create transcript"] = string(dxh.ActiveCanaryTranscript)
 

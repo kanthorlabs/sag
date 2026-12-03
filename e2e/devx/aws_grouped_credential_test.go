@@ -53,7 +53,7 @@ func SGAC21_AWSGroupCredential(t *testing.T, ctx context.Context) {
 	}
 
 	code, out := runSAG(t, ctx, []byte("postgres://sgac21user@host.containers.internal:5432/sgac21db"),
-		"credential", "create", resName,
+		"resource", "create", resName,
 		"--kind", "postgres",
 		"--agent", "pi",
 		"--group", group,
@@ -62,7 +62,7 @@ func SGAC21_AWSGroupCredential(t *testing.T, ctx context.Context) {
 		"--accept-failed-check",
 	)
 	if code != 0 {
-		t.Fatalf("SGAC21: credential create exit %d; output: %s", code, out)
+		t.Fatalf("SGAC21: resource create exit %d; output: %s", code, out)
 	}
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("SGAC21: wait idle after create: %v", err)

@@ -54,7 +54,7 @@ func SGAC08_CreateGroupedCredential(t *testing.T, ctx context.Context) {
 	}).String()
 
 	code, out := runSAG(t, ctx, []byte(dsn),
-		"credential", "create", "sgac08-orders",
+		"resource", "create", "sgac08-orders",
 		"--kind", "postgres",
 		"--agent", "pi",
 		"--group", group,
@@ -70,7 +70,7 @@ func SGAC08_CreateGroupedCredential(t *testing.T, ctx context.Context) {
 	}
 
 	code, out = runSAG(t, ctx, []byte(dsn),
-		"credential", "create", "sgac08-users",
+		"resource", "create", "sgac08-users",
 		"--kind", "postgres",
 		"--agent", "pi",
 		"--group", group,

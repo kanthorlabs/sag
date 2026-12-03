@@ -72,7 +72,7 @@ func SGAC24_AWSGroupContainerE2E(t *testing.T, ctx context.Context) {
 
 	for _, res := range []string{resOrders, resUsers} {
 		code, out := runSAG(t, ctx, []byte(pgDSN),
-			"credential", "create", res,
+			"resource", "create", res,
 			"--kind", "postgres",
 			"--agent", "pi",
 			"--group", group,
@@ -80,7 +80,7 @@ func SGAC24_AWSGroupContainerE2E(t *testing.T, ctx context.Context) {
 			"--stdin",
 		)
 		if code != 0 {
-			t.Fatalf("SGAC24: credential create %s exit %d; output: %s", res, code, out)
+			t.Fatalf("SGAC24: resource create %s exit %d; output: %s", res, code, out)
 		}
 		if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 			t.Fatalf("SGAC24: wait idle after create %s: %v", res, err)

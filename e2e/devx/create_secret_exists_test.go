@@ -63,7 +63,7 @@ func DXAC15_CreateSecretExists(t *testing.T, ctx context.Context) {
 	updBefore := podmanSecretField(ctx, t, connSecretName, "{{.UpdatedAt}}")
 
 	code, combined := runSAG(t, ctx, []byte(dsn),
-		"credential", "create", name,
+		"resource", "create", name,
 		"--kind", "postgres",
 		"--agent", "pi",
 		"--tls", "disable",
@@ -73,7 +73,7 @@ func DXAC15_CreateSecretExists(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC15: create with existing secret: exit %d; want 1; output: %s", code, combined)
 	}
 
-	wantMsg := fmt.Sprintf("secret %s exists; run sag credential delete %s", connSecretName, name)
+	wantMsg := fmt.Sprintf("secret %s exists; run sag resource delete %s", connSecretName, name)
 	if !strings.Contains(combined, wantMsg) {
 		t.Fatalf("DXAC15: output does not contain %q; output: %s", wantMsg, combined)
 	}

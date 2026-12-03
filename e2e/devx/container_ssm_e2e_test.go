@@ -145,7 +145,7 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 	createCtx, createCancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer createCancel()
 	code, credOut := runSAG(t, createCtx, []byte(vpcDSN),
-		"credential", "create", "dp29-db",
+		"resource", "create", "dp29-db",
 		"--kind", "postgres",
 		"--agent", "claude-code-dev",
 		"--via", "dp29-bastion",
@@ -153,7 +153,7 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 		"--stdin",
 	)
 	if code != 0 {
-		t.Fatalf("DPAC29: credential create dp29-db: exit %d; output: %s", code, credOut)
+		t.Fatalf("DPAC29: resource create dp29-db: exit %d; output: %s", code, credOut)
 	}
 	if relay.sessions.Load() < 1 {
 		t.Fatal("DPAC29: credential check did not reach PostgreSQL through the SSM tunnel")
@@ -165,7 +165,7 @@ func DPAC29_ContainerSSME2E(t *testing.T, ctx context.Context) {
 		}
 	})
 	if err := healthzOK(ctx, caPath); err != nil {
-		t.Fatalf("DPAC29: healthz after credential create: %v", err)
+		t.Fatalf("DPAC29: healthz after resource create: %v", err)
 	}
 
 	groupDir := t.TempDir()

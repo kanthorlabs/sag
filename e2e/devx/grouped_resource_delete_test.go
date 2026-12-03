@@ -86,7 +86,7 @@ func SGAC10_DeleteGroupedCredential(t *testing.T, ctx context.Context) {
 		t.Errorf("SGAC10: item not empty after delete users; key count: %d", len(m))
 	}
 
-	code2, out2 := runCredentialDeleteToExit(t, ctx, "sgac08-users")
+	code2, out2 := runResourceDeleteToExit(t, ctx, "sgac08-users")
 	if code2 != 1 {
 		t.Fatalf("SGAC10: second delete users: exit %d, want 1", code2)
 	}
@@ -99,19 +99,19 @@ func SGAC10_DeleteGroupedCredential(t *testing.T, ctx context.Context) {
 	}
 }
 
-func runCredentialDeleteToExit(t *testing.T, ctx context.Context, name string) (int, string) {
+func runResourceDeleteToExit(t *testing.T, ctx context.Context, name string) (int, string) {
 	t.Helper()
 	bin, err := dxh.TestBinary()
 	if err != nil {
-		t.Fatalf("runCredentialDeleteToExit: TestBinary: %v", err)
+		t.Fatalf("runResourceDeleteToExit: TestBinary: %v", err)
 	}
-	tty, err := dxh.StartTTY(ctx, t.TempDir(), t.TempDir(), bin, "credential", "delete", name)
+	tty, err := dxh.StartTTY(ctx, t.TempDir(), t.TempDir(), bin, "resource", "delete", name)
 	if err != nil {
-		t.Fatalf("runCredentialDeleteToExit: StartTTY: %v", err)
+		t.Fatalf("runResourceDeleteToExit: StartTTY: %v", err)
 	}
 	code, err := tty.Wait(ctx)
 	if err != nil {
-		t.Fatalf("runCredentialDeleteToExit: wait: %v", err)
+		t.Fatalf("runResourceDeleteToExit: wait: %v", err)
 	}
 	return code, tty.RawOutput()
 }

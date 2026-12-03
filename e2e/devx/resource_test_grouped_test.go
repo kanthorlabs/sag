@@ -80,7 +80,7 @@ func SGAC26_ResourceTestGrouped(t *testing.T, ctx context.Context) {
 	}
 
 	code, out := runSAG(t, ctx, []byte(pgDSN),
-		"credential", "create", podmanRes,
+		"resource", "create", podmanRes,
 		"--kind", "postgres",
 		"--agent", "pi",
 		"--group", podmanGroup,
@@ -88,7 +88,7 @@ func SGAC26_ResourceTestGrouped(t *testing.T, ctx context.Context) {
 		"--stdin",
 	)
 	if code != 0 {
-		t.Fatalf("SGAC26: credential create podman: exit %d; output: %s", code, out)
+		t.Fatalf("SGAC26: resource create podman: exit %d; output: %s", code, out)
 	}
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("SGAC26: wait idle after podman create: %v", err)
@@ -110,14 +110,14 @@ func SGAC26_ResourceTestGrouped(t *testing.T, ctx context.Context) {
 	}
 
 	code, out = runSAG(t, ctx, nil,
-		"credential", "create", podmanRORes,
+		"resource", "create", podmanRORes,
 		"--kind", "postgres",
 		"--agent", "pi",
 		"--group", podmanROGroup,
 		"--existing-key", "orders.conn",
 	)
 	if code != 0 {
-		t.Fatalf("SGAC26: credential create podman ro: exit %d; output: %s", code, out)
+		t.Fatalf("SGAC26: resource create podman ro: exit %d; output: %s", code, out)
 	}
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("SGAC26: wait idle after podman ro create: %v", err)
@@ -137,7 +137,7 @@ func SGAC26_ResourceTestGrouped(t *testing.T, ctx context.Context) {
 	}
 
 	code, out = runSAG(t, ctx, []byte(pgDSN),
-		"credential", "create", awsRes,
+		"resource", "create", awsRes,
 		"--kind", "postgres",
 		"--agent", "pi",
 		"--group", awsGroup,
@@ -145,7 +145,7 @@ func SGAC26_ResourceTestGrouped(t *testing.T, ctx context.Context) {
 		"--stdin",
 	)
 	if code != 0 {
-		t.Fatalf("SGAC26: credential create aws: exit %d; output: %s", code, out)
+		t.Fatalf("SGAC26: resource create aws: exit %d; output: %s", code, out)
 	}
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("SGAC26: wait idle after aws create: %v", err)
@@ -165,14 +165,14 @@ func SGAC26_ResourceTestGrouped(t *testing.T, ctx context.Context) {
 	}
 
 	code, out = runSAG(t, ctx, nil,
-		"credential", "create", awsRORes,
+		"resource", "create", awsRORes,
 		"--kind", "postgres",
 		"--agent", "pi",
 		"--group", awsROGroup,
 		"--existing-key", "orders.conn",
 	)
 	if code != 0 {
-		t.Fatalf("SGAC26: credential create aws ro: exit %d; output: %s", code, out)
+		t.Fatalf("SGAC26: resource create aws ro: exit %d; output: %s", code, out)
 	}
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("SGAC26: wait idle after aws ro create: %v", err)

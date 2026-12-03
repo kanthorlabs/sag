@@ -139,7 +139,7 @@ func TestDevxMain(t *testing.T) {
 		"DXAC17_ListInspect",
 		"DXAC37_CreateTLSCA",
 	}
-	dxh.RunGroup(t, ctx, r, tcfg, "credential", nil, func(t *testing.T) {
+	dxh.RunGroup(t, ctx, r, tcfg, "resource", nil, func(t *testing.T) {
 		for _, name := range credentialOrder {
 			name := name
 			fn := credentialTests[name]

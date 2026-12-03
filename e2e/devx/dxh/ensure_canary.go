@@ -207,7 +207,7 @@ func runCanaryCredentialCreate(ctx context.Context, t *testing.T, dsn string, pa
 	binDir := t.TempDir()
 
 	tty, err := StartTTY(ctx, groupDir, binDir, bin,
-		"credential", "create", canaryResourceName,
+		"resource", "create", canaryResourceName,
 		"--kind", "postgres",
 		"--agent", canaryPGAgent,
 		"--tls", "disable",
@@ -238,7 +238,7 @@ func runCanaryCredentialCreate(ctx context.Context, t *testing.T, dsn string, pa
 		return fmt.Errorf("canary create wait: %w", err)
 	}
 	if code != 0 {
-		return fmt.Errorf("sag credential create canary: exit %d", code)
+		return fmt.Errorf("sag resource create canary: exit %d", code)
 	}
 	return nil
 }

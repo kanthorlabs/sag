@@ -350,13 +350,14 @@ func extractClaudeSettingsSAGWith(cfgDir string) func([]byte) (interface{}, erro
 }
 
 const (
-	sagDenyCredentialDelete = "Bash(sag credential delete:*)"
+	sagDenyResourceDelete   = "Bash(sag resource delete:*)"
+	sagDenyDependencyDelete = "Bash(sag dependency delete:*)"
 	sagDenyPodmanSecretRm   = "Bash(podman secret rm:*)"
 	sagDenyScript           = "Bash(script:*)"
 )
 
 func isSAGDenyRule(rule string) bool {
-	return rule == sagDenyCredentialDelete || rule == sagDenyPodmanSecretRm || rule == sagDenyScript
+	return rule == sagDenyResourceDelete || rule == sagDenyDependencyDelete || rule == sagDenyPodmanSecretRm || rule == sagDenyScript
 }
 
 func extractShellSAGLinesWith(cfgDir string) func([]byte) (interface{}, error) {

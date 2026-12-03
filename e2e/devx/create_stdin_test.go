@@ -48,7 +48,7 @@ func DXAC14_CreateStdin(t *testing.T, ctx context.Context) {
 
 	t.Run("stdin_exit_0", func(t *testing.T) {
 		code, _ := runSAG(t, ctx, []byte(validDSN("mydb-14a")),
-			"credential", "create", "mydb-14a",
+			"resource", "create", "mydb-14a",
 			"--kind", "postgres",
 			"--agent", "pi",
 			"--stdin",
@@ -57,7 +57,7 @@ func DXAC14_CreateStdin(t *testing.T, ctx context.Context) {
 		if code != 0 {
 			t.Fatalf("DXAC14: create with stdin: exit %d; want 0", code)
 		}
-		listOut, err := runSAGOutput(t, ctx, "credential", "list")
+		listOut, err := runSAGOutput(t, ctx, "resource", "list")
 		if err != nil {
 			t.Fatalf("DXAC14: credential list: %v", err)
 		}
@@ -72,7 +72,7 @@ func DXAC14_CreateStdin(t *testing.T, ctx context.Context) {
 			oversized[i] = 'x'
 		}
 		code, combined := runSAG(t, ctx, oversized,
-			"credential", "create", "mydb-14b",
+			"resource", "create", "mydb-14b",
 			"--kind", "postgres",
 			"--agent", "pi",
 			"--stdin",
@@ -89,7 +89,7 @@ func DXAC14_CreateStdin(t *testing.T, ctx context.Context) {
 	t.Run("nul_byte", func(t *testing.T) {
 		nulInput := append([]byte(validDSN("mydb-14c")), '\x00', 'r', 'e', 's', 't')
 		code, combined := runSAG(t, ctx, nulInput,
-			"credential", "create", "mydb-14c",
+			"resource", "create", "mydb-14c",
 			"--kind", "postgres",
 			"--agent", "pi",
 			"--stdin",
@@ -105,7 +105,7 @@ func DXAC14_CreateStdin(t *testing.T, ctx context.Context) {
 
 	t.Run("piped_without_stdin_flag", func(t *testing.T) {
 		code, _ := runSAGSetsid(t, ctx, []byte(validDSN("mydb-14d")),
-			"credential", "create", "mydb-14d",
+			"resource", "create", "mydb-14d",
 			"--kind", "postgres",
 			"--agent", "pi",
 			"--tls", "disable",

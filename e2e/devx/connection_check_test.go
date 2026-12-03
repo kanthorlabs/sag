@@ -37,7 +37,7 @@ func DXAC12_ConnectionCheck(t *testing.T, ctx context.Context) {
 	t.Run("exit_1_no_secret", func(t *testing.T) {
 		name := "dxac12a"
 		code, combined := runSAG(t, ctx, []byte(dsn12),
-			"credential", "create", name,
+			"resource", "create", name,
 			"--kind", "postgres",
 			"--agent", "claude-code",
 			"--tls", "disable",
@@ -54,7 +54,7 @@ func DXAC12_ConnectionCheck(t *testing.T, ctx context.Context) {
 	t.Run("accept_failed_check", func(t *testing.T) {
 		name := "dxac12b"
 		code, combined := runSAG(t, ctx, []byte(dsn12),
-			"credential", "create", name,
+			"resource", "create", name,
 			"--kind", "postgres",
 			"--agent", "claude-code",
 			"--tls", "disable",

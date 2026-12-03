@@ -45,7 +45,7 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 
 	t.Log("create with aws-sm backend")
 	code, combined := runSAGWithExtraEnv(t, ctx, []byte(fakeDSN), nil,
-		"credential", "create", resName,
+		"resource", "create", resName,
 		"--kind", "postgres",
 		"--agent", "pi",
 		"--backend", "aws-sm",
@@ -55,7 +55,7 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 		"--accept-failed-check",
 	)
 	if code != 0 {
-		t.Fatalf("DXAC31: credential create: exit %d\n%s", code, combined)
+		t.Fatalf("DXAC31: resource create: exit %d\n%s", code, combined)
 	}
 	if want := "resource " + resName + " created; SAG restarted; run sag resource test " + resName; !hasLine(combined, want) {
 		t.Fatalf("DXAC31: create output lacks %q:\n%s", want, combined)
@@ -66,26 +66,26 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 	}
 
 	t.Log("list shows aws-sm backend")
-	jsonOut, _, listErr := runSAGSeparate(t, ctx, "credential", "list", "--json")
+	jsonOut, _, listErr := runSAGSeparate(t, ctx, "resource", "list", "--json")
 	if listErr != nil {
-		t.Fatalf("DXAC31: credential list: %v", listErr)
+		t.Fatalf("DXAC31: resource list: %v", listErr)
 	}
 
 	var listResult struct {
-		Credentials []map[string]any `json:"credentials"`
+		Resources []map[string]any `json:"resources"`
 	}
 	if err := json.Unmarshal([]byte(jsonOut), &listResult); err != nil {
-		t.Fatalf("DXAC31: credential list parse: %v", err)
+		t.Fatalf("DXAC31: resource list parse: %v", err)
 	}
 
-	entry := findEntryByName(listResult.Credentials, resName)
+	entry := findEntryByName(listResult.Resources, resName)
 	if entry == nil {
-		t.Fatalf("DXAC31: %q not in credential list; got %v", resName, listResult.Credentials)
+		t.Fatalf("DXAC31: %q not in resource list; got %v", resName, listResult.Resources)
 	}
 
 	secrets, _ := entry["secrets"].([]any)
 	if len(secrets) == 0 {
-		t.Fatal("DXAC31: credential list: no secrets in entry")
+		t.Fatal("DXAC31: resource list: no secrets in entry")
 	}
 	for _, s := range secrets {
 		sm, ok := s.(map[string]any)
@@ -105,7 +105,7 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 	}
 
 	if len(secrets) != 2 {
-		t.Errorf("DXAC31: credential list: %d secrets; want connection and tls_ca", len(secrets))
+		t.Errorf("DXAC31: resource list: %d secrets; want connection and tls_ca", len(secrets))
 	}
 
 	t.Log("check aws secret tags")
@@ -122,7 +122,7 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 		_, _ = r.Output(context.Background(), "podman", "stop", "sag-dxac31-pg")
 	})
 	realCode, realOut := runSAGWithExtraEnv(t, ctx, []byte(pgDSN), nil,
-		"credential", "create", realResName,
+		"resource", "create", realResName,
 		"--kind", "postgres",
 		"--agent", "pi",
 		"--backend", "aws-sm",
@@ -130,7 +130,7 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 		"--stdin",
 	)
 	if realCode != 0 {
-		t.Fatalf("DXAC31: credential create real: exit %d\n%s", realCode, realOut)
+		t.Fatalf("DXAC31: resource create real: exit %d\n%s", realCode, realOut)
 	}
 	if err := dxh.WaitLaunchAgentIdle(ctx, r, uid); err != nil {
 		t.Fatalf("DXAC31: wait idle after real create: %v", err)
@@ -161,18 +161,18 @@ func DXAC31_AWSBackend(t *testing.T, ctx context.Context) {
 	}
 
 	t.Log("list does not show resource after delete")
-	jsonOut2, _, listErr2 := runSAGSeparate(t, ctx, "credential", "list", "--json")
+	jsonOut2, _, listErr2 := runSAGSeparate(t, ctx, "resource", "list", "--json")
 	if listErr2 != nil {
-		t.Fatalf("DXAC31: credential list after delete: %v", listErr2)
+		t.Fatalf("DXAC31: resource list after delete: %v", listErr2)
 	}
 	var listResult2 struct {
-		Credentials []map[string]any `json:"credentials"`
+		Resources []map[string]any `json:"resources"`
 	}
 	if err := json.Unmarshal([]byte(jsonOut2), &listResult2); err != nil {
-		t.Fatalf("DXAC31: credential list after delete parse: %v", err)
+		t.Fatalf("DXAC31: resource list after delete parse: %v", err)
 	}
-	if findEntryByName(listResult2.Credentials, resName) != nil {
-		t.Fatalf("DXAC31: %q still in credential list after delete", resName)
+	if findEntryByName(listResult2.Resources, resName) != nil {
+		t.Fatalf("DXAC31: %q still in resource list after delete", resName)
 	}
 
 	t.Log("AWS secrets gone from LocalStack after delete")

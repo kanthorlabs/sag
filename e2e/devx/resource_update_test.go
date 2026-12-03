@@ -110,7 +110,7 @@ func makeUpdateResource(t *testing.T, ctx context.Context, name string) {
 	canary := dxh.ActiveCanaryParts
 	dsn := "postgres://" + canary.User + ":" + canary.Password + "@host.containers.internal:" + port + "/" + canary.Database
 	code, out := runSAG(t, ctx, []byte(dsn),
-		"credential", "create", name,
+		"resource", "create", name,
 		"--kind", "postgres",
 		"--agent", "pi",
 		"--stdin",
@@ -129,7 +129,7 @@ func renameViaStartTTY(t *testing.T, ctx context.Context, name, newName string, 
 	}
 	groupDir := t.TempDir()
 	binDir := t.TempDir()
-	args := append([]string{"credential", "update", name, "--rename", newName}, extraArgs...)
+	args := append([]string{"resource", "update", name, "--rename", newName}, extraArgs...)
 	tty, err := dxh.StartTTY(ctx, groupDir, binDir, bin, args...)
 	if err != nil {
 		t.Fatalf("renameViaStartTTY: StartTTY: %v", err)
@@ -162,7 +162,7 @@ func renameViaStartTTYRecorded(t *testing.T, ctx context.Context, name, newName 
 	if err := dxh.BuildPodmanShim(root, binDir); err != nil {
 		t.Fatalf("renameViaStartTTYRecorded: BuildPodmanShim: %v", err)
 	}
-	args := append([]string{"credential", "update", name, "--rename", newName}, extraArgs...)
+	args := append([]string{"resource", "update", name, "--rename", newName}, extraArgs...)
 	tty, err := dxh.StartTTY(ctx, groupDir, binDir, bin, args...)
 	if err != nil {
 		t.Fatalf("renameViaStartTTYRecorded: StartTTY: %v", err)
@@ -182,13 +182,13 @@ func renameViaStartTTYRecorded(t *testing.T, ctx context.Context, name, newName 
 
 func inspectJSON(t *testing.T, ctx context.Context, name string) map[string]any {
 	t.Helper()
-	out, err := runSAGOutput(t, ctx, "credential", "inspect", name, "--json")
+	out, err := runSAGOutput(t, ctx, "resource", "inspect", name, "--json")
 	if err != nil {
-		t.Fatalf("credential inspect %s --json: %v", name, err)
+		t.Fatalf("resource inspect %s --json: %v", name, err)
 	}
 	var result map[string]any
 	if err := json.Unmarshal(out, &result); err != nil {
-		t.Fatalf("credential inspect %s --json: parse: %v", name, err)
+		t.Fatalf("resource inspect %s --json: parse: %v", name, err)
 	}
 	return result
 }
@@ -215,7 +215,7 @@ func DXAC57_UpdateDescription(t *testing.T, ctx context.Context) {
 	canary := dxh.ActiveCanaryParts
 
 	code, combined := runSAG(t, ctx, nil,
-		"credential", "update", "canary", "--description", "dxac57-desc",
+		"resource", "update", "canary", "--description", "dxac57-desc",
 	)
 	if code != 0 {
 		t.Fatalf("DXAC57: update exit %d; output: %s", code, combined)
@@ -329,7 +329,7 @@ func DXAC58_UpdateVia(t *testing.T, ctx context.Context) {
 
 	t.Run("set_via", func(t *testing.T) {
 		code, out := runSAG(t, ctx, nil,
-			"credential", "update", "canary", "--via", depName,
+			"resource", "update", "canary", "--via", depName,
 		)
 		if code != 0 {
 			t.Fatalf("DXAC58: update --via exit %d; output: %s", code, out)
@@ -348,7 +348,7 @@ func DXAC58_UpdateVia(t *testing.T, ctx context.Context) {
 
 	t.Run("remove_via", func(t *testing.T) {
 		code, out := runSAG(t, ctx, nil,
-			"credential", "update", "canary", "--no-via",
+			"resource", "update", "canary", "--no-via",
 		)
 		if code != 0 {
 			t.Fatalf("DXAC58: update --no-via exit %d; output: %s", code, out)
@@ -384,7 +384,7 @@ func DXAC59_UpdateAgent(t *testing.T, ctx context.Context) {
 
 	t.Run("single_agent", func(t *testing.T) {
 		code, out := runSAG(t, ctx, nil,
-			"credential", "update", "canary", "--agent", "new-sub",
+			"resource", "update", "canary", "--agent", "new-sub",
 		)
 		if code != 0 {
 			t.Fatalf("DXAC59: single agent update exit %d; output: %s", code, out)
@@ -398,7 +398,7 @@ func DXAC59_UpdateAgent(t *testing.T, ctx context.Context) {
 
 	t.Run("two_agents", func(t *testing.T) {
 		code, out := runSAG(t, ctx, nil,
-			"credential", "update", "canary", "--agent", "sub-a", "--agent", "sub-b",
+			"resource", "update", "canary", "--agent", "sub-a", "--agent", "sub-b",
 		)
 		if code != 0 {
 			t.Fatalf("DXAC59: two agent update exit %d; output: %s", code, out)
@@ -421,7 +421,7 @@ func DXAC59_UpdateAgent(t *testing.T, ctx context.Context) {
 
 	t.Run("no_value_exit2", func(t *testing.T) {
 		code, _ := runSAG(t, ctx, nil,
-			"credential", "update", "canary", "--agent",
+			"resource", "update", "canary", "--agent",
 		)
 		if code != 2 {
 			t.Fatalf("DXAC59: --agent with no value: exit %d; want 2", code)
@@ -446,7 +446,7 @@ func DXAC60_UpdateViaMissingDep(t *testing.T, ctx context.Context) {
 	before := yamlSHA(t, home)
 
 	code, combined := runSAG(t, ctx, nil,
-		"credential", "update", "canary", "--via", "unknown-dep",
+		"resource", "update", "canary", "--via", "unknown-dep",
 	)
 	if code != 1 {
 		t.Fatalf("DXAC60: exit %d; want 1; output: %s", code, combined)
@@ -474,7 +474,7 @@ func DXAC61_UpdateFlagConflicts(t *testing.T, ctx context.Context) {
 	t.Run("via_and_no_via", func(t *testing.T) {
 		before := yamlSHA(t, home)
 		code, _ := runSAG(t, ctx, nil,
-			"credential", "update", "canary", "--via", "x", "--no-via",
+			"resource", "update", "canary", "--via", "x", "--no-via",
 		)
 		if code != 2 {
 			t.Fatalf("DXAC61: --via + --no-via: exit %d; want 2", code)
@@ -487,7 +487,7 @@ func DXAC61_UpdateFlagConflicts(t *testing.T, ctx context.Context) {
 	t.Run("no_flags", func(t *testing.T) {
 		before := yamlSHA(t, home)
 		code, _ := runSAG(t, ctx, nil,
-			"credential", "update", "canary",
+			"resource", "update", "canary",
 		)
 		if code != 2 {
 			t.Fatalf("DXAC61: no flags: exit %d; want 2", code)
@@ -500,7 +500,7 @@ func DXAC61_UpdateFlagConflicts(t *testing.T, ctx context.Context) {
 	t.Run("rename_bad_pattern", func(t *testing.T) {
 		before := yamlSHA(t, home)
 		code, _ := runSAG(t, ctx, nil,
-			"credential", "update", "canary", "--rename", "INVALID_NAME!",
+			"resource", "update", "canary", "--rename", "INVALID_NAME!",
 		)
 		if code != 2 {
 			t.Fatalf("DXAC61: bad rename pattern: exit %d; want 2", code)
@@ -535,7 +535,7 @@ func DXAC62_UpdateRollbackOnResourceTest(t *testing.T, ctx context.Context) {
 
 	code, combined := runSAGWithEnv(t, ctx, nil,
 		[]string{"SAG_TEST_FAIL_CRED_UPDATE_RESOURCE_TEST=1"},
-		"credential", "update", name, "--description", "changed",
+		"resource", "update", name, "--description", "changed",
 	)
 	if code != 1 {
 		t.Fatalf("DXAC62: hook rollback: exit %d; want 1; output: %s", code, combined)
@@ -624,11 +624,11 @@ func DXAC63_UpdateRename(t *testing.T, ctx context.Context) {
 		}
 	}
 
-	if _, err := runSAGOutput(t, ctx, "credential", "inspect", newName, "--json"); err != nil {
+	if _, err := runSAGOutput(t, ctx, "resource", "inspect", newName, "--json"); err != nil {
 		t.Fatalf("DXAC63: inspect new name failed: %v", err)
 	}
 
-	_, inspectOldErr := runSAGOutput(t, ctx, "credential", "inspect", oldName, "--json")
+	_, inspectOldErr := runSAGOutput(t, ctx, "resource", "inspect", oldName, "--json")
 	if inspectOldErr == nil {
 		t.Fatalf("DXAC63: inspect old name succeeded; want failure")
 	}
@@ -692,7 +692,7 @@ func DXAC64_UpdateRenameNoTerminal(t *testing.T, ctx context.Context) {
 
 	t.Run("no_terminal_exit3", func(t *testing.T) {
 		before := yamlSHA(t, home)
-		code, _ := runSAGSetsid(t, ctx, nil, "credential", "update", name, "--rename", name+"-nt")
+		code, _ := runSAGSetsid(t, ctx, nil, "resource", "update", name, "--rename", name+"-nt")
 		if code != 3 {
 			t.Fatalf("DXAC64: no terminal: exit %d; want 3", code)
 		}
@@ -715,7 +715,7 @@ func DXAC64_UpdateRenameNoTerminal(t *testing.T, ctx context.Context) {
 		}
 		groupDir := t.TempDir()
 		binDir := t.TempDir()
-		tty, err := dxh.StartTTY(ctx, groupDir, binDir, bin, "credential", "update", name, "--rename", name+"-wc")
+		tty, err := dxh.StartTTY(ctx, groupDir, binDir, bin, "resource", "update", name, "--rename", name+"-wc")
 		if err != nil {
 			t.Fatalf("DXAC64: StartTTY: %v", err)
 		}
@@ -769,12 +769,12 @@ func DXAC65_UpdateRenameConflicts(t *testing.T, ctx context.Context) {
 	t.Run("existing_resource_name", func(t *testing.T) {
 		before := yamlSHA(t, home)
 		code, combined := runSAGSetsid(t, ctx, nil,
-			"credential", "update", name, "--rename", "canary",
+			"resource", "update", name, "--rename", "canary",
 		)
 		if code != 1 {
 			t.Fatalf("DXAC65: existing resource: exit %d; want 1; output: %s", code, combined)
 		}
-		want := "resource canary exists; run sag credential delete canary first"
+		want := "resource canary exists; run sag resource delete canary first"
 		if !strings.Contains(combined, want) {
 			t.Fatalf("DXAC65: output %q missing %q", combined, want)
 		}
@@ -796,7 +796,7 @@ func DXAC65_UpdateRenameConflicts(t *testing.T, ctx context.Context) {
 
 		before := yamlSHA(t, home)
 		code, combined := runSAGSetsid(t, ctx, nil,
-			"credential", "update", name, "--rename", "upd65-conflict",
+			"resource", "update", name, "--rename", "upd65-conflict",
 		)
 		if code != 1 {
 			t.Fatalf("DXAC65: secret conflict: exit %d; want 1; output: %s", code, combined)
@@ -813,7 +813,7 @@ func DXAC65_UpdateRenameConflicts(t *testing.T, ctx context.Context) {
 	t.Run("config_check_failure", func(t *testing.T) {
 		before := yamlSHA(t, home)
 		code, combined := runSAGSetsid(t, ctx, nil,
-			"credential", "update", name, "--rename", "upd65-cfgfail", "--via", "nonexistent-dep-ac65",
+			"resource", "update", name, "--rename", "upd65-cfgfail", "--via", "nonexistent-dep-ac65",
 		)
 		if code != 1 {
 			t.Fatalf("DXAC65: config check fail: exit %d; want 1; output: %s", code, combined)
@@ -876,7 +876,7 @@ func DXAC66_UpdateRenameGroup(t *testing.T, ctx context.Context) {
 	dsn := "postgres://" + canary.User + ":" + canary.Password + "@host.containers.internal:" + port + "/" + canary.Database
 
 	code, out := runSAG(t, ctx, []byte(dsn),
-		"credential", "create", oldName,
+		"resource", "create", oldName,
 		"--kind", "postgres",
 		"--agent", "pi",
 		"--group", group,
@@ -907,7 +907,7 @@ func DXAC66_UpdateRenameGroup(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC66: dedicated connection secret exists for grouped resource")
 	}
 
-	inspectOut, _, inspectErr := runSAGSeparate(t, ctx, "credential", "inspect", newName)
+	inspectOut, _, inspectErr := runSAGSeparate(t, ctx, "resource", "inspect", newName)
 	if inspectErr != nil {
 		t.Fatalf("DXAC66: inspect new name: %v", inspectErr)
 	}
@@ -950,7 +950,7 @@ func DXAC66_UpdateRenameGroup(t *testing.T, ctx context.Context) {
 		}
 
 		code, out := runSAG(t, ctx, nil,
-			"credential", "create", roOld,
+			"resource", "create", roOld,
 			"--kind", "postgres",
 			"--group", roGroup,
 			"--existing-key", roOld+".conn",
@@ -966,7 +966,7 @@ func DXAC66_UpdateRenameGroup(t *testing.T, ctx context.Context) {
 		}
 
 		code, combined := runSAGSetsid(t, ctx, nil,
-			"credential", "update", roOld, "--rename", roOld+"-new",
+			"resource", "update", roOld, "--rename", roOld+"-new",
 		)
 		if code != 1 {
 			t.Fatalf("DXAC66-ro: rename ro group: exit %d; want 1; output: %s", code, combined)
@@ -1169,7 +1169,7 @@ func DXAC69_UpdateRenameAdoptsUnowned(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC69: adopted secret %s absent", extraSecret)
 	}
 
-	inspectOut, _, inspectErr := runSAGSeparate(t, ctx, "credential", "inspect", newName)
+	inspectOut, _, inspectErr := runSAGSeparate(t, ctx, "resource", "inspect", newName)
 	if inspectErr != nil {
 		t.Fatalf("DXAC69: inspect %s: %v", newName, inspectErr)
 	}
@@ -1230,7 +1230,7 @@ func DXAC70_UpdateRenameAWS(t *testing.T, ctx context.Context) {
 	}).String()
 
 	code, out := runSAG(t, ctx, []byte(dsn),
-		"credential", "create", name,
+		"resource", "create", name,
 		"--kind", "postgres",
 		"--agent", "pi",
 		"--backend", "aws-sm",
@@ -1280,9 +1280,9 @@ func DXAC70_UpdateRenameAWS(t *testing.T, ctx context.Context) {
 		t.Fatalf("DXAC70: tags of %s = %v; want exactly %v", awsNewConn, tags, wantTags)
 	}
 
-	copyCode, _ := runSAG(t, ctx, nil, "credential", "copy-aws", "whatever", "whatever-new")
+	copyCode, _ := runSAG(t, ctx, nil, "resource", "copy-aws", "whatever", "whatever-new")
 	if copyCode != 2 {
-		t.Fatalf("DXAC70: sag credential copy-aws on host: exit %d; want 2", copyCode)
+		t.Fatalf("DXAC70: sag resource copy-aws on host: exit %d; want 2", copyCode)
 	}
 	catCode, _ := runSAG(t, ctx, nil, "secret", "cat", "whatever")
 	if catCode != 2 {
@@ -1388,7 +1388,7 @@ func DXAC72_UpdateNoValueLeak(t *testing.T, ctx context.Context) {
 		"database": canary.Database,
 	}
 
-	stdout, stderr, shimDir72, runErr := runSAGSeparateRecorded(t, ctx, "credential", "update", "canary", "--description", "ac72-check")
+	stdout, stderr, shimDir72, runErr := runSAGSeparateRecorded(t, ctx, "resource", "update", "canary", "--description", "ac72-check")
 	if runErr != nil {
 		t.Fatalf("DXAC72: update: %v\nstdout: %s\nstderr: %s", runErr, redactParts(stdout, namedParts), redactParts(stderr, namedParts))
 	}
